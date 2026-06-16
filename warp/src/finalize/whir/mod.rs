@@ -43,6 +43,8 @@ use crate::protocol::AccumulatorCommitmentBackend;
 use crate::relation::{BooleanPesat, BundledPesat};
 use crate::sumcheck::{SumcheckProof, observe_and_sample, verify_sumcheck};
 
+pub type AccumulatorOpeningProtocol<EF> = Vec<Vec<(Point<EF>, EF)>>;
+
 mod proof;
 pub use proof::{WhirAccumulatorOpeningProof, WhirPesatProof, WhirWarpFinalizerProof};
 

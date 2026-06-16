@@ -59,7 +59,13 @@ impl<'a, F, EF, Pcs, Challenger, Dft>
 where
     F: TwoAdicField,
     EF: ExtensionField<F> + TwoAdicField,
-    Pcs: MultilinearPcs<EF, Challenger, Val = EF>,
+    Pcs: MultilinearPcs<
+            EF,
+            Challenger,
+            Val = EF,
+            Witness = RowMajorMatrix<EF>,
+            OpeningProtocol = AccumulatorOpeningProtocol<EF>,
+        >,
     Pcs::Commitment: PartialEq,
     Challenger: Clone,
     Dft: TwoAdicSubgroupDft<F>,
@@ -83,27 +89,22 @@ where
             return Err(FinalizerError::Decider(DeciderError::EncodingMismatch));
         }
 
-        let opening_points = self.opening_points(instance);
+        let opening_protocol = self.opening_protocol(instance);
         let mut challenger = self.challenger_seed.clone();
         let evaluations = RowMajorMatrix::new(witness.f.clone(), 1);
-        let (commitment, prover_data) =
-            self.pcs
-                .commit(evaluations, &opening_points, &mut challenger);
+        let (commitment, prover_data) = self.pcs.commit(evaluations, &mut challenger);
         if commitment != instance.rt {
             return Err(FinalizerError::Decider(DeciderError::MerkleRoot));
         }
 
-        let (opened_values, pcs_proof) = self.pcs.open(prover_data, &mut challenger);
-        let opened_mu = opened_values
-            .first()
-            .and_then(|poly_values| poly_values.first())
-            .copied()
-            .ok_or(FinalizerError::Unsupported(
-                "PCS did not return the accumulator opening value",
-            ))?;
+        let opened_mu = Poly::new(witness.f.clone()).eval_ext::<F>(&opening_protocol[0][0].0);
         if opened_mu != instance.mu {
             return Err(FinalizerError::Decider(DeciderError::MlEval));
         }
+
+        let pcs_proof = self
+            .pcs
+            .open(prover_data, opening_protocol, &mut challenger);
 
         Ok(WhirAccumulatorOpeningProof { pcs_proof })
     }
@@ -115,14 +116,14 @@ where
         proof: &WhirAccumulatorOpeningProof<Pcs::Proof>,
     ) -> Result<(), FinalizerError> {
         self.validate_instance_shape(instance)?;
-        let opening_claims = [vec![(Point::new(instance.alpha.clone()), instance.mu)]];
+        let opening_protocol = self.opening_protocol(instance);
         let mut challenger = self.challenger_seed.clone();
         self.pcs
             .verify(
                 &instance.rt,
-                &opening_claims,
                 &proof.pcs_proof,
                 &mut challenger,
+                opening_protocol,
             )
             .map_err(|err| FinalizerError::OpeningProof(format!("{err:?}")))
     }
@@ -147,10 +148,10 @@ where
         Ok(())
     }
 
-    fn opening_points(
+    fn opening_protocol(
         &self,
         instance: &AccumulatorInstance<EF, Pcs::Commitment>,
-    ) -> [Vec<Point<EF>>; 1] {
-        [vec![Point::new(instance.alpha.clone())]]
+    ) -> AccumulatorOpeningProtocol<EF> {
+        vec![vec![(Point::new(instance.alpha.clone()), instance.mu)]]
     }
 }

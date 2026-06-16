@@ -44,9 +44,8 @@ fn whir_pcs_with_rate(num_variables: usize, starting_log_inv_rate: usize) -> Tes
     let params = ProtocolParameters {
         security_level: 32,
         pow_bits: 0,
-        rs_domain_initial_reduction_factor: 1,
+        round_log_inv_rates: vec![],
         folding_factor: FoldingFactor::Constant(2),
-        mmcs,
         soundness_type: SecurityAssumption::CapacityBound,
         starting_log_inv_rate,
     };
@@ -55,6 +54,7 @@ fn whir_pcs_with_rate(num_variables: usize, starting_log_inv_rate: usize) -> Tes
         params,
         Dft::default(),
         SumcheckStrategy::Classic,
+        mmcs,
     )
 }
 

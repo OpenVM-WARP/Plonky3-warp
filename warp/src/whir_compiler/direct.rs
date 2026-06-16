@@ -657,7 +657,7 @@ where
                 if actual != target {
                     return Err(LinearSigmaReductionError::UnsatisfiedStatement);
                 }
-                evals.push(NativeWarpCompactEvalPoly::from_direct(poly));
+                evals.push(NativeWarpCompactEvalPoly::from_direct(&poly));
             }
             NativeWarpDirectBatchedResidualPoly::Extension(values) => {
                 if values.len() != code.msg_len() {
@@ -675,7 +675,7 @@ where
                 if actual != target {
                     return Err(LinearSigmaReductionError::UnsatisfiedStatement);
                 }
-                evals.push(NativeWarpCompactEvalPoly::from_direct(poly));
+                evals.push(NativeWarpCompactEvalPoly::from_direct(&poly));
             }
         }
     }
@@ -786,9 +786,10 @@ where
         .map(|(&scale, &target)| scale * target)
         .sum::<EF>();
 
-    let point = proof
-        .sumcheck
-        .verify_rounds(challenger, &mut claimed_sum, pow_bits)?;
+    let point =
+        proof
+            .sumcheck
+            .verify_rounds(challenger, &mut claimed_sum, code.log_msg_len(), pow_bits)?;
     challenger.observe_algebra_element(proof.virtual_eval);
     if claimed_sum != proof.virtual_eval {
         return Err(LinearSigmaReductionError::FinalCheckFailed);

@@ -556,7 +556,7 @@ pub fn observe_whir_domain_separator_circuit<
 >(
     circuit: &mut CircuitBuilder<EF>,
     challenger: &mut C,
-    config: &WhirConfig<EF, BF, MT, NativeChallenger>,
+    config: &WhirConfig<EF, BF, NativeChallenger>,
 ) where
     BF: TwoAdicField + PrimeField64,
     EF: ExtensionField<BF> + TwoAdicField,
@@ -565,8 +565,8 @@ pub fn observe_whir_domain_separator_circuit<
     NativeChallenger: FieldChallenger<BF> + GrindingChallenger<Witness = BF>,
 {
     let mut ds = DomainSeparator::new(vec![]);
-    ds.commit_statement::<MT, NativeChallenger, DIGEST_ELEMS>(config);
-    ds.add_whir_proof::<MT, NativeChallenger, DIGEST_ELEMS>(config);
+    ds.commit_statement::<NativeChallenger, DIGEST_ELEMS>(config);
+    ds.add_whir_proof::<NativeChallenger, DIGEST_ELEMS>(config);
 
     for &element in ds.pattern() {
         let element_target = circuit.define_const(EF::from(element));
@@ -831,11 +831,8 @@ fn assert_boolean_bits<EF>(circuit: &mut CircuitBuilder<EF>, bits: &[Target])
 where
     EF: Field,
 {
-    let one = circuit.define_const(EF::ONE);
     for &bit in bits {
-        let bit_minus_one = circuit.sub(bit, one);
-        let product = circuit.mul(bit, bit_minus_one);
-        circuit.assert_zero(product);
+        circuit.assert_bool(bit);
     }
 }
 
@@ -1144,10 +1141,11 @@ where
         params.folding_factor,
         query_sample_index_bits.len(),
     )?;
+    let folded_domain_size = params.domain_size >> params.folding_factor;
     constrain_sampled_query_indices(circuit, &sampled_bits, query_sample_index_bits)?;
     constrain_deduped_query_indices(circuit, query_sample_index_bits, query_index_bits)?;
     let dimensions = vec![Dimensions {
-        height: params.domain_size >> params.folding_factor,
+        height: folded_domain_size,
         width: 1 << params.folding_factor,
     }];
 
@@ -1242,7 +1240,7 @@ pub fn verify_native_whir_proof_circuit<
     circuit: &mut CircuitBuilder<EF>,
     challenger: &mut C,
     perm_config: Poseidon2Config,
-    config: &WhirConfig<EF, BF, RecMmcs::Input, NativeChallenger>,
+    config: &WhirConfig<EF, BF, NativeChallenger>,
     targets: &WhirProofVerificationTargets<BF, EF, RecMmcs::Commitment, RecMmcs>,
 ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
 where

@@ -1,11 +1,12 @@
 //! WHIR polynomial commitment scheme: commit, prove, and verify.
 
 mod adapter;
-pub mod committer;
+pub(crate) mod committer;
 pub mod proof;
 pub mod prover;
-pub mod utils;
+pub(crate) mod utils;
 pub mod verifier;
+pub mod zk;
 
 pub use adapter::*;
 

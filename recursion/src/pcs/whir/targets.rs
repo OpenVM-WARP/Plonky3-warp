@@ -154,11 +154,7 @@ where
         let proof = WhirProofTargets::new_with_initial_commitment(
             circuit,
             &input.proof,
-            input
-                .proof
-                .initial_commitment
-                .as_ref()
-                .map(|_| commitment.clone()),
+            Some(commitment.clone()),
         );
         Self {
             commitment,
@@ -292,11 +288,7 @@ where
         let proof = WhirProofTargets::new_with_initial_commitment_private_witness(
             circuit,
             &input.proof,
-            input
-                .proof
-                .initial_commitment
-                .as_ref()
-                .map(|_| commitment.clone()),
+            Some(commitment.clone()),
         );
         Self {
             commitment,
@@ -932,21 +924,11 @@ where
     }
 
     fn get_values(input: &Self::Input) -> Vec<EF> {
-        input
-            .initial_commitment
-            .iter()
-            .flat_map(RecMmcs::Commitment::get_values)
-            .chain(Self::get_values_without_initial_commitment(input))
-            .collect()
+        Self::get_values_without_initial_commitment(input)
     }
 
     fn get_private_values(input: &Self::Input) -> Vec<EF> {
-        input
-            .initial_commitment
-            .iter()
-            .flat_map(RecMmcs::Commitment::get_private_values)
-            .chain(Self::get_private_values_without_initial_commitment(input))
-            .collect()
+        Self::get_private_values_without_initial_commitment(input)
     }
 }
 
@@ -970,11 +952,7 @@ where
         input: &WhirProof<F, EF, RecMmcs::Input>,
         initial_commitment_override: Option<RecMmcs::Commitment>,
     ) -> Self {
-        let initial_commitment = input.initial_commitment.as_ref().map(|commitment| {
-            initial_commitment_override
-                .clone()
-                .unwrap_or_else(|| RecMmcs::Commitment::new(circuit, commitment))
-        });
+        let initial_commitment = initial_commitment_override;
         let initial_ood_answers = circuit
             .alloc_public_inputs(input.initial_ood_answers.len(), "WHIR initial OOD answers");
         let initial_sumcheck = WhirSumcheckDataTargets::new(circuit, &input.initial_sumcheck);
@@ -1085,11 +1063,7 @@ where
         input: &WhirProof<F, EF, RecMmcs::Input>,
         initial_commitment_override: Option<RecMmcs::Commitment>,
     ) -> Self {
-        let initial_commitment = input.initial_commitment.as_ref().map(|commitment| {
-            initial_commitment_override
-                .clone()
-                .unwrap_or_else(|| RecMmcs::Commitment::new_private_input(circuit, commitment))
-        });
+        let initial_commitment = initial_commitment_override;
         let initial_ood_answers = circuit
             .alloc_private_inputs(input.initial_ood_answers.len(), "WHIR initial OOD answers");
         let initial_sumcheck =

@@ -19,8 +19,8 @@ use p3_commit::{Pcs, PolynomialSpace};
 use p3_field::{
     Algebra, BasedVectorSpace, ExtensionField, Field, PrimeCharacteristicRing, PrimeField64,
 };
-use p3_lookup::LookupAir;
 use p3_lookup::lookup_traits::{Kind, Lookup, LookupData, LookupGadget};
+use p3_lookup::{InteractionSymbolicBuilder, LookupAir, Lookups};
 use p3_uni_stark::{StarkGenericConfig, SymbolicExpression, SymbolicExpressionExt, Val};
 
 use super::{ObservableCommitment, VerificationError, recompose_quotient_from_chunks_circuit};
@@ -96,6 +96,30 @@ where
         &self,
         builder: &mut SymbolicAirBuilder<Val<SC>, <SC as StarkGenericConfig>::Challenge>,
     ) {
+        match self {
+            Self::Const(a) => P3Air::eval(a, builder),
+            Self::Public(a) => P3Air::eval(a, builder),
+            Self::Alu(a) => P3Air::eval(a, builder),
+            Self::Dynamic(inner) => P3Air::eval(inner, builder),
+        }
+    }
+}
+
+impl<SC, const D: usize>
+    P3Air<InteractionSymbolicBuilder<Val<SC>, <SC as StarkGenericConfig>::Challenge>>
+    for CircuitTablesAir<SC, D>
+where
+    SC: StarkGenericConfig,
+    Val<SC>: PrimeField64,
+    <SC as StarkGenericConfig>::Challenge: ExtensionField<Val<SC>>,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+{
+    fn eval(
+        &self,
+        builder: &mut InteractionSymbolicBuilder<Val<SC>, <SC as StarkGenericConfig>::Challenge>,
+    ) {
+        let builder = builder.constraint_builder_mut();
         match self {
             Self::Const(a) => P3Air::eval(a, builder),
             Self::Public(a) => P3Air::eval(a, builder),
@@ -466,43 +490,11 @@ where
             )));
         }
 
-        let expected_global_count = all_lookups[i]
-            .iter()
-            .filter(|l| matches!(&l.kind, Kind::Global(_)))
-            .count();
-        let actual_global_count = global_lookup_data[i].len();
-        if actual_global_count < expected_global_count {
+        let expected_terminal_count = usize::from(!all_lookups[i].is_empty());
+        let actual_terminal_count = global_lookup_data[i].len();
+        if actual_terminal_count != expected_terminal_count {
             return Err(VerificationError::InvalidProofShape(
-                "Expected cumulated value missing".to_string(),
-            ));
-        }
-        if actual_global_count > expected_global_count {
-            return Err(VerificationError::InvalidProofShape(
-                "Too many expected cumulated values provided".to_string(),
-            ));
-        }
-
-        let lookups_i = &all_lookups[i];
-        let global_lookups_i = &global_lookup_data[i];
-        let mut global_name_idx = 0;
-        for lookup in lookups_i {
-            match &lookup.kind {
-                Kind::Global(name) => {
-                    if global_name_idx >= global_lookups_i.len()
-                        || global_lookups_i[global_name_idx].name != *name
-                    {
-                        return Err(VerificationError::InvalidProofShape(
-                            "Global lookups are inconsistent with lookups".to_string(),
-                        ));
-                    }
-                    global_name_idx += 1;
-                }
-                Kind::Local => {}
-            }
-        }
-        if global_name_idx != global_lookups_i.len() {
-            return Err(VerificationError::InvalidProofShape(
-                "Global lookups are inconsistent with lookups".to_string(),
+                "Lookup terminal presence is inconsistent with lookups".to_string(),
             ));
         }
 
@@ -951,7 +943,7 @@ where
         // For constraint evaluation, we need an extension field matrix with width `aux_width``.
         let aux_width = all_lookups[i]
             .iter()
-            .flat_map(|ctx| ctx.columns.iter().copied())
+            .map(|ctx| ctx.column)
             .max()
             .map(|m| m + 1)
             .unwrap_or(0);
@@ -1067,7 +1059,7 @@ pub(crate) fn get_perm_challenges<
 >(
     circuit: &mut CircuitBuilder<SC::Challenge>,
     challenger: &mut CircuitChallenger<WIDTH, RATE, CP>,
-    all_lookups: &[Vec<Lookup<Val<SC>>>],
+    all_lookups: &[Lookups<Val<SC>>],
     lookup_gadget: &LG,
 ) -> Vec<Vec<Target>>
 where
@@ -1085,7 +1077,7 @@ where
             let num_challenges = contexts.len() * num_challenges_per_lookup;
             let mut instance_challenges = Vec::with_capacity(num_challenges);
 
-            for context in contexts {
+            for context in contexts.iter() {
                 match &context.kind {
                     Kind::Global(name) => {
                         // Get or create the global challenges (extension field elements).

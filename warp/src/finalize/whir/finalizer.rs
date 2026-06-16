@@ -50,7 +50,13 @@ impl<'a, F, EF, Pcs, Challenger, Dft> WhirBooleanPesatProtocol<'a, F, EF, Pcs, C
 where
     F: TwoAdicField,
     EF: ExtensionField<F> + TwoAdicField,
-    Pcs: MultilinearPcs<EF, Challenger, Val = EF>,
+    Pcs: MultilinearPcs<
+            EF,
+            Challenger,
+            Val = EF,
+            Witness = RowMajorMatrix<EF>,
+            OpeningProtocol = AccumulatorOpeningProtocol<EF>,
+        >,
     Pcs::Commitment: Clone + PartialEq,
     Challenger:
         FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<Pcs::Commitment> + Clone,
@@ -82,21 +88,19 @@ where
         self.check_terminal_claim(instance, point.as_slice(), terminal_value, final_claim)?;
 
         challenger.observe_algebra_element(terminal_value);
-        let opening_points = [vec![self.opening_point(point.as_slice())]];
+        let opening_protocol = vec![vec![(self.opening_point(point.as_slice()), terminal_value)]];
         let evaluations = RowMajorMatrix::new(witness.f.clone(), 1);
-        let (commitment, prover_data) =
-            self.pcs
-                .commit(evaluations, &opening_points, &mut challenger);
+        let (commitment, prover_data) = self.pcs.commit(evaluations, &mut challenger);
         if commitment != instance.rt {
             return Err(FinalizerError::Decider(DeciderError::MerkleRoot));
         }
-        let (opened_values, pcs_proof) = self.pcs.open(prover_data, &mut challenger);
-        let opened_values = opened_values.first().ok_or(FinalizerError::Unsupported(
-            "PCS did not return terminal opening",
-        ))?;
-        if opened_values != &vec![terminal_value] {
+        let opened_terminal = Poly::new(witness.f.clone()).eval_ext::<F>(&opening_protocol[0][0].0);
+        if opened_terminal != terminal_value {
             return Err(FinalizerError::Decider(DeciderError::EncodingMismatch));
         }
+        let pcs_proof = self
+            .pcs
+            .open(prover_data, opening_protocol, &mut challenger);
 
         Ok(WhirPesatProof {
             decider_sumcheck: sumcheck,
@@ -130,13 +134,13 @@ where
         self.check_terminal_claim(instance, point.as_slice(), terminal_value, final_claim)?;
 
         challenger.observe_algebra_element(terminal_value);
-        let opening_claims = [vec![(self.opening_point(point.as_slice()), terminal_value)]];
+        let opening_protocol = vec![vec![(self.opening_point(point.as_slice()), terminal_value)]];
         self.pcs
             .verify(
                 &instance.rt,
-                &opening_claims,
                 &proof.pcs_proof,
                 &mut challenger,
+                opening_protocol,
             )
             .map_err(|err| FinalizerError::OpeningProof(format!("{err:?}")))
     }
@@ -306,7 +310,13 @@ impl<'a, F, EF, Pcs, Challenger, Dft>
 where
     F: TwoAdicField + PrimeCharacteristicRing,
     EF: ExtensionField<F> + TwoAdicField,
-    Pcs: MultilinearPcs<EF, Challenger, Val = EF>,
+    Pcs: MultilinearPcs<
+            EF,
+            Challenger,
+            Val = EF,
+            Witness = RowMajorMatrix<EF>,
+            OpeningProtocol = AccumulatorOpeningProtocol<EF>,
+        >,
     Pcs::Commitment: Clone + PartialEq,
     Challenger:
         FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<Pcs::Commitment> + Clone,
@@ -374,7 +384,13 @@ impl<'a, F, EF, Pcs, Challenger, Dft, ProverData>
 where
     F: TwoAdicField + PrimeCharacteristicRing,
     EF: ExtensionField<F> + TwoAdicField,
-    Pcs: MultilinearPcs<EF, Challenger, Val = EF>,
+    Pcs: MultilinearPcs<
+            EF,
+            Challenger,
+            Val = EF,
+            Witness = RowMajorMatrix<EF>,
+            OpeningProtocol = AccumulatorOpeningProtocol<EF>,
+        >,
     Pcs::Commitment: Clone + PartialEq,
     Challenger:
         FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<Pcs::Commitment> + Clone,

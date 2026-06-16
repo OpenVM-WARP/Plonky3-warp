@@ -1,5 +1,6 @@
 //! Target structures for STARK proofs in recursive circuits.
 
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -10,7 +11,8 @@ use p3_batch_stark::{BatchCommitments, BatchOpenedValues, BatchProof, CommonData
 use p3_circuit::CircuitBuilder;
 use p3_commit::Pcs;
 use p3_field::{ExtensionField, Field, PrimeField64};
-use p3_lookup::lookup_traits::{Lookup, LookupData};
+use p3_lookup::Lookups;
+use p3_lookup::lookup_traits::LookupData;
 use p3_uni_stark::{OpenedValues, Proof, StarkGenericConfig, Val};
 
 use crate::Target;
@@ -152,7 +154,7 @@ pub struct CommonDataTargets<SC: StarkGenericConfig, Comm> {
     /// Preprocessed verifier data targets.
     pub(crate) preprocessed: Option<GlobalPreprocessedTargets<Comm>>,
     /// Lookup data
-    pub lookups: Vec<Vec<Lookup<Val<SC>>>>,
+    pub lookups: Vec<Lookups<Val<SC>>>,
 }
 
 impl<SC: StarkGenericConfig, Comm> Recursive<SC::Challenge> for CommonDataTargets<SC, Comm>
@@ -332,16 +334,16 @@ impl<
         let opened_values_targets = BatchOpenedValuesTargets::new(circuit, &input.opened_values);
         let opening_proof = OpeningProof::new(circuit, &input.opening_proof);
         let global_lookup_data = input
-            .global_lookup_data
+            .lookup_terminals
             .iter()
-            .map(|instance_data| {
-                instance_data
+            .map(|terminal| {
+                terminal
                     .iter()
-                    .map(|ld| {
+                    .map(|_| {
                         let target = circuit.alloc_public_input("global lookup data");
                         LookupData {
-                            name: ld.name.clone(),
-                            aux_idx: ld.aux_idx,
+                            name: String::from("lookup_terminal"),
+                            aux_idx: 0,
                             expected_cumulated: target,
                         }
                     })
@@ -410,7 +412,7 @@ impl<
             commitments,
             opened_values: _,
             opening_proof,
-            global_lookup_data,
+            lookup_terminals,
             degree_bits: _,
         } = input;
 
@@ -418,10 +420,9 @@ impl<
             .into_iter()
             .chain(OpeningProof::get_values(opening_proof))
             .chain(
-                global_lookup_data
+                lookup_terminals
                     .iter()
-                    .flatten()
-                    .map(|ld| ld.expected_cumulated),
+                    .filter_map(|terminal| terminal.map(|terminal| terminal.0)),
             )
             .collect()
     }

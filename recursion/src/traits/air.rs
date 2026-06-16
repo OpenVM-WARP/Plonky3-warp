@@ -7,6 +7,7 @@ use p3_batch_stark::symbolic::{get_log_num_quotient_chunks, get_symbolic_constra
 use p3_circuit::CircuitBuilder;
 use p3_circuit::symbolic::{ColumnsTargets, SymbolicCompiler};
 use p3_field::{Algebra, ExtensionField, Field};
+use p3_lookup::InteractionSymbolicBuilder;
 use p3_lookup::lookup_traits::{Kind, Lookup, LookupData, LookupGadget};
 use p3_uni_stark::{SymbolicAirBuilder, SymbolicExpression};
 
@@ -85,7 +86,7 @@ pub trait RecursiveAir<F: Field, EF: ExtensionField<F>, LG: LookupGadget> {
 
 impl<F: Field, EF: ExtensionField<F>, A, LG: LookupGadget> RecursiveAir<F, EF, LG> for A
 where
-    A: Air<SymbolicAirBuilder<F, EF>>,
+    A: Air<SymbolicAirBuilder<F, EF>> + Air<InteractionSymbolicBuilder<F, EF>>,
     SymbolicExpressionExt<F, EF>: Algebra<SymbolicExpression<F>> + Algebra<EF>,
 {
     fn width(&self) -> usize {

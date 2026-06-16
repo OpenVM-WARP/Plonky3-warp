@@ -75,10 +75,9 @@ where
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct PrecommittedAccumulatorPcsProverData<EF, Proof> {
-    opened_values: MultilinearOpenedValues<EF>,
-    proof: Proof,
+#[derive(Clone)]
+pub struct PrecommittedAccumulatorPcsProverData<'a, ProverData> {
+    prover_data: &'a ProverData,
 }
 
 impl<'a, F, EF, Backend, Challenger> MultilinearPcs<EF, Challenger>
@@ -91,9 +90,11 @@ where
 {
     type Val = EF;
     type Commitment = Backend::Commitment;
-    type ProverData = PrecommittedAccumulatorPcsProverData<EF, Backend::PointProof>;
+    type ProverData = PrecommittedAccumulatorPcsProverData<'a, Backend::ProverData>;
     type Proof = Backend::PointProof;
     type Error = Backend::PointError;
+    type Witness = RowMajorMatrix<EF>;
+    type OpeningProtocol = AccumulatorOpeningProtocol<EF>;
 
     fn num_vars(&self) -> usize {
         self.backend.num_vars()
@@ -101,8 +102,7 @@ where
 
     fn commit(
         &self,
-        evaluations: RowMajorMatrix<Self::Val>,
-        opening_points: &[Vec<Point<EF>>],
+        evaluations: Self::Witness,
         _challenger: &mut Challenger,
     ) -> (Self::Commitment, Self::ProverData) {
         assert_eq!(
@@ -122,35 +122,61 @@ where
         let prover_data = self
             .prover_data
             .expect("precommitted accumulator PCS prover missing prover data");
-        let (opened_values, proof) = self
-            .backend
-            .prove_points(prover_data, opening_points)
-            .unwrap_or_else(|err| panic!("precommitted accumulator opening failed: {err:?}"));
         (
             commitment,
-            PrecommittedAccumulatorPcsProverData {
-                opened_values,
-                proof,
-            },
+            PrecommittedAccumulatorPcsProverData { prover_data },
         )
     }
 
     fn open(
         &self,
         prover_data: Self::ProverData,
+        protocol: Self::OpeningProtocol,
         _challenger: &mut Challenger,
-    ) -> (MultilinearOpenedValues<EF>, Self::Proof) {
-        (prover_data.opened_values, prover_data.proof)
+    ) -> Self::Proof {
+        let opening_points = protocol
+            .iter()
+            .map(|batch| {
+                batch
+                    .iter()
+                    .map(|(point, _value)| point.clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let (opened_values, proof) = self
+            .backend
+            .prove_points(prover_data.prover_data, &opening_points)
+            .unwrap_or_else(|err| panic!("precommitted accumulator opening failed: {err:?}"));
+
+        assert_eq!(
+            opened_values.len(),
+            protocol.len(),
+            "precommitted accumulator opening batch count mismatch"
+        );
+        for (opened_batch, expected_batch) in opened_values.iter().zip(&protocol) {
+            assert_eq!(
+                opened_batch.len(),
+                expected_batch.len(),
+                "precommitted accumulator opening value count mismatch"
+            );
+            for (&opened, (_point, expected)) in opened_batch.iter().zip(expected_batch) {
+                assert_eq!(
+                    opened, *expected,
+                    "precommitted accumulator opening value mismatch"
+                );
+            }
+        }
+
+        proof
     }
 
     fn verify(
         &self,
         commitment: &Self::Commitment,
-        opening_claims: &[Vec<(Point<EF>, EF)>],
         proof: &Self::Proof,
         _challenger: &mut Challenger,
+        protocol: Self::OpeningProtocol,
     ) -> Result<(), Self::Error> {
-        self.backend
-            .verify_points(commitment, opening_claims, proof)
+        self.backend.verify_points(commitment, &protocol, proof)
     }
 }

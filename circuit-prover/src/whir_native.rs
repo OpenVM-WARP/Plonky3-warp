@@ -2040,14 +2040,15 @@ where
 
 /// Convenience constructor for a WHIR PCS factory.
 pub fn whir_native_pcs_factory<EF, F, MT, Challenger, Dft, const DIGEST_ELEMS: usize>(
-    protocol_params: ProtocolParameters<MT>,
+    protocol_params: ProtocolParameters,
     dft: Dft,
     sumcheck_strategy: SumcheckStrategy,
+    mmcs: MT,
 ) -> impl Fn(usize) -> WhirPcs<EF, F, MT, Challenger, Dft, DIGEST_ELEMS>
 where
     F: TwoAdicField + Ord,
     EF: ExtensionField<F> + TwoAdicField,
-    MT: Mmcs<F>,
+    MT: Mmcs<F> + Clone,
     Dft: TwoAdicSubgroupDft<F> + Clone,
     Challenger: FieldChallenger<F> + GrindingChallenger<Witness = F> + CanSampleUniformBits<F>,
 {
@@ -2057,6 +2058,7 @@ where
             protocol_params.clone(),
             dft.clone(),
             sumcheck_strategy,
+            mmcs.clone(),
         )
     }
 }
@@ -6871,6 +6873,7 @@ where
     type PreprocessedWindow = RowWindow<'a, EF>;
     type MainWindow = RowWindow<'a, EF>;
     type PublicVar = EF;
+    type PeriodicVar = EF;
 
     fn main(&self) -> Self::MainWindow {
         self.main
@@ -6886,6 +6889,10 @@ where
 
     fn is_last_row(&self) -> Self::Expr {
         self.is_last_row
+    }
+
+    fn is_transition(&self) -> Self::Expr {
+        self.is_transition
     }
 
     fn is_transition_window(&self, size: usize) -> Self::Expr {
@@ -11994,13 +12001,12 @@ mod tests {
         MyMmcs::new(MyHash::new(perm.clone()), MyCompress::new(perm), 0)
     }
 
-    fn make_protocol_params(mmcs: &MyMmcs) -> ProtocolParameters<MyMmcs> {
+    fn make_protocol_params(_mmcs: &MyMmcs) -> ProtocolParameters {
         ProtocolParameters {
             security_level: 32,
             pow_bits: 0,
-            rs_domain_initial_reduction_factor: 1,
+            round_log_inv_rates: vec![],
             folding_factor: FoldingFactor::Constant(4),
-            mmcs: mmcs.clone(),
             soundness_type: SecurityAssumption::JohnsonBound,
             starting_log_inv_rate: 1,
         }
@@ -12015,6 +12021,7 @@ mod tests {
             make_protocol_params(mmcs),
             MyDft::default(),
             SumcheckStrategy::Svo,
+            mmcs.clone(),
         )
     }
 

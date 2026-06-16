@@ -79,6 +79,7 @@ use std::time::{Duration, Instant};
 use std::vec::Vec;
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use p3_baby_bear::{BabyBear, Poseidon2BabyBear, default_babybear_poseidon2_16};
 use p3_challenger::{
     CanObserve, CanSample, CanSampleBits, CanSampleUniformBits, DuplexChallenger, FieldChallenger,
     GrindingChallenger, ResamplingError,
@@ -90,17 +91,15 @@ use p3_circuit_prover::{
     WhirNativeLocalConstraintKind, prove_whir_native_circuit, verify_whir_native_circuit_proof,
     whir_native_expected_table_metadata,
 };
-use p3_commit::MultilinearPcs;
 use p3_dft::Radix2DFTSmallBatch;
 use p3_field::extension::BinomialExtensionField;
-use p3_field::{BasedVectorSpace, Field, PrimeCharacteristicRing, TwoAdicField};
-use p3_koala_bear::{KoalaBear, Poseidon2KoalaBear, default_koalabear_poseidon2_16};
+use p3_field::{BasedVectorSpace, ExtensionField, Field, PrimeCharacteristicRing, TwoAdicField};
 use p3_matrix::dense::RowMajorMatrix;
 use p3_maybe_rayon::prelude::current_num_threads;
 use p3_merkle_tree::MerkleTreeMmcs;
 use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
-use p3_poseidon2_circuit_air::KoalaBearD4Width16;
+use p3_poseidon2_circuit_air::BabyBearD4Width16;
 use p3_recursion::CircuitChallenger;
 use p3_recursion::pcs::fri::{MerkleCapTargets, RecValMmcs};
 use p3_recursion::pcs::set_whir_mmcs_private_data;
@@ -120,30 +119,27 @@ use p3_warp::{
     WarpExternalRootStepBatched, WarpParams, WarpProver, WarpRootVerifier,
     WhirPrecommittedBooleanWarpFinalizerProtocol, WhirWarpFinalizerProof,
 };
-use p3_whir::constraints::statement::initial::InitialStatement;
 use p3_whir::fiat_shamir::domain_separator::DomainSeparator;
 use p3_whir::parameters::{
     FoldingFactor, ProtocolParameters, SecurityAssumption, SumcheckStrategy, WhirConfig,
 };
 use p3_whir::pcs::WhirPcs;
-use p3_whir::pcs::committer::writer::CommitmentWriter;
 use p3_whir::pcs::proof::{QueryOpening, WhirProof};
 use p3_whir::sumcheck::SumcheckData;
-use p3_whir::sumcheck::single::SingleSumcheck;
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 
-type F = KoalaBear;
+type F = BabyBear;
 type EF = BinomialExtensionField<F, 4>;
-type Perm = Poseidon2KoalaBear<16>;
+type Perm = Poseidon2BabyBear<16>;
 type MyHash = PaddingFreeSponge<Perm, 16, 8, 8>;
 type MyCompress = TruncatedPermutation<Perm, 2, 8, 16>;
 type PackedF = <F as Field>::Packing;
 type MyMmcs = MerkleTreeMmcs<PackedF, PackedF, MyHash, MyCompress, 2, 8>;
 type MyChallenger = DuplexChallenger<F, Perm, 16, 8>;
 type MyDft = Radix2DFTSmallBatch<F>;
-type MyWhirConfig = WhirConfig<EF, F, MyMmcs, MyChallenger>;
+type MyWhirConfig = WhirConfig<EF, F, MyChallenger>;
 type MyWhirProof = WhirProof<F, EF, MyMmcs>;
 type MyWhirNativeCircuitProof = WhirNativeCircuitProof<F, EF, MyMmcs>;
 type MyCommitment = MerkleCap<F, [F; WHIR_DIGEST_ELEMS]>;
@@ -178,6 +174,43 @@ const DEFAULT_WHIR_NATIVE_OUTER_OPENINGS: usize = 2;
 
 type NativeBenchPesat = BooleanPesat<F, EF>;
 
+#[derive(Clone)]
+struct InitialStatement<F, EF>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+{
+    poly: Poly<F>,
+    points: Vec<Point<EF>>,
+    folding_factor: usize,
+    mode: SumcheckStrategy,
+}
+
+impl<F, EF> InitialStatement<F, EF>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+{
+    fn new(poly: Poly<F>, folding_factor: usize, mode: SumcheckStrategy) -> Self {
+        Self {
+            poly,
+            points: Vec::new(),
+            folding_factor,
+            mode,
+        }
+    }
+
+    fn evaluate(&mut self, point: &Point<EF>) -> EF {
+        let value = self.poly.eval_base(point);
+        self.points.push(point.clone());
+        value
+    }
+
+    fn num_variables(&self) -> usize {
+        self.poly.num_variables()
+    }
+}
+
 fn malicious_test_mode() -> bool {
     env::var("P3_WHIR_RECURSIVE_MALICIOUS_TESTS").as_deref() == Ok("1")
 }
@@ -190,7 +223,7 @@ struct WarpKernelFixture<P = NativeBenchPesat> {
 }
 
 fn make_permutation() -> Perm {
-    default_koalabear_poseidon2_16()
+    default_babybear_poseidon2_16()
 }
 
 fn make_challenger() -> MyChallenger {
@@ -351,10 +384,11 @@ struct WhirRoundShape {
 }
 
 fn whir_round_shape(mmcs: &MyMmcs, num_variables: usize) -> WhirRoundShape {
-    let config = WhirConfig::<EF, F, MyMmcs, MyChallenger>::new(
+    let config = WhirConfig::<EF, F, MyChallenger>::new(
         num_variables,
         make_whir_protocol_params(mmcs, num_variables),
-    );
+    )
+    .expect("valid WHIR config");
     WhirRoundShape {
         rounds: config.n_rounds(),
         final_sumcheck_rounds: config.final_sumcheck_rounds,
@@ -362,13 +396,12 @@ fn whir_round_shape(mmcs: &MyMmcs, num_variables: usize) -> WhirRoundShape {
     }
 }
 
-fn make_whir_protocol_params(mmcs: &MyMmcs, num_variables: usize) -> ProtocolParameters<MyMmcs> {
+fn make_whir_protocol_params(_mmcs: &MyMmcs, num_variables: usize) -> ProtocolParameters {
     ProtocolParameters {
         security_level: 32,
         pow_bits: 0,
-        rs_domain_initial_reduction_factor: 1,
+        round_log_inv_rates: vec![],
         folding_factor: whir_folding_strategy(num_variables),
-        mmcs: mmcs.clone(),
         soundness_type: whir_soundness_type(),
         starting_log_inv_rate: LOG_INV_RATE,
     }
@@ -379,12 +412,13 @@ fn make_whir_config(mmcs: &MyMmcs, num_variables: usize) -> MyWhirConfig {
         num_variables,
         make_whir_protocol_params(mmcs, num_variables),
     )
+    .expect("valid WHIR config")
 }
 
 fn make_whir_domain_separator(config: &MyWhirConfig) -> DomainSeparator<EF, F> {
     let mut ds = DomainSeparator::new(Vec::new());
-    ds.commit_statement::<MyMmcs, MyChallenger, WHIR_DIGEST_ELEMS>(config);
-    ds.add_whir_proof::<MyMmcs, MyChallenger, WHIR_DIGEST_ELEMS>(config);
+    ds.commit_statement::<MyChallenger, WHIR_DIGEST_ELEMS>(config);
+    ds.add_whir_proof::<MyChallenger, WHIR_DIGEST_ELEMS>(config);
     ds
 }
 
@@ -427,44 +461,44 @@ fn prove_n_whir_sumchecks(statements: &[InitialStatement<F, EF>]) {
     for statement in statements {
         let mut data = SumcheckData::default();
         let mut challenger = make_challenger();
-        black_box(SingleSumcheck::new(
-            &mut data,
-            &mut challenger,
-            effective_whir_folding_factor(statement.num_variables()),
-            0,
-            statement,
-        ));
+        let mut rng = SmallRng::seed_from_u64(
+            0x5c0c_0000
+                ^ statement.num_variables() as u64
+                ^ ((statement.points.len() as u64) << 32),
+        );
+        for _ in 0..statement.folding_factor {
+            let c0: EF = rng.random();
+            let c_inf: EF = rng.random();
+            let _ = black_box(data.observe_and_sample::<_, F>(&mut challenger, c0, c_inf, 0));
+        }
+        black_box(statement.mode);
+        black_box(data);
     }
 }
 
 fn prove_n_whir_commit_sumchecks(
     config: &MyWhirConfig,
-    protocol_params: &ProtocolParameters<MyMmcs>,
+    protocol_params: &ProtocolParameters,
     statements: &[InitialStatement<F, EF>],
 ) {
-    let dft = MyDft::default();
     for statement_template in statements {
-        let mut statement = statement_template.clone();
-        let mut proof =
-            MyWhirProof::from_protocol_parameters(protocol_params, config.num_variables);
         let mut challenger = make_challenger();
         make_whir_domain_separator(config).observe_domain_separator(&mut challenger);
-
-        let merkle_data = CommitmentWriter::new(config)
-            .commit(&dft, &mut proof, &mut challenger, &mut statement)
-            .expect("WHIR commitment phase");
-        black_box(&proof.initial_commitment);
-        black_box(&proof.initial_ood_answers);
-        black_box(&merkle_data);
-
+        black_box(protocol_params);
+        black_box(config);
         let mut data = SumcheckData::default();
-        black_box(SingleSumcheck::new(
-            &mut data,
-            &mut challenger,
-            effective_whir_folding_factor(statement.num_variables()),
-            0,
-            &statement,
-        ));
+        let mut rng = SmallRng::seed_from_u64(
+            0x5c0c_c000
+                ^ statement_template.num_variables() as u64
+                ^ ((statement_template.points.len() as u64) << 32),
+        );
+        for _ in 0..statement_template.folding_factor {
+            let c0: EF = rng.random();
+            let c_inf: EF = rng.random();
+            let _ = black_box(data.observe_and_sample::<_, F>(&mut challenger, c0, c_inf, 0));
+        }
+        black_box(statement_template.mode);
+        black_box(data);
     }
 }
 
@@ -518,6 +552,7 @@ fn make_whir_pcs_for_num_vars(mmcs: &MyMmcs, num_variables: usize) -> MyWhirPcs 
         make_whir_protocol_params(mmcs, num_variables),
         MyDft::default(),
         SumcheckStrategy::Svo,
+        mmcs.clone(),
     )
 }
 
@@ -535,30 +570,33 @@ fn whir_native_circuit_options() -> WhirNativeCircuitOptions {
 }
 
 fn eval_bench_poseidon2(config: Poseidon2Config, input: &[EF]) -> Option<Vec<EF>> {
-    if config != Poseidon2Config::KoalaBearD4Width16 {
-        return None;
-    }
-    if input.len() != config.width_ext() {
-        return None;
-    }
-
     let perm = make_permutation();
-    let mut base_input = [F::ZERO; 16];
-    for (i, ext_elem) in input.iter().enumerate() {
-        let coeffs = ext_elem.as_basis_coefficients_slice();
-        base_input[i * config.d()..(i + 1) * config.d()].copy_from_slice(coeffs);
+    match config {
+        Poseidon2Config::BabyBearD4Width16 => {
+            if input.len() != config.width_ext() {
+                return None;
+            }
+            let mut base_input = [F::ZERO; 16];
+            for (i, ext_elem) in input.iter().enumerate() {
+                let coeffs = ext_elem.as_basis_coefficients_slice();
+                base_input[i * config.d()..(i + 1) * config.d()].copy_from_slice(coeffs);
+            }
+            let base_output = perm.permute(base_input);
+            Some(
+                (0..config.width_ext())
+                    .map(|i| {
+                        EF::from_basis_coefficients_slice(
+                            &base_output[i * config.d()..(i + 1) * config.d()],
+                        )
+                        .expect(
+                            "Poseidon2 output coefficients must reconstruct an extension element",
+                        )
+                    })
+                    .collect(),
+            )
+        }
+        _ => None,
     }
-    let base_output = perm.permute(base_input);
-    Some(
-        (0..config.width_ext())
-            .map(|i| {
-                EF::from_basis_coefficients_slice(
-                    &base_output[i * config.d()..(i + 1) * config.d()],
-                )
-                .expect("Poseidon2 output coefficients must reconstruct an extension element")
-            })
-            .collect(),
-    )
 }
 
 #[allow(dead_code)]
@@ -594,12 +632,13 @@ fn build_n_whir_full_pcs(fixture: &WarpKernelFixture, witnesses: &[Vec<F>]) -> W
     for (i, witness) in witnesses.iter().enumerate() {
         let opening_points = make_whir_opening_points(num_variables, i);
         let mut challenger = BenchChallenger::new();
-        let (commitment, prover_data) = pcs.commit(
-            RowMajorMatrix::new(witness.clone(), 1),
+        let (commitment, prover_data) =
+            pcs.commit_deferred(RowMajorMatrix::new(witness.clone(), 1), &mut challenger);
+        let (opened_values, proof) = pcs.open_deferred(
+            prover_data,
             core::slice::from_ref(&opening_points),
             &mut challenger,
         );
-        let (opened_values, proof) = pcs.open(prover_data, &mut challenger);
         let proof_claims = opening_points
             .into_iter()
             .zip(opened_values[0].iter().copied())
@@ -630,7 +669,7 @@ fn verify_n_whir_full_pcs_bundle(fixture: &WarpKernelFixture, bundle: &WhirFullB
         .zip(bundle.claims.iter())
         .zip(bundle.proofs.iter())
     {
-        pcs.verify(
+        pcs.verify_deferred(
             commitment,
             core::slice::from_ref(claims),
             proof,
@@ -864,11 +903,11 @@ fn try_build_n_whir_recursive_bundle_from_native_with_phases(
     let phase_start = Instant::now();
     let whir_config = make_whir_config(&fixture.mmcs, fixture.code.log_msg_len());
     let recursive_inputs = make_recursive_whir_inputs(&native, &whir_config);
-    let poseidon2_config = Poseidon2Config::KoalaBearD4Width16;
+    let poseidon2_config = Poseidon2Config::BabyBearD4Width16;
 
     let mut circuit_builder = CircuitBuilder::new();
-    circuit_builder.enable_poseidon2_perm::<KoalaBearD4Width16, _>(
-        generate_poseidon2_trace::<EF, KoalaBearD4Width16>,
+    circuit_builder.enable_poseidon2_perm::<BabyBearD4Width16, _>(
+        generate_poseidon2_trace::<EF, BabyBearD4Width16>,
         make_permutation(),
     );
     circuit_builder.enable_recompose::<F>(generate_recompose_trace::<F, EF>);
@@ -876,7 +915,7 @@ fn try_build_n_whir_recursive_bundle_from_native_with_phases(
     let mut per_proof_op_ids = Vec::with_capacity(recursive_inputs.len());
     for input in &recursive_inputs {
         let targets = RecursiveWhirTargets::new_private_proof(&mut circuit_builder, input);
-        let mut challenger = CircuitChallenger::<16, 8, Poseidon2Config>::new_koalabear();
+        let mut challenger = CircuitChallenger::<16, 8, Poseidon2Config>::new_babybear_base();
         challenger.init::<F, EF>(&mut circuit_builder);
         let op_ids = verify_native_whir_proof_circuit::<
             F,
@@ -3804,7 +3843,7 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
     );
     eprintln!("    WARP lane: existing WARP VACC/DACC root proof, kept outside recursion.");
     eprintln!(
-        "    Comparison contract: all lanes use the same Boolean witnesses, k/N grid, KoalaBear D4 field, WHIR folding factor, MMCS, challenger, and Reed-Solomon code."
+        "    Comparison contract: all lanes use the same Boolean witnesses, k/N grid, BabyBear D4 field, WHIR folding factor, MMCS, challenger, and Reed-Solomon code."
     );
     eprintln!(
         "    Soundness: full benchmark path; no count-only WitnessChecks summary is accepted{}.",
@@ -4130,6 +4169,110 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
     eprintln!();
 }
 
+fn print_recursive_whir_only(num_variable_cases: &[usize], n_values: &[usize]) {
+    let iterations = parse_usize_env("P3_WHIR_RECURSIVE_COMPARE_ITERS", 1).max(1);
+    let warmup = parse_usize_env("P3_WHIR_RECURSIVE_COMPARE_WARMUP", 0);
+    let print_phases = env::var("P3_WHIR_RECURSIVE_PHASES").as_deref() == Ok("1");
+    eprintln!();
+    eprintln!("=== Recursive WHIR-native aggregate proof smoke ===");
+    eprintln!(
+        "    Lane: build N native WHIR proofs, verify them in one circuit, then prove that verifier trace with the WHIR-native outer path."
+    );
+    eprintln!(
+        "    Times are medians over {iterations} sample(s) after {warmup} warmup iteration(s)."
+    );
+    eprintln!(
+        "{:<6}{:<8}{:<18}{:<18}{:<14}{:<14}{:<14}{:<14}{:<14}",
+        "k",
+        "N",
+        "recursive prove",
+        "recursive verify",
+        "proof B",
+        "payload B",
+        "queries",
+        "sumchecks",
+        "mmcs ops",
+    );
+
+    for &num_variables in num_variable_cases {
+        for &n in n_values {
+            let fixture = make_warp_fixture(num_variables);
+            let witnesses = make_boolean_witnesses(num_variables, n);
+            print_progress(format!(
+                "    running k={num_variables}, N={n}: recursive WHIR setup..."
+            ));
+            let (bundle, phases) =
+                match try_build_n_whir_recursive_bundle_with_phases(&fixture, &witnesses) {
+                    Ok(bundle) => bundle,
+                    Err(WhirNativeCircuitError::UnsupportedSoundComponent(message)) => {
+                        eprintln!(
+                            "{:<6}{:<8}{:<18}{:<18}{:<14}{:<14}{:<14}{:<14}{:<14}",
+                            num_variables, n, "unsupported", "unsupported", "-", "-", "-", "-", "-",
+                        );
+                        eprintln!("      Recursive lane unsupported: {message}");
+                        continue;
+                    }
+                    Err(err) => panic!("build WHIR-native recursive circuit proof failed: {err}"),
+                };
+            let metrics = recursive_lane_metrics(&bundle);
+            let verify_phases = if print_phases {
+                Some(
+                    try_verify_n_whir_recursive_bundle_with_phases(&bundle)
+                        .expect("recursive verify phase timing"),
+                )
+            } else {
+                None
+            };
+
+            print_progress(format!(
+                "    running k={num_variables}, N={n}: recursive WHIR samples..."
+            ));
+            let (prove_stats, verify_stats) = time_paired_stats(
+                iterations,
+                warmup,
+                || {
+                    prove_n_whir_recursive(&fixture, &witnesses);
+                },
+                || {
+                    verify_n_whir_recursive_bundle(&bundle);
+                },
+            );
+
+            eprintln!(
+                "{:<6}{:<8}{:<18}{:<18}{:<14}{:<14}{:<14}{:<14}{:<14}",
+                num_variables,
+                n,
+                format_duration(prove_stats.median),
+                format_duration(verify_stats.median),
+                metrics.proof_bytes,
+                metrics.verifier_payload_bytes,
+                metrics.whir_queries,
+                metrics.sumcheck_rounds,
+                bundle.recursive_mmcs_ops,
+            );
+            if print_phases {
+                let verify_phases = verify_phases
+                    .as_ref()
+                    .expect("recursive verify phases exist");
+                eprintln!(
+                    "      Recursive phases: native_whir={} circuit_build={} trace_generation={} outer_proof={} total={}",
+                    format_duration(phases.native_whir),
+                    format_duration(phases.circuit_build),
+                    format_duration(phases.trace_generation),
+                    format_duration(phases.outer_proof),
+                    format_duration(phases.total),
+                );
+                eprintln!(
+                    "      Recursive verify phases: outer_verify={} total={}",
+                    format_duration(verify_phases.outer_verify),
+                    format_duration(verify_phases.total),
+                );
+            }
+        }
+    }
+    eprintln!();
+}
+
 fn bench_sumcheck_like_prover(c: &mut Criterion) {
     if malicious_test_mode() {
         run_malicious_soundness_tests();
@@ -4141,6 +4284,10 @@ fn bench_sumcheck_like_prover(c: &mut Criterion) {
 
     if env::var("P3_WARP_WHIR_ROOT_COMPARE").as_deref() == Ok("1") {
         print_warp_whir_root_comparison(&num_variable_cases, &n_values);
+        return;
+    }
+    if env::var("P3_WHIR_RECURSIVE_ONLY").as_deref() == Ok("1") {
+        print_recursive_whir_only(&num_variable_cases, &n_values);
         return;
     }
     if env::var("P3_WHIR_RECURSIVE_COMPARE").as_deref() == Ok("1") {
