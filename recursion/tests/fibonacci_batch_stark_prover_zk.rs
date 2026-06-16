@@ -117,7 +117,6 @@ fn test_batch_verifier_zk_hiding_fri() -> Result<(), VerificationError> {
         air: &air,
         trace: &trace,
         public_values: pvs[0].clone(),
-        lookups: Vec::new(),
     };
     let instances = vec![instance];
     let prover_data = ProverData::from_instances(&config_proving, &instances);

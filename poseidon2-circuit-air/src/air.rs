@@ -619,6 +619,10 @@ impl<
 
         Some(RowMajorMatrix::new(data, width))
     }
+
+    fn preprocessed_width(&self) -> usize {
+        Self::preprocessed_width()
+    }
 }
 
 /// Build the preprocessed trace from a sequence of circuit operations.
@@ -644,11 +648,12 @@ impl<
 /// # Compact D=1 width-16 / rate-8 layout
 ///
 /// When `IL == 16`, `OL == 8`, and `poseidon_extension_degree == 1`, rows use a compact layout:
-/// `OL` per-rate-limb `in_ctl`, `cap_in_ctl` (always zero; column retained for layout), `cap_chain_enable`,
-/// `OL` sponge chain helpers `(1 − new_start)(1 − merkle_path)(1 − in_ctl_i)`, `OL` Merkle chain helpers
-/// `(1 − new_start)(merkle_path)(1 − in_ctl_i)`, then `IL` input indices, `OL` output indices,
-/// `OL` per-limb `out_ctl`, then four tail flags. Rate `in_ctl` may vary (e.g. partial-chunk overwrite).
-/// Capacity inputs are not CTL-verified; sponge `new_start` rows enforce zero capacity in `eval`.
+/// `OL` per-rate-limb `in_ctl`, one all-capacity `cap_in_ctl`, `cap_chain_enable`,
+/// `cap_zero_enable`, `OL` sponge chain helpers `(1 − new_start)(1 − merkle_path)(1 − in_ctl_i)`,
+/// `OL` Merkle chain helpers `(1 − new_start)(merkle_path)(1 − in_ctl_i)`, then `IL` input
+/// indices, `IL` output indices, `IL` per-limb `out_ctl`, then four tail flags. Rate `in_ctl`
+/// may vary (e.g. partial-chunk overwrite). Capacity inputs are normally implicit; if
+/// `cap_in_ctl` is unset, sponge `new_start` rows enforce zero capacity and later rows chain it.
 ///
 /// # Precomputed Selectors
 ///
@@ -696,24 +701,25 @@ pub fn extract_preprocessed_from_operations<
 
         debug_assert_eq!(in_ctl.len(), IL);
         debug_assert_eq!(input_indices.len(), IL);
-        debug_assert_eq!(out_ctl.len(), OL);
-        debug_assert_eq!(output_indices.len(), OL);
+        debug_assert!(out_ctl.len() >= OL);
+        debug_assert!(output_indices.len() >= OL);
 
         if compact_d1 {
+            let capacity_inputs = in_ctl.iter().take(IL).skip(OL);
+            let cap_in_ctl = !*merkle_path && capacity_inputs.clone().any(|ctl| *ctl);
+            debug_assert!(
+                *merkle_path || capacity_inputs.clone().all(|ctl| *ctl == cap_in_ctl),
+                "compact D=1 Poseidon2: capacity inputs must be all present or all absent"
+            );
+
             for ctl in in_ctl.iter().take(OL) {
                 preprocessed.push(F::from_bool(*ctl));
             }
-            if !*merkle_path {
-                for ctl in in_ctl.iter().take(IL).skip(OL) {
-                    debug_assert!(
-                        !ctl,
-                        "compact D=1 Poseidon2: capacity must not be witness-fed on sponge rows"
-                    );
-                }
-            }
-            let cap_chain_enable = !*new_start;
-            preprocessed.push(F::ZERO);
+            let cap_chain_enable = !*new_start && !cap_in_ctl;
+            let cap_zero_enable = *new_start && !*merkle_path && !cap_in_ctl;
+            preprocessed.push(F::from_bool(cap_in_ctl));
             preprocessed.push(F::from_bool(cap_chain_enable));
+            preprocessed.push(F::from_bool(cap_zero_enable));
             for ctl in in_ctl.iter().take(OL) {
                 preprocessed.push(F::from_bool(!*new_start && !*merkle_path && !ctl));
             }
@@ -723,11 +729,11 @@ pub fn extract_preprocessed_from_operations<
             for input_index in input_indices.iter().take(IL) {
                 preprocessed.push(F::from_u32(input_index * d));
             }
-            for output_index in output_indices.iter().take(OL) {
-                preprocessed.push(F::from_u32(output_index * d));
+            for i in 0..IL {
+                preprocessed.push(F::from_u32(output_indices.get(i).copied().unwrap_or(0) * d));
             }
-            for ctl in out_ctl.iter().take(OL) {
-                preprocessed.push(F::from_bool(*ctl));
+            for i in 0..IL {
+                preprocessed.push(F::from_bool(out_ctl.get(i).copied().unwrap_or(false)));
             }
             preprocessed.push(F::from_u64(*mmcs_index_sum_idx as u64 * d as u64));
             preprocessed.push(F::from_bool(*mmcs_ctl_enabled && *merkle_path));
@@ -887,13 +893,14 @@ pub(crate) fn eval<
         let hdr = poseidon2_d1_compact_preprocessed_header_cols(RATE_EXT);
         debug_assert_eq!(
             next_preprocessed.len(),
-            hdr + WIDTH_EXT + RATE_EXT + RATE_EXT + 4
+            hdr + WIDTH_EXT + WIDTH_EXT + WIDTH_EXT + 4
         );
         let s = next_preprocessed;
         let cap_chain_enable = s[RATE_EXT + 1];
-        let rate_sponge_base = RATE_EXT + 2;
+        let cap_zero_enable = s[RATE_EXT + 2];
+        let rate_sponge_base = RATE_EXT + 3;
         let rate_merkle_base = rate_sponge_base + RATE_EXT;
-        let tail = hdr + WIDTH_EXT + RATE_EXT + RATE_EXT;
+        let tail = hdr + WIDTH_EXT + WIDTH_EXT + WIDTH_EXT;
         let next_new_start = s[tail + 2];
         let next_merkle_path = s[tail + 3];
         let not_next_new_start = AB::Expr::ONE - next_new_start.into();
@@ -939,14 +946,13 @@ pub(crate) fn eval<
             }
         }
 
-        // Sponge chain starts (next row new_start, not Merkle): capacity is never witness-fed;
-        // replacing the former zero-constant CTL sends for slots RATE_EXT..WIDTH_EXT.
+        // Sponge chain starts with implicit capacity use the precomputed zero selector. Full-state
+        // challenger rows set cap_in_ctl, disabling both this zero constraint and capacity chaining.
         for slot in RATE_EXT..WIDTH_EXT {
             for d in 0..D {
                 builder
                     .when_transition()
-                    .when(next_new_start)
-                    .when(not_merkle.clone())
+                    .when(cap_zero_enable)
                     .assert_zero(next_in[slot * D + d]);
             }
         }
@@ -1459,16 +1465,16 @@ impl<
             .expect("The preprocessed matrix has only one row?");
         let next_flat: &[SymbolicVariable<F>] = (*next_preprocessed).borrow();
 
-        // Total lookups: one per input limb + one per rate output limb + MMCS
-        // (compact D=1 layout counts input CTLs only over the rate).
+        // Total lookups: one per input limb + one per rate output limb + MMCS. Compact D=1
+        // capacity lookups are gated by the all-capacity `cap_in_ctl`.
         let compact_d1 = poseidon2_uses_compact_d1_preprocessed(D, WIDTH_EXT, RATE_EXT);
-        let input_lookup_count = if compact_d1 { RATE_EXT } else { WIDTH_EXT };
-        let output_lookup_count = RATE_EXT;
+        let input_lookup_count = WIDTH_EXT;
+        let output_lookup_count = if compact_d1 { WIDTH_EXT } else { RATE_EXT };
         let mut lookups = Vec::with_capacity(input_lookup_count + output_lookup_count + 1);
 
         if compact_d1 {
             let hdr = poseidon2_d1_compact_preprocessed_header_cols(RATE_EXT);
-            let tail = hdr + WIDTH_EXT + RATE_EXT + RATE_EXT;
+            let tail = hdr + WIDTH_EXT + WIDTH_EXT + WIDTH_EXT;
             debug_assert_eq!(local_flat.len(), tail + 4);
             debug_assert_eq!(next_flat.len(), tail + 4);
 
@@ -1477,7 +1483,7 @@ impl<
                 - SymbolicExpression::from(merkle_path_p);
             let idx_base = hdr;
 
-            // Input limb lookups (rate only; sponge new_start capacity is zero-asserted in eval)
+            // Rate input limb lookups.
             for limb_idx in 0..RATE_EXT {
                 let idx = local_flat[idx_base + limb_idx];
                 let in_ctl = local_flat[limb_idx];
@@ -1501,10 +1507,36 @@ impl<
                 ));
             }
 
+            // Capacity input limb lookups. Normal sponge rows usually leave capacity implicit
+            // (zero on chain starts, chained otherwise). Recursive challenger full-state rows set
+            // the single capacity CTL flag and expose all capacity limbs through WitnessChecks.
+            let cap_in_ctl = local_flat[RATE_EXT];
+            for limb_idx in RATE_EXT..WIDTH_EXT {
+                let idx = local_flat[idx_base + limb_idx];
+                let mut input_idx_limb: Vec<SymbolicExpression<F>> = iter::once(idx)
+                    .chain(
+                        local.poseidon2.inputs[limb_idx * D..(limb_idx + 1) * D]
+                            .iter()
+                            .copied(),
+                    )
+                    .map(SymbolicExpression::from)
+                    .collect();
+                input_idx_limb.extend(iter::repeat_n(
+                    SymbolicExpression::Leaf(BaseLeaf::Constant(F::ZERO)),
+                    WITNESS_EXT_D - D,
+                ));
+                let mult = SymbolicExpression::from(cap_in_ctl) * not_merkle.dup();
+                lookups.push(LookupAir::register_lookup(
+                    self,
+                    Kind::Global("WitnessChecks".to_string()),
+                    &[(input_idx_limb, mult, Direction::Send)],
+                ));
+            }
+
             // Output limb lookups
             let out_idx_base = idx_base + WIDTH_EXT;
-            let out_ctl_base = out_idx_base + RATE_EXT;
-            for limb_idx in 0..RATE_EXT {
+            let out_ctl_base = out_idx_base + WIDTH_EXT;
+            for limb_idx in 0..WIDTH_EXT {
                 let idx = local_flat[out_idx_base + limb_idx];
                 let out_ctl = local_flat[out_ctl_base + limb_idx];
                 let mut output_idx_limb: Vec<SymbolicExpression<F>> = iter::once(idx)

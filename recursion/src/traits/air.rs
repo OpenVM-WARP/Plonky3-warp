@@ -8,7 +8,7 @@ use p3_circuit::CircuitBuilder;
 use p3_circuit::symbolic::{ColumnsTargets, SymbolicCompiler};
 use p3_field::{Algebra, ExtensionField, Field};
 use p3_lookup::InteractionSymbolicBuilder;
-use p3_lookup::lookup_traits::{Kind, Lookup, LookupData, LookupGadget};
+use p3_lookup::lookup_traits::{Lookup, LookupData, LookupGadget};
 use p3_uni_stark::{SymbolicAirBuilder, SymbolicExpression};
 
 use crate::Target;
@@ -110,10 +110,7 @@ where
         } = lookup_metadata;
 
         let num_preprocessed = columns.local_prep_values.len();
-        let num_permutation_values = contexts
-            .iter()
-            .filter(|c| matches!(&c.kind, Kind::Global(_)))
-            .count();
+        let num_permutation_values = usize::from(!contexts.is_empty());
         let layout = AirLayout {
             preprocessed_width: num_preprocessed,
             main_width: self.width(),
@@ -168,6 +165,7 @@ where
             preprocessed_width,
             main_width: self.width(),
             num_public_values: self.num_public_values(),
+            num_permutation_values: usize::from(!contexts.is_empty()),
             ..Default::default()
         };
         get_log_num_quotient_chunks(self, layout, contexts, is_zk, lookup_gadget)

@@ -202,9 +202,9 @@ const BENCH_SEED: u64 = 0xA17_5C0DE;
 /// Bound bundle the WHIR helpers require on the Merkle MMCS type.
 ///
 /// Every concrete hash backend in this bench satisfies these bounds.
-trait WhirMmcs: Mmcs<F> + Clone + Send + Sync {}
+trait WhirMmcs: Mmcs<F, Commitment: PartialEq> + Clone + Send + Sync {}
 
-impl<T: Mmcs<F> + Clone + Send + Sync> WhirMmcs for T {}
+impl<T: Mmcs<F, Commitment: PartialEq> + Clone + Send + Sync> WhirMmcs for T {}
 
 /// Bound bundle the WHIR helpers require on the Fiat-Shamir challenger.
 trait WhirChallenger<MT: Mmcs<F>>:

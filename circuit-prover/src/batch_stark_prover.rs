@@ -629,6 +629,17 @@ where
         }
     }
 
+    fn preprocessed_width(&self) -> usize {
+        match self {
+            Self::Const(a) => a.preprocessed_width(),
+            Self::Public(a) => a.preprocessed_width(),
+            Self::Alu(a) => a.preprocessed_width(),
+            Self::Dynamic(a) => {
+                <dyn CloneableBatchAir<SC> as BaseAir<Val<SC>>>::preprocessed_width(a.air())
+            }
+        }
+    }
+
     fn num_public_values(&self) -> usize {
         match self {
             Self::Const(a) => a.num_public_values(),

@@ -30,8 +30,7 @@ pub struct Poseidon2PermCall {
     pub out_ctl: Vec<bool>,
     /// Whether to return all 4 output limbs (for challenger use).
     ///
-    /// When true, outputs 2-3 are also allocated and returned, but NOT CTL-verified
-    /// (they are capacity elements, constrained only by the Poseidon2 permutation itself).
+    /// When true, capacity outputs are also allocated and returned.
     /// This is used by challenger operations that need the full sponge state.
     pub return_all_outputs: bool,
     /// Optional MMCS index accumulator value to expose.
@@ -70,8 +69,7 @@ pub struct Poseidon2PermCallBase {
     /// When `out_ctl[i]` is true for i in 0..8, output[i] is CTL-verified.
     pub out_ctl: [bool; 8],
     /// Whether to return all 16 output elements (for challenger use).
-    /// When true, outputs 8-15 are also allocated and returned, but NOT CTL-verified
-    /// (they are capacity elements, constrained only by the Poseidon2 permutation itself).
+    /// When true, capacity outputs are also allocated and returned.
     pub return_all_outputs: bool,
 }
 

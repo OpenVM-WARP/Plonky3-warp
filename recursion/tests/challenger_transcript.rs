@@ -1222,24 +1222,23 @@ mod koala_bear_d4 {
 // ============================================================================
 
 mod koala_bear_d1 {
-    // For D=1 the base field IS the extension field.
     use p3_challenger::DuplexChallenger;
-    use p3_circuit::ops::KoalaBearD1Width16;
+    use p3_poseidon2_circuit_air::KoalaBearD4Width16;
     use p3_test_utils::koala_bear_params::*;
 
     use super::*;
 
     type F = KoalaBear;
+    type EF = BinomialExtensionField<F, 4>;
 
-    // For D=1, CircuitBuilder runs over F directly.
-    fn setup_circuit() -> CircuitBuilder<F> {
-        let mut circuit = CircuitBuilder::<F>::new();
+    fn setup_circuit() -> CircuitBuilder<EF> {
+        let mut circuit = CircuitBuilder::<EF>::new();
         let perm = default_koalabear_poseidon2_16();
-        circuit.enable_poseidon2_perm_base::<KoalaBearD1Width16, _>(
-            generate_poseidon2_trace::<F, KoalaBearD1Width16>,
+        circuit.enable_poseidon2_perm::<KoalaBearD4Width16, _>(
+            generate_poseidon2_trace::<EF, KoalaBearD4Width16>,
             perm,
         );
-        circuit.enable_recompose::<F>(generate_recompose_trace::<F, F>);
+        circuit.enable_recompose::<F>(generate_recompose_trace::<F, EF>);
         circuit
     }
 
@@ -1258,13 +1257,13 @@ mod koala_bear_d1 {
         for i in 0..RATE {
             let val = F::from_u64(i as u64 + 1);
             native.observe(val);
-            let t = circuit.define_const(val);
-            RecursiveChallenger::<F, F>::observe(&mut cc, &mut circuit, t);
+            let t = circuit.define_const(EF::from(val));
+            RecursiveChallenger::<F, EF>::observe(&mut cc, &mut circuit, t);
         }
 
         let native_s: F = native.sample();
-        let circuit_s = RecursiveChallenger::<F, F>::sample(&mut cc, &mut circuit);
-        let expected = circuit.define_const(native_s);
+        let circuit_s = RecursiveChallenger::<F, EF>::sample(&mut cc, &mut circuit);
+        let expected = circuit.define_const(EF::from(native_s));
         circuit.connect(circuit_s, expected);
 
         circuit
@@ -1287,12 +1286,12 @@ mod koala_bear_d1 {
             for i in 0..RATE {
                 let val = F::from_u64(round * 100 + i as u64 + 1);
                 native.observe(val);
-                let t = circuit.define_const(val);
-                RecursiveChallenger::<F, F>::observe(&mut cc, &mut circuit, t);
+                let t = circuit.define_const(EF::from(val));
+                RecursiveChallenger::<F, EF>::observe(&mut cc, &mut circuit, t);
             }
             let ns: F = native.sample();
-            let cs = RecursiveChallenger::<F, F>::sample(&mut cc, &mut circuit);
-            let exp = circuit.define_const(ns);
+            let cs = RecursiveChallenger::<F, EF>::sample(&mut cc, &mut circuit);
+            let exp = circuit.define_const(EF::from(ns));
             circuit.connect(cs, exp);
         }
 
@@ -1315,18 +1314,18 @@ mod koala_bear_d1 {
         for i in 0..RATE {
             let val = F::from_u64(i as u64 + 33);
             native.observe(val);
-            let t = circuit.define_const(val);
-            RecursiveChallenger::<F, F>::observe(&mut cc, &mut circuit, t);
+            let t = circuit.define_const(EF::from(val));
+            RecursiveChallenger::<F, EF>::observe(&mut cc, &mut circuit, t);
         }
 
         let num_bits = 4usize;
         let native_idx: usize = native.sample_bits(num_bits);
-        let bits = RecursiveChallenger::<F, F>::sample_bits(&mut cc, &mut circuit, num_bits)
+        let bits = RecursiveChallenger::<F, EF>::sample_bits(&mut cc, &mut circuit, num_bits)
             .expect("sample_bits should succeed");
 
         assert_eq!(bits.len(), num_bits);
         for (k, &bit) in bits.iter().enumerate() {
-            let exp = circuit.define_const(F::from_u64(((native_idx >> k) & 1) as u64));
+            let exp = circuit.define_const(EF::from(F::from_u64(((native_idx >> k) & 1) as u64)));
             circuit.connect(bit, exp);
         }
 
@@ -1349,13 +1348,13 @@ mod koala_bear_d1 {
         for i in 0..3 {
             let val = F::from_u64(i as u64 + 500);
             native.observe(val);
-            let t = circuit.define_const(val);
-            RecursiveChallenger::<F, F>::observe(&mut cc, &mut circuit, t);
+            let t = circuit.define_const(EF::from(val));
+            RecursiveChallenger::<F, EF>::observe(&mut cc, &mut circuit, t);
         }
 
         let ns: F = native.sample();
-        let cs = RecursiveChallenger::<F, F>::sample(&mut cc, &mut circuit);
-        let exp = circuit.define_const(ns);
+        let cs = RecursiveChallenger::<F, EF>::sample(&mut cc, &mut circuit);
+        let exp = circuit.define_const(EF::from(ns));
         circuit.connect(cs, exp);
 
         circuit

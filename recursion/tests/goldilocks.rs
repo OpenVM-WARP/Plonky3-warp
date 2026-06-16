@@ -177,8 +177,11 @@ fn test_goldilocks_mul_verifier_with_preprocessed() -> Result<(), VerificationEr
         &[],
         preprocessed_prover_data.as_ref(),
     );
+    let native_verify =
+        verify_with_preprocessed(&config2, &air, &proof, &[], preprocessed_vk.as_ref());
     assert!(
-        verify_with_preprocessed(&config2, &air, &proof, &[], preprocessed_vk.as_ref()).is_ok()
+        native_verify.is_ok(),
+        "native preprocessed verification failed: {native_verify:?}"
     );
 
     let mut circuit_builder = CircuitBuilder::new();

@@ -193,6 +193,10 @@ impl<F: Field, const D: usize> BaseAir<F> for PublicAir<F, D> {
         Some(mat)
     }
 
+    fn preprocessed_width(&self) -> usize {
+        self.preprocessed_width()
+    }
+
     fn main_next_row_columns(&self) -> Vec<usize> {
         vec![]
     }

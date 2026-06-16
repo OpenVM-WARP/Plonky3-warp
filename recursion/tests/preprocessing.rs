@@ -50,6 +50,14 @@ where
             Self::Sub(air) => BaseAir::<Val>::preprocessed_trace(air),
         }
     }
+
+    fn preprocessed_width(&self) -> usize {
+        match self {
+            Self::Mul(air) => BaseAir::<Val>::preprocessed_width(air),
+            Self::Add(air) => BaseAir::<Val>::preprocessed_width(air),
+            Self::Sub(air) => BaseAir::<Val>::preprocessed_width(air),
+        }
+    }
 }
 
 impl<AB: AirBuilder> Air<AB> for MixedAir
@@ -202,6 +210,10 @@ where
     fn preprocessed_trace(&self) -> Option<RowMajorMatrix<Val>> {
         Some(self.random_valid_trace(true).1)
     }
+
+    fn preprocessed_width(&self) -> usize {
+        1
+    }
 }
 
 impl<AB: AirBuilder> Air<AB> for SubAirPartialPreprocessed
@@ -323,19 +335,16 @@ fn test_batch_verifier_with_mixed_preprocessed() -> Result<(), VerificationError
             air: &mixed_air1,
             trace: &trace1,
             public_values: pvs[0].clone(),
-            lookups: Vec::new(),
         },
         StarkInstance {
             air: &mixed_air2,
             trace: &trace2,
             public_values: pvs[1].clone(),
-            lookups: Vec::new(),
         },
         StarkInstance {
             air: &mixed_air3,
             trace: &trace3,
             public_values: pvs[2].clone(),
-            lookups: Vec::new(),
         },
     ];
 
@@ -441,7 +450,6 @@ fn test_batch_verifier_with_public_values() -> Result<(), VerificationError> {
         air: &pv_air,
         trace: &pv_trace,
         public_values: pvs[0].clone(),
-        lookups: Vec::new(),
     }];
 
     let prover_data = ProverData::from_instances(&config, &instances);
@@ -528,7 +536,6 @@ fn test_batch_verifier_wrong_public_values() {
         air: &pv_air,
         trace: &pv_trace,
         public_values: pvs[0].clone(),
-        lookups: Vec::new(),
     }];
 
     let prover_data = ProverData::from_instances(&config, &instances);

@@ -154,12 +154,13 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
     ///
     /// Native `DuplexChallenger` carries the full 16-limb base-field sponge
     /// state explicitly, including prefix-free absorb tags in capacity. The
-    /// compact D=1 Poseidon2 circuit AIR intentionally keeps capacity implicit,
-    /// so it cannot represent those tags as witness-fed inputs. For recursive
-    /// verifier circuits over the standard degree-4 challenge fields, pack the
-    /// 16 base limbs into four extension limbs, use the corresponding D=4
-    /// Poseidon2 op with explicit full-state inputs, then decompose the outputs
-    /// back into base limbs.
+    /// compact D=1 Poseidon2 circuit AIR keeps capacity implicit for normal
+    /// sponge rows, but also supports full-state challenger rows where all
+    /// capacity limbs are supplied explicitly. For recursive verifier circuits
+    /// over the standard degree-4 challenge fields, pack the 16 base limbs into
+    /// four extension limbs and use the corresponding D=4 Poseidon2 op. For
+    /// quintic circuits, where there is no D=5 Poseidon2 op, use the D=1
+    /// full-state challenger helper directly.
     fn duplexing_base<BF, EF>(
         &mut self,
         circuit: &mut CircuitBuilder<EF>,
@@ -170,11 +171,25 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
     {
         let explicit_config = Self::explicit_config_for_base_challenger(poseidon2_config)
             .expect("unsupported D=1 challenger Poseidon2 config");
-        assert_eq!(
-            EF::DIMENSION,
-            explicit_config.d(),
-            "D=1 challenger replay requires the matching explicit extension-field Poseidon2 op"
-        );
+
+        if EF::DIMENSION != explicit_config.d() {
+            assert_eq!(
+                WIDTH, 16,
+                "D=1 full-state challenger replay requires width-16 Poseidon2"
+            );
+            assert_eq!(
+                RATE, 8,
+                "D=1 full-state challenger replay requires rate-8 Poseidon2"
+            );
+
+            let inputs = core::array::from_fn(|i| Some(self.state[i]));
+            let outputs = circuit
+                .add_poseidon2_perm_for_challenger_base(poseidon2_config, true, inputs)
+                .expect("poseidon2 base permutation should succeed");
+            self.state = outputs.into();
+            self.duplexed_once = true;
+            return;
+        }
 
         let mut ext_inputs = Vec::with_capacity(WIDTH / EF::DIMENSION);
         for coeffs in self.state.chunks_exact(EF::DIMENSION) {

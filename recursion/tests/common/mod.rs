@@ -122,6 +122,10 @@ where
     fn preprocessed_trace(&self) -> Option<RowMajorMatrix<Val>> {
         Some(self.random_valid_trace(true).1)
     }
+
+    fn preprocessed_width(&self) -> usize {
+        PREP_WIDTH
+    }
 }
 
 impl<AB: AirBuilder> Air<AB> for MulAir

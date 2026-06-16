@@ -45,10 +45,14 @@ pub type LookupInput<F> = (Vec<SymbolicExpression<F>>, SymbolicExpression<F>, Di
 /// [`Lookup`] representation.
 pub trait LookupAir<F: Field> {
     /// Allocate lookup columns and return their indices.
-    fn add_lookup_columns(&mut self) -> Vec<usize>;
+    fn add_lookup_columns(&mut self) -> Vec<usize> {
+        Vec::new()
+    }
 
     /// Return all symbolic lookups emitted by this AIR.
-    fn get_lookups(&mut self) -> Vec<Lookup<F>>;
+    fn get_lookups(&mut self) -> Vec<Lookup<F>> {
+        Vec::new()
+    }
 
     /// Register one legacy lookup column.
     fn register_lookup(&mut self, kind: Kind, entries: &[LookupInput<F>]) -> Lookup<F> {
