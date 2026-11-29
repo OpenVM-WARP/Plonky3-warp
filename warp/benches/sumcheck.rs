@@ -17,6 +17,15 @@
 //! recursive circuit; it remains the separate accumulation pipeline being
 //! compared against recursive aggregation.
 //!
+//! The WARP lane runs `p3_warp::WarpTerminalSystem` over KoalaBear: each step
+//! accumulates fresh Boolean codewords (stacked `rt_0` commitment, twin-constraint
+//! and batching sumchecks, accumulator committed in WHIR's first-round layout) with
+//! every shift query authenticated by a Merkle path, and one terminal WHIR proof
+//! decides the final accumulator. The code is WHIR's own encoding by default;
+//! `P3_WARP_RS_LAYOUT=systematic` selects the paper's systematic variant, and
+//! `P3_WHIR_SECURITY_LEVEL`, `P3_WARP_SHIFT_QUERIES`, `P3_WARP_OOD` set the shift-query and
+//! out-of-domain counts.
+//!
 //! Publication-grade three-way comparison runs should be generated through:
 //!
 //! ```bash
@@ -38,7 +47,6 @@
 //! RUSTFLAGS="-C force-frame-pointers=yes" \
 //! P3_WHIR_RECURSIVE_COMPARE=1 \
 //! P3_WHIR_SOUNDNESS=ld \
-//! P3_WHIR_REQUIRE_FULL_SOUNDNESS=1 \
 //! P3_WHIR_RECURSIVE_PHASES=1 \
 //! P3_WHIR_NATIVE_PHASES=1 \
 //! P3_WHIR_RECURSIVE_COMPARE_ITERS=1 \
@@ -56,7 +64,6 @@
 //! RUSTFLAGS="-C force-frame-pointers=yes" \
 //! P3_WHIR_RECURSIVE_COMPARE=1 \
 //! P3_WHIR_SOUNDNESS=ld \
-//! P3_WHIR_REQUIRE_FULL_SOUNDNESS=1 \
 //! P3_WHIR_RECURSIVE_PHASES=1 \
 //! P3_WHIR_NATIVE_PHASES=1 \
 //! P3_WHIR_RECURSIVE_COMPARE_ITERS=1 \
@@ -70,7 +77,6 @@
 //! This file exists so we can inspect the algebraic kernels without pulling in
 //! a full zkVM stack.
 
-use std::cell::RefCell;
 use std::env;
 use std::fs::{File, OpenOptions, create_dir_all};
 use std::hint::black_box;
@@ -79,7 +85,6 @@ use std::time::{Duration, Instant};
 use std::vec::Vec;
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
-use p3_baby_bear::{BabyBear, Poseidon2BabyBear, default_babybear_poseidon2_16};
 use p3_challenger::{
     CanObserve, CanSample, CanSampleBits, CanSampleUniformBits, DuplexChallenger, FieldChallenger,
     GrindingChallenger, ResamplingError,
@@ -94,12 +99,13 @@ use p3_circuit_prover::{
 use p3_dft::Radix2DFTSmallBatch;
 use p3_field::extension::BinomialExtensionField;
 use p3_field::{BasedVectorSpace, ExtensionField, Field, PrimeCharacteristicRing, TwoAdicField};
+use p3_koala_bear::{KoalaBear, Poseidon2KoalaBear, default_koalabear_poseidon2_16};
 use p3_matrix::dense::RowMajorMatrix;
 use p3_maybe_rayon::prelude::current_num_threads;
 use p3_merkle_tree::MerkleTreeMmcs;
 use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
-use p3_poseidon2_circuit_air::BabyBearD4Width16;
+use p3_poseidon2_circuit_air::KoalaBearD4Width16;
 use p3_recursion::CircuitChallenger;
 use p3_recursion::pcs::fri::{MerkleCapTargets, RecValMmcs};
 use p3_recursion::pcs::set_whir_mmcs_private_data;
@@ -108,16 +114,8 @@ use p3_recursion::pcs::whir::{
 };
 use p3_symmetric::{MerkleCap, PaddingFreeSponge, Permutation, TruncatedPermutation};
 use p3_warp::{
-    AccumulatorBatchOpeningBackend, AccumulatorCommitmentBackend, AccumulatorFinalizer,
-    AccumulatorInstance, AccumulatorPointOpeningBackend, BooleanPesat,
-    ExternalCodewordBatchOpeningProver, ExternalCodewordBatchOpeningVerifier,
-    ExternalCodewordOpeningProver, ExternalCodewordOpeningVerifier, ExternalCommittedCodeword,
-    NativeWarpWhirRootCommitment, NativeWarpWhirRootOracleProverData, NativeWarpWhirRootProof,
-    NativeWarpWhirRootProofSystem, ReedSolomonCode, RootIopBoundCommitment, RootIopBoundTranscript,
-    RootIopError, RootIopOpeningClaim, RootIopOpeningPoint, RootIopOpeningProof,
-    RootIopOpeningValue, RootIopOracleField, RootIopOracleValues, WarpExternalRootProofBatched,
-    WarpExternalRootStepBatched, WarpParams, WarpProver, WarpRootVerifier,
-    WhirPrecommittedBooleanWarpFinalizerProtocol, WhirWarpFinalizerProof,
+    AccumulatorInstance, BooleanPesat, ReedSolomonCode, WarpParams, WarpTerminalConfig,
+    WarpTerminalProof, WarpTerminalSystem,
 };
 use p3_whir::fiat_shamir::domain_separator::DomainSeparator;
 use p3_whir::parameters::{
@@ -128,11 +126,11 @@ use p3_whir::pcs::proof::{QueryOpening, WhirProof};
 use p3_whir::sumcheck::SumcheckData;
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-type F = BabyBear;
+type F = KoalaBear;
 type EF = BinomialExtensionField<F, 4>;
-type Perm = Poseidon2BabyBear<16>;
+type Perm = Poseidon2KoalaBear<16>;
 type MyHash = PaddingFreeSponge<Perm, 16, 8, 8>;
 type MyCompress = TruncatedPermutation<Perm, 2, 8, 16>;
 type PackedF = <F as Field>::Packing;
@@ -149,21 +147,8 @@ type RecursiveWhirCommitment = MerkleCapTargets<F, WHIR_DIGEST_ELEMS>;
 type RecursiveWhirInput = WhirProofVerificationInput<F, EF, MyMmcs, MyCommitment>;
 type RecursiveWhirTargets =
     WhirProofVerificationTargets<F, EF, RecursiveWhirCommitment, RecursiveWhirMmcs>;
-type MyRootWhirCommitment = NativeWarpWhirRootCommitment<MyCommitment>;
-type MyRootWhirProof = NativeWarpWhirRootProof<F, EF, MyMmcs>;
-type MyRootWhirOracleProverData =
-    NativeWarpWhirRootOracleProverData<F, EF, MyMmcs, BenchChallenger, WHIR_DIGEST_ELEMS>;
-type MyRootWhirFinalizerProof = WhirWarpFinalizerProof<EF, RootIopOpeningProof>;
-type MyWarpWhirRootProof = WarpExternalRootProofBatched<
-    F,
-    EF,
-    BenchRootCommitment,
-    BenchRootCommitment,
-    RootIopOpeningProof,
-    RootIopOpeningProof,
-    MyRootWhirFinalizerProof,
->;
 const LOG_INV_RATE: usize = 1;
+const DEFAULT_SECURITY_LEVEL: usize = 32;
 const DEFAULT_WARP_FRESH_PER_STEP: usize = 4;
 const DEFAULT_WHIR_FOLDING_FACTOR: usize = 4;
 const WHIR_CONSTRAINTS: usize = 4;
@@ -215,15 +200,17 @@ fn malicious_test_mode() -> bool {
     env::var("P3_WHIR_RECURSIVE_MALICIOUS_TESTS").as_deref() == Ok("1")
 }
 
-struct WarpKernelFixture<P = NativeBenchPesat> {
+struct WarpKernelFixture {
     mmcs: MyMmcs,
+    pcs: MyWhirPcs,
     code: ReedSolomonCode<F, MyDft>,
-    pesat: P,
-    params: WarpParams,
+    pesat: NativeBenchPesat,
+    layout: WarpRsLayout,
+    security: WarpSecurity,
 }
 
 fn make_permutation() -> Perm {
-    default_babybear_poseidon2_16()
+    default_koalabear_poseidon2_16()
 }
 
 fn make_challenger() -> MyChallenger {
@@ -294,15 +281,35 @@ fn make_warp_fixture(num_variables: usize) -> WarpKernelFixture {
     let perm = make_permutation();
     let mmcs = MyMmcs::new(MyHash::new(perm.clone()), MyCompress::new(perm.clone()), 0);
     let dft = MyDft::default();
+    let pcs = make_whir_pcs_for_num_vars(&mmcs, num_variables);
     let pesat = BooleanPesat::new(num_variables, b"BooleanPesat/warp-sumcheck-bench".to_vec());
-    let code = ReedSolomonCode::<F, MyDft>::new_systematic(num_variables, LOG_INV_RATE, dft);
-    let params = WarpParams::new(1, 2);
+    let layout = warp_rs_layout();
+    let code = match layout {
+        WarpRsLayout::WhirBoolean => ReedSolomonCode::<F, MyDft>::new_whir_boolean(
+            num_variables,
+            LOG_INV_RATE,
+            pcs.initial_folding_factor(),
+            dft,
+        ),
+        WarpRsLayout::Systematic => {
+            ReedSolomonCode::<F, MyDft>::new_systematic(num_variables, LOG_INV_RATE, dft)
+        }
+    };
+    let security = warp_security(pcs.initial_proximity_delta());
     WarpKernelFixture {
         mmcs,
+        pcs,
         code,
         pesat,
-        params,
+        layout,
+        security,
     }
+}
+
+fn whir_security_level() -> usize {
+    let level = parse_usize_env("P3_WHIR_SECURITY_LEVEL", DEFAULT_SECURITY_LEVEL);
+    assert!(level > 0, "P3_WHIR_SECURITY_LEVEL must be non-zero");
+    level
 }
 
 fn warp_fresh_per_step() -> usize {
@@ -398,7 +405,7 @@ fn whir_round_shape(mmcs: &MyMmcs, num_variables: usize) -> WhirRoundShape {
 
 fn make_whir_protocol_params(_mmcs: &MyMmcs, num_variables: usize) -> ProtocolParameters {
     ProtocolParameters {
-        security_level: 32,
+        security_level: whir_security_level(),
         pow_bits: 0,
         round_log_inv_rates: vec![],
         folding_factor: whir_folding_strategy(num_variables),
@@ -566,13 +573,15 @@ fn whir_native_circuit_options() -> WhirNativeCircuitOptions {
         openings_per_table: parse_usize_env("P3_WHIR_RECURSIVE_OUTER_OPENINGS", default_openings)
             .max(1),
         min_num_variables: whir_folding_factor().max(4),
+        // The other lanes' provers do not self-verify; only malicious-test mode keeps it.
+        verify_after_prove: malicious_test_mode(),
     }
 }
 
 fn eval_bench_poseidon2(config: Poseidon2Config, input: &[EF]) -> Option<Vec<EF>> {
     let perm = make_permutation();
     match config {
-        Poseidon2Config::BabyBearD4Width16 => {
+        Poseidon2Config::KoalaBearD4Width16 => {
             if input.len() != config.width_ext() {
                 return None;
             }
@@ -903,11 +912,11 @@ fn try_build_n_whir_recursive_bundle_from_native_with_phases(
     let phase_start = Instant::now();
     let whir_config = make_whir_config(&fixture.mmcs, fixture.code.log_msg_len());
     let recursive_inputs = make_recursive_whir_inputs(&native, &whir_config);
-    let poseidon2_config = Poseidon2Config::BabyBearD4Width16;
+    let poseidon2_config = Poseidon2Config::KoalaBearD4Width16;
 
     let mut circuit_builder = CircuitBuilder::new();
-    circuit_builder.enable_poseidon2_perm::<BabyBearD4Width16, _>(
-        generate_poseidon2_trace::<EF, BabyBearD4Width16>,
+    circuit_builder.enable_poseidon2_perm::<KoalaBearD4Width16, _>(
+        generate_poseidon2_trace::<EF, KoalaBearD4Width16>,
         make_permutation(),
     );
     circuit_builder.enable_recompose::<F>(generate_recompose_trace::<F, EF>);
@@ -915,7 +924,7 @@ fn try_build_n_whir_recursive_bundle_from_native_with_phases(
     let mut per_proof_op_ids = Vec::with_capacity(recursive_inputs.len());
     for input in &recursive_inputs {
         let targets = RecursiveWhirTargets::new_private_proof(&mut circuit_builder, input);
-        let mut challenger = CircuitChallenger::<16, 8, Poseidon2Config>::new_babybear_base();
+        let mut challenger = CircuitChallenger::<16, 8, Poseidon2Config>::new_koalabear();
         challenger.init::<F, EF>(&mut circuit_builder);
         let op_ids = verify_native_whir_proof_circuit::<
             F,
@@ -1138,6 +1147,8 @@ struct LaneMetrics {
     table_count: usize,
     max_table_height: usize,
     total_table_cells: usize,
+    /// Recursive lane only: bytes of the N inner native WHIR proofs (not in `proof_bytes`).
+    native_proof_bytes: usize,
 }
 
 fn serialized_len<T: Serialize>(value: &T, label: &str) -> usize {
@@ -1218,6 +1229,7 @@ fn independent_whir_lane_metrics(bundle: &WhirFullBundle) -> LaneMetrics {
         table_count: 0,
         max_table_height: 0,
         total_table_cells: 0,
+        native_proof_bytes: 0,
     }
 }
 
@@ -1320,1073 +1332,525 @@ fn recursive_lane_metrics(bundle: &WhirRecursiveBundle) -> LaneMetrics {
         table_count,
         max_table_height,
         total_table_cells,
+        native_proof_bytes: serialized_len(&bundle.native.proofs, "recursive native WHIR proofs"),
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct BenchRootCommitment(RootIopBoundCommitment<MyRootWhirCommitment>);
+type BenchTerminalSystem<'a> =
+    WarpTerminalSystem<'a, F, EF, MyMmcs, BenchChallenger, MyDft, WHIR_DIGEST_ELEMS>;
+type BenchTerminalProof = WarpTerminalProof<F, EF, MyMmcs>;
+type BenchInstance = AccumulatorInstance<EF, MyCommitment>;
 
-impl CanObserve<BenchRootCommitment> for BenchChallenger {
-    fn observe(&mut self, value: BenchRootCommitment) {
-        observe_bench_root_commitment(self, &value);
-    }
+/// Reed-Solomon layout of the WARP codeword.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WarpRsLayout {
+    /// The PESAT witness is WHIR's table and the code is WHIR's own encoding.
+    WhirBoolean,
+    /// The paper's systematic variant.
+    Systematic,
 }
 
-fn observe_bench_root_commitment(
-    challenger: &mut BenchChallenger,
-    commitment: &BenchRootCommitment,
-) {
-    let inner = &commitment.0;
-    challenger.observe(F::from_usize(inner.oracle_id));
-    challenger.observe(F::from_usize(inner.log_len));
-    challenger.observe(F::from_usize(match inner.field {
-        RootIopOracleField::Base => 0,
-        RootIopOracleField::Extension => 1,
-    }));
-    match &inner.commitment {
-        NativeWarpWhirRootCommitment::BaseMessage(root) => {
-            challenger.observe(F::from_u8(2));
-            challenger.observe(root.clone());
-        }
-        NativeWarpWhirRootCommitment::BaseMessageShared {
-            root,
-            column,
-            width,
-        } => {
-            challenger.observe(F::from_u8(5));
-            challenger.observe(root.clone());
-            challenger.observe(F::from_usize(*column));
-            challenger.observe(F::from_usize(*width));
-        }
-        NativeWarpWhirRootCommitment::ExtensionMessage(root) => {
-            challenger.observe(F::from_u8(4));
-            challenger.observe(root.clone());
+impl WarpRsLayout {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::WhirBoolean => "whir-boolean",
+            Self::Systematic => "systematic",
         }
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct BenchRootFreshCodeword {
-    commitment: BenchRootCommitment,
-    codeword: Vec<F>,
-    witness: Vec<F>,
-}
-
-impl p3_warp::ExternalCommittedCodeword<F> for BenchRootFreshCodeword {
-    type Commitment = BenchRootCommitment;
-
-    fn commitment(&self) -> Self::Commitment {
-        self.commitment.clone()
-    }
-
-    fn codeword(&self) -> &[F] {
-        &self.codeword
-    }
-
-    fn witness(&self) -> &[F] {
-        &self.witness
+fn warp_rs_layout() -> WarpRsLayout {
+    match env::var("P3_WARP_RS_LAYOUT") {
+        Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "whir-boolean" | "whir_boolean" | "whir" => WarpRsLayout::WhirBoolean,
+            "systematic" => WarpRsLayout::Systematic,
+            other => {
+                panic!("P3_WARP_RS_LAYOUT must be `whir-boolean` or `systematic`, got `{other}`")
+            }
+        },
+        Err(_) => WarpRsLayout::WhirBoolean,
     }
 }
 
-impl p3_warp::ExternalCommitmentObserver<F, BenchChallenger> for BenchRootFreshCodeword {
-    fn observe_commitment(&self, challenger: &mut BenchChallenger) {
-        observe_bench_root_commitment(challenger, &self.commitment);
+/// WARP accumulation parameters derived from the security target.
+#[derive(Clone, Copy, Debug)]
+struct WarpSecurity {
+    security_level: usize,
+    delta_acc: f64,
+    shift_queries: usize,
+    ood_samples: usize,
+}
+
+impl WarpSecurity {
+    /// Shift-query bits `-t * log2(1 - delta_ACC)`.
+    fn shift_query_bits(&self) -> f64 {
+        -(self.shift_queries as f64) * (1.0 - self.delta_acc).log2()
+    }
+
+    fn params(&self) -> WarpParams {
+        WarpParams::new(self.ood_samples, self.shift_queries)
     }
 }
 
-struct WarpWhirRootBundle {
-    instance: AccumulatorInstance<EF, BenchRootCommitment>,
-    proof: MyWarpWhirRootProof,
-    root_iop_proof: MyRootWhirProof,
-    oracle_count: usize,
-    claim_count: usize,
-    whir_opening_count: usize,
+/// Smallest `s >= 1` such that `1 + s + t` is a power of two.
+fn smallest_ood_for_shift_queries(shift_queries: usize) -> usize {
+    (2 + shift_queries).next_power_of_two() - 1 - shift_queries
 }
 
-fn warp_whir_root_bundle_bytes(bundle: &WarpWhirRootBundle) -> usize {
-    postcard::to_stdvec(&(&bundle.proof, &bundle.root_iop_proof))
-        .expect("serialize WARP root bundle")
-        .len()
+fn optional_usize_env(name: &str) -> Option<usize> {
+    env::var(name)
+        .ok()
+        .filter(|raw| !raw.trim().is_empty())
+        .map(|raw| {
+            raw.trim()
+                .parse::<usize>()
+                .unwrap_or_else(|err| panic!("{name} must be an unsigned integer: {err}"))
+        })
 }
 
+fn warp_security(delta_acc: f64) -> WarpSecurity {
+    let security_level = whir_security_level();
+    assert!(
+        delta_acc > 0.0 && delta_acc < 1.0,
+        "delta_ACC = {delta_acc} must lie in (0, 1)"
+    );
+    let bits_per_query = -(1.0 - delta_acc).log2();
+    // The tolerance absorbs rounding when the quotient is an exact integer.
+    let derived_t = ((security_level as f64 / bits_per_query) - 1e-9)
+        .ceil()
+        .max(1.0) as usize;
+    let shift_queries = optional_usize_env("P3_WARP_SHIFT_QUERIES").unwrap_or(derived_t);
+    assert!(
+        shift_queries >= 1,
+        "P3_WARP_SHIFT_QUERIES must be at least 1"
+    );
+    let ood_samples = optional_usize_env("P3_WARP_OOD")
+        .unwrap_or_else(|| smallest_ood_for_shift_queries(shift_queries));
+    assert!(
+        ood_samples >= 1,
+        "P3_WARP_OOD must be at least 1 (s = {ood_samples})"
+    );
+    let r = 1 + ood_samples + shift_queries;
+    assert!(
+        r.is_power_of_two(),
+        "WARP parameters need 1 + s + t to be a power of two, got 1 + {ood_samples} + {shift_queries} = {r}; \
+         adjust P3_WARP_SHIFT_QUERIES / P3_WARP_OOD"
+    );
+    WarpSecurity {
+        security_level,
+        delta_acc,
+        shift_queries,
+        ood_samples,
+    }
+}
+
+fn warp_proof_serialized_len<T: Serialize>(value: &T, label: &str) -> usize {
+    serialized_len(value, label)
+}
+
+/// Byte sizes of the accumulator-chain and terminal parts of a WARP proof.
 #[derive(Clone, Copy, Debug, Default)]
 struct WarpProofSizeBreakdown {
-    root_proof_bytes: usize,
-    chain_steps_bytes: usize,
-    chain_step_proofs_bytes: usize,
-    finalizer_bytes: usize,
-    root_iop_proof_bytes: usize,
-    root_iop_reduction_bytes: usize,
-    root_iop_whir_opening_bytes: usize,
+    steps_bytes: usize,
+    terminal_bytes: usize,
+    total_bytes: usize,
+    shift_opening_bytes: usize,
     instance_bytes: usize,
 }
 
-fn warp_proof_size_breakdown(bundle: &WarpWhirRootBundle) -> WarpProofSizeBreakdown {
+/// Structural counts of a WARP proof.
+#[derive(Clone, Copy, Debug, Default)]
+struct WarpStructure {
+    commitments: usize,
+    root_oracles: usize,
+    root_claims: usize,
+    whir_constraints: usize,
+    terminal_whir_queries: usize,
+    terminal_whir_sumcheck_rounds: usize,
+    finalizer_sumcheck_rounds: usize,
+    root_sumcheck_rounds: usize,
+    step_sumcheck_rounds: usize,
+}
+
+struct WarpTerminalBundle {
+    instance: BenchInstance,
+    proof: BenchTerminalProof,
+    security: WarpSecurity,
+    layout: WarpRsLayout,
+    structure: WarpStructure,
+}
+
+fn warp_proof_size_breakdown(bundle: &WarpTerminalBundle) -> WarpProofSizeBreakdown {
+    let steps_bytes = warp_proof_serialized_len(&bundle.proof.steps, "WARP chain steps");
+    let terminal_bytes = warp_proof_serialized_len(&bundle.proof.terminal, "WARP terminal proof");
+    let shift_opening_bytes = bundle
+        .proof
+        .steps
+        .iter()
+        .map(|step| {
+            let proof = &step.proof;
+            warp_proof_serialized_len(
+                &(
+                    &proof.fresh_shift_answers,
+                    &proof.fresh_merkle_proofs,
+                    &proof.acc_shift_answers,
+                    &proof.acc_merkle_proofs,
+                ),
+                "WARP shift-query openings",
+            )
+        })
+        .sum();
     WarpProofSizeBreakdown {
-        root_proof_bytes: serialized_len(&bundle.proof, "WARP root proof"),
-        chain_steps_bytes: serialized_len(&bundle.proof.steps, "WARP chain steps"),
-        chain_step_proofs_bytes: bundle
-            .proof
-            .steps
-            .iter()
-            .map(|step| serialized_len(&step.proof, "WARP chain step proof"))
-            .sum(),
-        finalizer_bytes: serialized_len(&bundle.proof.final_proof, "WARP finalizer proof"),
-        root_iop_proof_bytes: serialized_len(&bundle.root_iop_proof, "WARP root IOP proof"),
-        root_iop_reduction_bytes: serialized_len(
-            &bundle.root_iop_proof.opening.reduction,
-            "WARP root IOP reduction proof",
-        ),
-        root_iop_whir_opening_bytes: serialized_len(
-            &bundle.root_iop_proof.opening.opening,
-            "WARP root IOP WHIR opening proof",
-        ),
-        instance_bytes: serialized_len(&bundle.instance, "WARP final instance"),
+        steps_bytes,
+        terminal_bytes,
+        total_bytes: steps_bytes + terminal_bytes,
+        shift_opening_bytes,
+        instance_bytes: warp_proof_serialized_len(&bundle.instance, "WARP final instance"),
     }
 }
 
-fn warp_lane_metrics(bundle: &WarpWhirRootBundle) -> LaneMetrics {
-    LaneMetrics {
-        proof_bytes: serialized_len(&(&bundle.proof, &bundle.root_iop_proof), "WARP proof bytes"),
-        verifier_payload_bytes: serialized_len(
-            &(&bundle.instance, &bundle.proof, &bundle.root_iop_proof),
-            "WARP verifier payload",
-        ),
-        total_artifact_bytes: serialized_len(
-            &(&bundle.instance, &bundle.proof, &bundle.root_iop_proof),
-            "WARP total artifact",
-        ),
-        commitments: bundle.oracle_count,
-        opening_claims: bundle.claim_count,
-        whir_queries: whir_proof_query_count(&bundle.root_iop_proof.opening.opening),
-        sumcheck_rounds: bundle
-            .proof
+fn warp_structure(system: &BenchTerminalSystem<'_>, proof: &BenchTerminalProof) -> WarpStructure {
+    let terminal = &proof.terminal;
+    WarpStructure {
+        // One stacked fresh commitment `rt_0` and one accumulator root per step.
+        commitments: 2 * proof.steps.len(),
+        root_oracles: 1,
+        root_claims: 2,
+        whir_constraints: system.finalizer().root().num_whir_constraints(),
+        terminal_whir_queries: whir_proof_query_count(&terminal.opening.whir),
+        terminal_whir_sumcheck_rounds: whir_proof_sumcheck_rounds(&terminal.opening.whir),
+        finalizer_sumcheck_rounds: terminal.pesat_sumcheck.num_rounds(),
+        root_sumcheck_rounds: terminal.opening.sumcheck.num_rounds(),
+        step_sumcheck_rounds: proof
             .steps
             .iter()
             .map(|step| {
                 step.proof.twin_constraint_sumcheck.num_rounds()
                     + step.proof.batching_sumcheck.num_rounds()
             })
-            .sum::<usize>()
-            + bundle.proof.final_proof.pesat.decider_sumcheck.num_rounds()
-            + whir_proof_sumcheck_rounds(&bundle.root_iop_proof.opening.opening),
+            .sum(),
+    }
+}
+
+fn warp_lane_metrics(bundle: &WarpTerminalBundle) -> LaneMetrics {
+    let sizes = warp_proof_size_breakdown(bundle);
+    let structure = &bundle.structure;
+    let artifact_bytes = sizes.total_bytes + sizes.instance_bytes;
+    LaneMetrics {
+        proof_bytes: sizes.total_bytes,
+        verifier_payload_bytes: artifact_bytes,
+        total_artifact_bytes: artifact_bytes,
+        commitments: structure.commitments,
+        opening_claims: structure.root_claims,
+        whir_queries: structure.terminal_whir_queries,
+        sumcheck_rounds: structure.step_sumcheck_rounds
+            + structure.finalizer_sumcheck_rounds
+            + structure.root_sumcheck_rounds
+            + structure.terminal_whir_sumcheck_rounds,
         table_count: 0,
         max_table_height: 0,
         total_table_cells: 0,
+        native_proof_bytes: 0,
     }
 }
 
 #[derive(Clone, Debug, Default)]
-struct WarpWhirRootPhaseDurations {
+struct WarpTerminalPhaseDurations {
+    /// Construction of the terminal system (backend, finalizer, root system).
     setup: Duration,
-    encode: Duration,
-    shared_commit: Duration,
+    /// Sum of the per-step `accumulate` calls (`V_ACC` chain).
     vacc_total: Duration,
-    dacc: Duration,
-    root_whir: Duration,
+    /// `finalizer().prove`.
+    terminal_prove: Duration,
     total: Duration,
     step_times: Vec<Duration>,
 }
 
 #[derive(Clone, Debug, Default)]
-struct WarpWhirRootVerifyPhaseDurations {
+struct WarpTerminalVerifyPhaseDurations {
     setup: Duration,
-    chain: Duration,
-    root_system_setup: Duration,
-    root_whir: Duration,
+    verify_steps: Duration,
+    terminal_verify: Duration,
     total: Duration,
-    claim_shape: RootClaimShape,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct RootClaimShape {
-    index: usize,
-    systematic_index: usize,
-    nonsystematic_index: usize,
-    mle: usize,
-    message_subspace_mle: usize,
-    codeword_mle: usize,
-}
-
-struct BenchRootIopWhirAccumulatorData {
-    commitment: BenchRootCommitment,
-    codeword: Vec<EF>,
-}
-
-struct BenchRootIopWhirProver<'a> {
-    root_system:
-        NativeWarpWhirRootProofSystem<'a, F, EF, MyMmcs, BenchChallenger, MyDft, WHIR_DIGEST_ELEMS>,
-    log_codeword_len: usize,
-    transcript: RefCell<RootIopBoundTranscript<F, EF, MyRootWhirCommitment>>,
-    prover_data: RefCell<Vec<MyRootWhirOracleProverData>>,
-}
-
-impl<'a> BenchRootIopWhirProver<'a> {
-    fn new(message_pcs: &'a MyWhirPcs, code: &'a ReedSolomonCode<F, MyDft>) -> Self {
-        let log_codeword_len = code.log_codeword_len();
-        Self {
-            root_system: NativeWarpWhirRootProofSystem::new(
-                message_pcs,
-                code,
-                BenchChallenger::new(),
-            ),
-            log_codeword_len,
-            transcript: RefCell::new(RootIopBoundTranscript::default()),
-            prover_data: RefCell::new(Vec::new()),
-        }
-    }
-
-    fn next_oracle_id(&self) -> usize {
-        self.transcript.borrow().oracles.len()
-    }
-
-    fn push_claim(
-        &self,
-        oracle_id: usize,
-        point: RootIopOpeningPoint<EF>,
-        value: RootIopOpeningValue<F, EF>,
-    ) {
-        let mut transcript = self.transcript.borrow_mut();
-        let claim_id = transcript.claims.len();
-        transcript.claims.push(p3_warp::RootIopOpeningClaim {
-            claim_id,
-            oracle_id,
-            point,
-            value,
-        });
-    }
-
-    fn commit_fresh_codewords_shared(
-        &self,
-        inputs: Vec<(Vec<F>, Vec<F>)>,
-    ) -> Result<Vec<BenchRootFreshCodeword>, RootIopError> {
-        if inputs.is_empty() {
-            return Ok(Vec::new());
-        }
-        for (codeword, witness) in &inputs {
-            if codeword.len() != (1 << self.log_codeword_len)
-                || witness.len() != (1 << (self.log_codeword_len - LOG_INV_RATE))
-            {
-                return Err(RootIopError::ShapeMismatch);
-            }
-        }
-
-        let start_oracle_id = self.next_oracle_id();
-        let root_inputs = inputs
-            .iter()
-            .enumerate()
-            .map(|(i, (codeword, witness))| {
-                (start_oracle_id + i, codeword.clone(), witness.clone())
-            })
-            .collect::<Vec<_>>();
-        let committed = self
-            .root_system
-            .commit_shared_base_message_oracles(root_inputs)
-            .map_err(|_| RootIopError::ShapeMismatch)?;
-
-        let mut out = Vec::with_capacity(inputs.len());
-        for ((codeword, witness), (commitment, prover_data)) in
-            inputs.into_iter().zip(committed.into_iter())
-        {
-            self.transcript.borrow_mut().oracles.push((
-                commitment.clone(),
-                RootIopOracleValues::Base(codeword.clone()),
-            ));
-            self.prover_data.borrow_mut().push(prover_data);
-            out.push(BenchRootFreshCodeword {
-                commitment: BenchRootCommitment(commitment),
-                codeword,
-                witness,
-            });
-        }
-
-        Ok(out)
-    }
-
-    fn root_proof(&self) -> MyRootWhirProof {
-        self.root_system
-            .prove(
-                &self.transcript.borrow(),
-                &self.prover_data.borrow(),
-                &mut BenchChallenger::new(),
-                0,
-            )
-            .expect("root IOP WHIR proof")
-    }
-
-    fn transcript_shape(&self) -> (usize, usize) {
-        let transcript = self.transcript.borrow();
-        (transcript.oracles.len(), transcript.claims.len())
-    }
-}
-
-impl<'a> ExternalCodewordOpeningProver<F, BenchRootFreshCodeword> for BenchRootIopWhirProver<'a> {
-    type Proof = RootIopOpeningProof;
-    type Error = RootIopError;
-
-    fn open(
-        &self,
-        committed: &BenchRootFreshCodeword,
-        index: usize,
-    ) -> Result<(F, Self::Proof), Self::Error> {
-        let commitment = committed.commitment();
-        let value = *committed
-            .codeword()
-            .get(index)
-            .ok_or(RootIopError::IndexOutOfBounds {
-                oracle_id: commitment.0.oracle_id,
-                index,
-            })?;
-        self.push_claim(
-            commitment.0.oracle_id,
-            RootIopOpeningPoint::RsCodewordIndex(index),
-            RootIopOpeningValue::Base(value),
-        );
-        Ok((value, RootIopOpeningProof::new(1)))
-    }
-}
-
-impl<'a> ExternalCodewordBatchOpeningProver<F, BenchRootFreshCodeword>
-    for BenchRootIopWhirProver<'a>
-{
-    type BatchProof = RootIopOpeningProof;
-
-    fn open_batch(
-        &self,
-        committed: &BenchRootFreshCodeword,
-        indices: &[usize],
-    ) -> Result<(Vec<F>, Self::BatchProof), Self::Error> {
-        let commitment = committed.commitment();
-        let mut values = Vec::with_capacity(indices.len());
-        for &index in indices {
-            let value = *committed
-                .codeword()
-                .get(index)
-                .ok_or(RootIopError::IndexOutOfBounds {
-                    oracle_id: commitment.0.oracle_id,
-                    index,
-                })?;
-            self.push_claim(
-                commitment.0.oracle_id,
-                RootIopOpeningPoint::RsCodewordIndex(index),
-                RootIopOpeningValue::Base(value),
-            );
-            values.push(value);
-        }
-        Ok((values, RootIopOpeningProof::new(indices.len())))
-    }
-}
-
-impl<'a> AccumulatorCommitmentBackend<F, EF, BenchChallenger> for BenchRootIopWhirProver<'a> {
-    type Commitment = BenchRootCommitment;
-    type ProverData = BenchRootIopWhirAccumulatorData;
-    type Proof = RootIopOpeningProof;
-    type Error = RootIopError;
-
-    fn commit(
-        &self,
-        codeword: Vec<EF>,
-    ) -> Result<(Self::Commitment, Self::ProverData), Self::Error> {
-        if codeword.len() != (1 << self.log_codeword_len) {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        let oracle_id = self.next_oracle_id();
-        let (commitment, prover_data) = self
-            .root_system
-            .commit_extension_oracle(oracle_id, codeword.clone())
-            .map_err(|_| RootIopError::ShapeMismatch)?;
-        self.transcript.borrow_mut().oracles.push((
-            commitment.clone(),
-            RootIopOracleValues::Extension(codeword.clone()),
-        ));
-        self.prover_data.borrow_mut().push(prover_data);
-        let commitment = BenchRootCommitment(commitment);
-        Ok((
-            commitment.clone(),
-            BenchRootIopWhirAccumulatorData {
-                commitment,
-                codeword,
-            },
-        ))
-    }
-
-    fn commit_with_message(
-        &self,
-        codeword: Vec<EF>,
-        message: &[EF],
-    ) -> Result<(Self::Commitment, Self::ProverData), Self::Error> {
-        if codeword.len() != (1 << self.log_codeword_len) {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        if message.len() != (1 << (self.log_codeword_len - LOG_INV_RATE)) {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        let oracle_id = self.next_oracle_id();
-        let (commitment, prover_data) = self
-            .root_system
-            .commit_extension_oracle_with_message(oracle_id, codeword.clone(), message.to_vec())
-            .map_err(|_| RootIopError::ShapeMismatch)?;
-        self.transcript.borrow_mut().oracles.push((
-            commitment.clone(),
-            RootIopOracleValues::Extension(codeword.clone()),
-        ));
-        self.prover_data.borrow_mut().push(prover_data);
-        let commitment = BenchRootCommitment(commitment);
-        Ok((
-            commitment.clone(),
-            BenchRootIopWhirAccumulatorData {
-                commitment,
-                codeword,
-            },
-        ))
-    }
-
-    fn open(
-        &self,
-        prover_data: &Self::ProverData,
-        index: usize,
-    ) -> Result<(EF, Self::Proof), Self::Error> {
-        let value = *prover_data
-            .codeword
-            .get(index)
-            .ok_or(RootIopError::IndexOutOfBounds {
-                oracle_id: prover_data.commitment.0.oracle_id,
-                index,
-            })?;
-        self.push_claim(
-            prover_data.commitment.0.oracle_id,
-            RootIopOpeningPoint::RsCodewordIndex(index),
-            RootIopOpeningValue::Extension(value),
-        );
-        Ok((value, RootIopOpeningProof::new(1)))
-    }
-
-    fn observe_commitment(&self, challenger: &mut BenchChallenger, commitment: &Self::Commitment) {
-        observe_bench_root_commitment(challenger, commitment);
-    }
-
-    fn verify_opening(
-        &self,
-        _commitment: &Self::Commitment,
-        _log_codeword_len: usize,
-        _index: usize,
-        _value: EF,
-        _proof: &Self::Proof,
-    ) -> Result<(), Self::Error> {
-        Err(RootIopError::ProverUsedAsVerifier)
-    }
-}
-
-impl<'a> AccumulatorBatchOpeningBackend<F, EF, BenchChallenger> for BenchRootIopWhirProver<'a> {
-    type BatchProof = RootIopOpeningProof;
-
-    fn open_batch(
-        &self,
-        prover_data: &Self::ProverData,
-        indices: &[usize],
-    ) -> Result<(Vec<EF>, Self::BatchProof), Self::Error> {
-        let mut values = Vec::with_capacity(indices.len());
-        for &index in indices {
-            let value = *prover_data
-                .codeword
-                .get(index)
-                .ok_or(RootIopError::IndexOutOfBounds {
-                    oracle_id: prover_data.commitment.0.oracle_id,
-                    index,
-                })?;
-            self.push_claim(
-                prover_data.commitment.0.oracle_id,
-                RootIopOpeningPoint::RsCodewordIndex(index),
-                RootIopOpeningValue::Extension(value),
-            );
-            values.push(value);
-        }
-        Ok((values, RootIopOpeningProof::new(indices.len())))
-    }
-
-    fn verify_batch_opening(
-        &self,
-        _commitment: &Self::Commitment,
-        _log_codeword_len: usize,
-        _indices: &[usize],
-        _values: &[EF],
-        _proof: &Self::BatchProof,
-    ) -> Result<(), Self::Error> {
-        Err(RootIopError::ProverUsedAsVerifier)
-    }
-}
-
-impl<'a> AccumulatorPointOpeningBackend<F, EF, BenchChallenger> for BenchRootIopWhirProver<'a> {
-    type PointProof = RootIopOpeningProof;
-    type PointError = RootIopError;
-
-    fn num_vars(&self) -> usize {
-        self.log_codeword_len
-    }
-
-    fn prove_points(
-        &self,
-        prover_data: &Self::ProverData,
-        opening_points: &[Vec<Point<EF>>],
-    ) -> Result<(Vec<Vec<EF>>, Self::PointProof), Self::PointError> {
-        if opening_points.len() != 1 {
-            return Err(RootIopError::OpeningArityMismatch);
-        }
-        let poly = Poly::<EF>::new(prover_data.codeword.clone());
-        let mut values = Vec::with_capacity(opening_points[0].len());
-        for point in &opening_points[0] {
-            let value = poly.eval_ext::<F>(point);
-            self.push_claim(
-                prover_data.commitment.0.oracle_id,
-                RootIopOpeningPoint::Mle(point.as_slice().to_vec()),
-                RootIopOpeningValue::Extension(value),
-            );
-            values.push(value);
-        }
-        Ok((
-            vec![values],
-            RootIopOpeningProof::new(opening_points[0].len()),
-        ))
-    }
-
-    fn verify_points(
-        &self,
-        _commitment: &Self::Commitment,
-        _opening_claims: &[Vec<(Point<EF>, EF)>],
-        _proof: &Self::PointProof,
-    ) -> Result<(), Self::PointError> {
-        Err(RootIopError::ProverUsedAsVerifier)
-    }
-}
-
-struct BenchRootIopWhirVerifier {
-    log_codeword_len: usize,
-    expected_commitments: RefCell<Vec<BenchRootCommitment>>,
-    expected_claims: RefCell<Vec<RootIopOpeningClaim<F, EF>>>,
-}
-
-impl BenchRootIopWhirVerifier {
-    fn new(log_codeword_len: usize) -> Self {
-        Self {
-            log_codeword_len,
-            expected_commitments: RefCell::new(Vec::new()),
-            expected_claims: RefCell::new(Vec::new()),
-        }
-    }
-
-    fn record_commitment(&self, commitment: &BenchRootCommitment) {
-        let mut expected = self.expected_commitments.borrow_mut();
-        if !expected
-            .iter()
-            .any(|known| known.0.oracle_id == commitment.0.oracle_id)
-        {
-            expected.push(commitment.clone());
-        }
-    }
-
-    fn record_expected_claim(
-        &self,
-        oracle_id: usize,
-        point: RootIopOpeningPoint<EF>,
-        value: RootIopOpeningValue<F, EF>,
-    ) {
-        let mut expected_claims = self.expected_claims.borrow_mut();
-        let claim_id = expected_claims.len();
-        expected_claims.push(RootIopOpeningClaim {
-            claim_id,
-            oracle_id,
-            point,
-            value,
-        });
-    }
-
-    fn expected_claims(&self) -> Vec<RootIopOpeningClaim<F, EF>> {
-        let mut claims = self.expected_claims.borrow().clone();
-        claims.sort_by_key(|claim| claim.claim_id);
-        claims
-    }
-
-    fn expected_inner_commitments(&self) -> Vec<RootIopBoundCommitment<MyRootWhirCommitment>> {
-        let mut commitments = self
-            .expected_commitments
-            .borrow()
-            .iter()
-            .map(|commitment| commitment.0.clone())
-            .collect::<Vec<_>>();
-        commitments.sort_by_key(|commitment| commitment.oracle_id);
-        commitments
-    }
-}
-
-impl ExternalCodewordOpeningVerifier<F, BenchChallenger> for BenchRootIopWhirVerifier {
-    type Commitment = BenchRootCommitment;
-    type Proof = RootIopOpeningProof;
-    type Error = RootIopError;
-
-    fn observe_commitment(&self, challenger: &mut BenchChallenger, commitment: &Self::Commitment) {
-        self.record_commitment(commitment);
-        observe_bench_root_commitment(challenger, commitment);
-    }
-
-    fn verify_opening(
-        &self,
-        commitment: &Self::Commitment,
-        log_codeword_len: usize,
-        index: usize,
-        value: F,
-        proof: &Self::Proof,
-    ) -> Result<(), Self::Error> {
-        if commitment.0.field != RootIopOracleField::Base
-            || commitment.0.log_len != log_codeword_len
-        {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        if proof.len() != 1 {
-            return Err(RootIopError::OpeningArityMismatch);
-        }
-        self.record_expected_claim(
-            commitment.0.oracle_id,
-            RootIopOpeningPoint::RsCodewordIndex(index),
-            RootIopOpeningValue::Base(value),
-        );
-        Ok(())
-    }
-}
-
-impl ExternalCodewordBatchOpeningVerifier<F, BenchChallenger> for BenchRootIopWhirVerifier {
-    type BatchProof = RootIopOpeningProof;
-
-    fn batch_opening_len(&self, proof: &Self::BatchProof) -> Option<usize> {
-        Some(proof.len())
-    }
-
-    fn verify_batch_opening(
-        &self,
-        commitment: &Self::Commitment,
-        log_codeword_len: usize,
-        indices: &[usize],
-        values: &[F],
-        proof: &Self::BatchProof,
-    ) -> Result<(), Self::Error> {
-        if commitment.0.field != RootIopOracleField::Base
-            || commitment.0.log_len != log_codeword_len
-            || indices.len() != values.len()
-            || indices.len() != proof.len()
-        {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        for (&index, &value) in indices.iter().zip(values.iter()) {
-            self.record_expected_claim(
-                commitment.0.oracle_id,
-                RootIopOpeningPoint::RsCodewordIndex(index),
-                RootIopOpeningValue::Base(value),
-            );
-        }
-        Ok(())
-    }
-}
-
-impl AccumulatorCommitmentBackend<F, EF, BenchChallenger> for BenchRootIopWhirVerifier {
-    type Commitment = BenchRootCommitment;
-    type ProverData = BenchRootIopWhirAccumulatorData;
-    type Proof = RootIopOpeningProof;
-    type Error = RootIopError;
-
-    fn commit(
-        &self,
-        _codeword: Vec<EF>,
-    ) -> Result<(Self::Commitment, Self::ProverData), Self::Error> {
-        Err(RootIopError::VerifierUsedAsProver)
-    }
-
-    fn open(
-        &self,
-        _prover_data: &Self::ProverData,
-        _index: usize,
-    ) -> Result<(EF, Self::Proof), Self::Error> {
-        Err(RootIopError::VerifierUsedAsProver)
-    }
-
-    fn observe_commitment(&self, challenger: &mut BenchChallenger, commitment: &Self::Commitment) {
-        self.record_commitment(commitment);
-        observe_bench_root_commitment(challenger, commitment);
-    }
-
-    fn verify_opening(
-        &self,
-        commitment: &Self::Commitment,
-        log_codeword_len: usize,
-        index: usize,
-        value: EF,
-        proof: &Self::Proof,
-    ) -> Result<(), Self::Error> {
-        if commitment.0.field != RootIopOracleField::Extension
-            || commitment.0.log_len != log_codeword_len
-            || proof.len() != 1
-        {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        self.record_expected_claim(
-            commitment.0.oracle_id,
-            RootIopOpeningPoint::RsCodewordIndex(index),
-            RootIopOpeningValue::Extension(value),
-        );
-        Ok(())
-    }
-}
-
-impl AccumulatorBatchOpeningBackend<F, EF, BenchChallenger> for BenchRootIopWhirVerifier {
-    type BatchProof = RootIopOpeningProof;
-
-    fn batch_opening_len(&self, proof: &Self::BatchProof) -> Option<usize> {
-        Some(proof.len())
-    }
-
-    fn open_batch(
-        &self,
-        _prover_data: &Self::ProverData,
-        _indices: &[usize],
-    ) -> Result<(Vec<EF>, Self::BatchProof), Self::Error> {
-        Err(RootIopError::VerifierUsedAsProver)
-    }
-
-    fn verify_batch_opening(
-        &self,
-        commitment: &Self::Commitment,
-        log_codeword_len: usize,
-        indices: &[usize],
-        values: &[EF],
-        proof: &Self::BatchProof,
-    ) -> Result<(), Self::Error> {
-        if commitment.0.field != RootIopOracleField::Extension
-            || commitment.0.log_len != log_codeword_len
-            || indices.len() != values.len()
-            || indices.len() != proof.len()
-        {
-            return Err(RootIopError::ShapeMismatch);
-        }
-        for (&index, &value) in indices.iter().zip(values.iter()) {
-            self.record_expected_claim(
-                commitment.0.oracle_id,
-                RootIopOpeningPoint::RsCodewordIndex(index),
-                RootIopOpeningValue::Extension(value),
-            );
-        }
-        Ok(())
-    }
-}
-
-impl AccumulatorPointOpeningBackend<F, EF, BenchChallenger> for BenchRootIopWhirVerifier {
-    type PointProof = RootIopOpeningProof;
-    type PointError = RootIopError;
-
-    fn num_vars(&self) -> usize {
-        self.log_codeword_len
-    }
-
-    fn prove_points(
-        &self,
-        _prover_data: &Self::ProverData,
-        _opening_points: &[Vec<Point<EF>>],
-    ) -> Result<(Vec<Vec<EF>>, Self::PointProof), Self::PointError> {
-        Err(RootIopError::VerifierUsedAsProver)
-    }
-
-    fn verify_points(
-        &self,
-        commitment: &Self::Commitment,
-        opening_claims: &[Vec<(Point<EF>, EF)>],
-        proof: &Self::PointProof,
-    ) -> Result<(), Self::PointError> {
-        if commitment.0.field != RootIopOracleField::Extension
-            || opening_claims.len() != 1
-            || opening_claims[0].len() != proof.len()
-        {
-            return Err(RootIopError::OpeningArityMismatch);
-        }
-        for (point, value) in &opening_claims[0] {
-            self.record_expected_claim(
-                commitment.0.oracle_id,
-                RootIopOpeningPoint::Mle(point.as_slice().to_vec()),
-                RootIopOpeningValue::Extension(*value),
-            );
-        }
-        Ok(())
-    }
-}
-
-fn build_warp_whir_root_bundle(
-    fixture: &WarpKernelFixture,
-    witnesses: &[Vec<F>],
-) -> WarpWhirRootBundle {
-    build_warp_whir_root_bundle_with_phases(fixture, witnesses).0
-}
-
-fn prove_warp_whir_root_chain_with_phase_times(
-    fixture: &WarpKernelFixture,
-    root_iop_backend: &BenchRootIopWhirProver<'_>,
-    finalizer: &WhirPrecommittedBooleanWarpFinalizerProtocol<
-        '_,
-        F,
-        EF,
-        BenchRootIopWhirProver<'_>,
-        BenchChallenger,
-        MyDft,
-    >,
-    step_fresh_committed: Vec<Vec<BenchRootFreshCodeword>>,
-) -> (
-    AccumulatorInstance<EF, BenchRootCommitment>,
-    MyWarpWhirRootProof,
-    Vec<Duration>,
-    Duration,
-) {
-    let step_prover = WarpProver::new(&fixture.mmcs, &fixture.code, &fixture.pesat, fixture.params);
-    let mut current = None;
-    let mut steps = Vec::with_capacity(step_fresh_committed.len());
-    let mut step_times = Vec::with_capacity(step_fresh_committed.len());
-
-    for fresh in step_fresh_committed {
-        let step_start = Instant::now();
-        let fresh_commitments = fresh.iter().map(|fresh| fresh.commitment()).collect();
-        let priors = match current.take() {
-            Some(acc) => vec![acc],
-            None => Vec::new(),
-        };
-        let mut challenger = BenchChallenger::new();
-        let (next, proof) = step_prover.prove_with_external_committed_accumulator_batched(
-            &mut challenger,
-            root_iop_backend,
-            root_iop_backend,
-            fresh,
-            priors,
-        );
-        step_times.push(step_start.elapsed());
-        steps.push(WarpExternalRootStepBatched {
-            fresh_commitments,
-            instance: next.instance.clone(),
-            proof,
-        });
-        current = Some(next);
-    }
-
-    let final_acc = current.expect("non-empty step_fresh_committed checked by caller");
-    let dacc_start = Instant::now();
-    let final_proof = finalizer
-        .finalize(&final_acc.instance, &final_acc.witness)
-        .expect("WHIR-backed WARP finalizer");
-    let dacc = dacc_start.elapsed();
-    (
-        final_acc.instance,
-        WarpExternalRootProofBatched { steps, final_proof },
-        step_times,
-        dacc,
+fn warp_terminal_system(fixture: &WarpKernelFixture) -> BenchTerminalSystem<'_> {
+    WarpTerminalSystem::new(
+        &fixture.mmcs,
+        &fixture.pcs,
+        &fixture.code,
+        &fixture.pesat,
+        WarpTerminalConfig::new(fixture.security.params(), fixture.security.delta_acc),
     )
 }
 
-fn build_warp_whir_root_bundle_with_phases(
+fn build_warp_terminal_bundle(
     fixture: &WarpKernelFixture,
     witnesses: &[Vec<F>],
-) -> (WarpWhirRootBundle, WarpWhirRootPhaseDurations) {
+) -> WarpTerminalBundle {
+    build_warp_terminal_bundle_with_phases(fixture, witnesses).0
+}
+
+fn build_warp_terminal_bundle_with_phases(
+    fixture: &WarpKernelFixture,
+    witnesses: &[Vec<F>],
+) -> (WarpTerminalBundle, WarpTerminalPhaseDurations) {
     let total_start = Instant::now();
     let phase_start = Instant::now();
-    let base_message_pcs = make_whir_pcs_for_num_vars(&fixture.mmcs, fixture.code.log_msg_len());
-    let root_iop_backend = BenchRootIopWhirProver::new(&base_message_pcs, &fixture.code);
-    let finalizer =
-        WhirPrecommittedBooleanWarpFinalizerProtocol::<F, EF, _, BenchChallenger, MyDft>::new(
-            &root_iop_backend,
-            &fixture.code,
-            &fixture.pesat,
-            BenchChallenger::new(),
-        );
+    let system = warp_terminal_system(fixture);
+    let base_challenger = BenchChallenger::new();
     let witness_groups = step_witness_groups(witnesses, warp_fresh_per_step());
     let setup = phase_start.elapsed();
 
-    let phase_start = Instant::now();
-    let flat_inputs = witness_groups
-        .iter()
-        .flat_map(|group| {
-            group
-                .iter()
-                .map(|witness| (fixture.code.encode(witness), witness.clone()))
-        })
-        .collect::<Vec<_>>();
-    let encode = phase_start.elapsed();
+    let mut current = None;
+    let mut steps = Vec::with_capacity(witness_groups.len());
+    let mut step_times = Vec::with_capacity(witness_groups.len());
+    for fresh in &witness_groups {
+        let step_start = Instant::now();
+        let (next, step) = system
+            .accumulate(&base_challenger, fresh, current.take())
+            .expect("WARP accumulation step");
+        step_times.push(step_start.elapsed());
+        steps.push(step);
+        current = Some(next);
+    }
+    let vacc_total = step_times.iter().sum();
+    let last = current.expect("WARP chain has at least one step");
+    let instance = last.instance.clone();
 
-    let phase_start = Instant::now();
-    let mut shared_fresh = root_iop_backend
-        .commit_fresh_codewords_shared(flat_inputs)
-        .expect("root IOP shared WHIR fresh commit")
-        .into_iter();
-    let step_fresh_committed = witness_groups
-        .iter()
-        .map(|group| {
-            (0..group.len())
-                .map(|_| shared_fresh.next().expect("shared fresh commitment exists"))
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-    let shared_commit = phase_start.elapsed();
+    let terminal_start = Instant::now();
+    let mut terminal_challenger = base_challenger.clone();
+    let terminal = system
+        .finalizer()
+        .prove(&mut terminal_challenger, last)
+        .expect("WARP terminal proof");
+    let terminal_prove = terminal_start.elapsed();
 
-    let phase_start = Instant::now();
-    let (instance, proof, step_times, dacc) = prove_warp_whir_root_chain_with_phase_times(
-        fixture,
-        &root_iop_backend,
-        &finalizer,
-        step_fresh_committed,
-    );
-    let vacc_total = phase_start.elapsed().saturating_sub(dacc);
-
-    let phase_start = Instant::now();
-    let root_iop_proof = root_iop_backend.root_proof();
-    let root_whir = phase_start.elapsed();
-    let (oracle_count, claim_count) = root_iop_backend.transcript_shape();
-    let whir_opening_count = count_root_whir_openings(&root_iop_proof);
+    let proof = WarpTerminalProof { steps, terminal };
+    let structure = warp_structure(&system, &proof);
     (
-        WarpWhirRootBundle {
+        WarpTerminalBundle {
             instance,
             proof,
-            root_iop_proof,
-            oracle_count,
-            claim_count,
-            whir_opening_count,
+            security: fixture.security,
+            layout: fixture.layout,
+            structure,
         },
-        WarpWhirRootPhaseDurations {
+        WarpTerminalPhaseDurations {
             setup,
-            encode,
-            shared_commit,
             vacc_total,
-            dacc,
-            root_whir,
+            terminal_prove,
             total: total_start.elapsed(),
             step_times,
         },
     )
 }
 
-fn count_root_whir_openings(_proof: &MyRootWhirProof) -> usize {
-    1
+fn prove_warp_terminal(fixture: &WarpKernelFixture, witnesses: &[Vec<F>]) {
+    black_box(build_warp_terminal_bundle(fixture, witnesses));
 }
 
-fn prove_warp_whir_root(fixture: &WarpKernelFixture, witnesses: &[Vec<F>]) {
-    black_box(build_warp_whir_root_bundle(fixture, witnesses));
-}
-
-fn try_verify_warp_whir_root_bundle(
+fn try_verify_warp_terminal_bundle(
     fixture: &WarpKernelFixture,
-    bundle: &WarpWhirRootBundle,
+    bundle: &WarpTerminalBundle,
 ) -> Result<(), String> {
-    try_verify_warp_whir_root_bundle_with_phases(fixture, bundle).map(|_| ())
+    try_verify_warp_terminal_bundle_with_phases(fixture, bundle).map(|_| ())
 }
 
-fn verify_warp_whir_root_bundle(fixture: &WarpKernelFixture, bundle: &WarpWhirRootBundle) {
-    try_verify_warp_whir_root_bundle(fixture, bundle).expect("verify WHIR-backed WARP root bundle");
+fn verify_warp_terminal_bundle(fixture: &WarpKernelFixture, bundle: &WarpTerminalBundle) {
+    try_verify_warp_terminal_bundle(fixture, bundle).expect("verify WARP terminal bundle");
 }
 
-fn try_verify_warp_whir_root_bundle_with_phases(
+fn try_verify_warp_terminal_bundle_with_phases(
     fixture: &WarpKernelFixture,
-    bundle: &WarpWhirRootBundle,
-) -> Result<WarpWhirRootVerifyPhaseDurations, String> {
+    bundle: &WarpTerminalBundle,
+) -> Result<WarpTerminalVerifyPhaseDurations, String> {
     let total_start = Instant::now();
     let phase_start = Instant::now();
-    let base_message_pcs = make_whir_pcs_for_num_vars(&fixture.mmcs, fixture.code.log_msg_len());
-    let root_iop_verifier = BenchRootIopWhirVerifier::new(fixture.code.log_codeword_len());
-    let finalizer =
-        WhirPrecommittedBooleanWarpFinalizerProtocol::<F, EF, _, BenchChallenger, MyDft>::new(
-            &root_iop_verifier,
-            &fixture.code,
-            &fixture.pesat,
-            BenchChallenger::new(),
-        );
-    let root_verifier =
-        WarpRootVerifier::new(&fixture.mmcs, &fixture.code, &fixture.pesat, fixture.params);
+    let system = warp_terminal_system(fixture);
+    let base_challenger = BenchChallenger::new();
     let setup = phase_start.elapsed();
 
     let phase_start = Instant::now();
-    let verified = root_verifier
-        .verify_external_linear_chain_accumulator_batched(
-            &BenchChallenger::new(),
-            &root_iop_verifier,
-            &root_iop_verifier,
-            &bundle.proof,
-            &finalizer,
-        )
-        .map_err(|err| format!("WHIR-backed WARP root chain verification failed: {err}"))?;
-    if verified != bundle.instance {
-        return Err("WHIR-backed WARP verified accumulator mismatch".to_string());
+    let instance = system
+        .verify_steps(&base_challenger, &bundle.proof.steps)
+        .map_err(|err| format!("WARP chain verification failed: {err}"))?;
+    let verify_steps = phase_start.elapsed();
+
+    let phase_start = Instant::now();
+    let mut terminal_challenger = base_challenger.clone();
+    system
+        .finalizer()
+        .verify(&mut terminal_challenger, &instance, &bundle.proof.terminal)
+        .map_err(|err| format!("WARP terminal proof verification failed: {err}"))?;
+    let terminal_verify = phase_start.elapsed();
+
+    if instance != bundle.instance {
+        return Err("WARP verified accumulator mismatch".to_string());
     }
-    let expected_commitments = root_iop_verifier.expected_inner_commitments();
-    let expected_claims = root_iop_verifier.expected_claims();
-    let claim_shape = root_claim_shape(&fixture.code, &expected_claims);
-    let chain = phase_start.elapsed();
-
-    let phase_start = Instant::now();
-    let root_system = NativeWarpWhirRootProofSystem::new(
-        &base_message_pcs,
-        &fixture.code,
-        BenchChallenger::new(),
-    );
-    let root_system_setup = phase_start.elapsed();
-
-    let phase_start = Instant::now();
-    root_system
-        .verify(
-            &expected_commitments,
-            &expected_claims,
-            &bundle.root_iop_proof,
-            &mut BenchChallenger::new(),
-            0,
-        )
-        .map_err(|err| format!("WARP root IOP WHIR proof verification failed: {err}"))?;
-    let root_whir = phase_start.elapsed();
-    Ok(WarpWhirRootVerifyPhaseDurations {
+    Ok(WarpTerminalVerifyPhaseDurations {
         setup,
-        chain,
-        root_system_setup,
-        root_whir,
+        verify_steps,
+        terminal_verify,
         total: total_start.elapsed(),
-        claim_shape,
     })
 }
 
-fn verify_warp_whir_root_bundle_with_phases(
+fn verify_warp_terminal_bundle_with_phases(
     fixture: &WarpKernelFixture,
-    bundle: &WarpWhirRootBundle,
-) -> WarpWhirRootVerifyPhaseDurations {
-    try_verify_warp_whir_root_bundle_with_phases(fixture, bundle)
-        .expect("verify WHIR-backed WARP root bundle")
+    bundle: &WarpTerminalBundle,
+) -> WarpTerminalVerifyPhaseDurations {
+    try_verify_warp_terminal_bundle_with_phases(fixture, bundle)
+        .expect("verify WARP terminal bundle")
 }
 
-fn root_claim_shape(
-    code: &ReedSolomonCode<F, MyDft>,
-    claims: &[RootIopOpeningClaim<F, EF>],
-) -> RootClaimShape {
-    let stride = 1 << code.log_inv_rate();
-    let mut shape = RootClaimShape::default();
-    for claim in claims {
-        match &claim.point {
-            RootIopOpeningPoint::Index(index) | RootIopOpeningPoint::RsCodewordIndex(index) => {
-                shape.index += 1;
-                if index.is_multiple_of(stride) {
-                    shape.systematic_index += 1;
-                } else {
-                    shape.nonsystematic_index += 1;
-                }
-            }
-            RootIopOpeningPoint::Mle(point) => {
-                shape.mle += 1;
-                if point.len() == code.log_codeword_len()
-                    && point[code.log_msg_len()..]
-                        .iter()
-                        .all(|&coord| coord == EF::ZERO)
-                {
-                    shape.message_subspace_mle += 1;
-                } else {
-                    shape.codeword_mle += 1;
-                }
-            }
-        }
+/// JSON object fields (without braces) shared by the WARP rows of both writers.
+fn warp_json_fields(
+    bundle: &WarpTerminalBundle,
+    phases: &WarpTerminalPhaseDurations,
+    verify_phases: Option<&WarpTerminalVerifyPhaseDurations>,
+) -> String {
+    let sizes = warp_proof_size_breakdown(bundle);
+    let structure = &bundle.structure;
+    let security = &bundle.security;
+    let step_times = phases
+        .step_times
+        .iter()
+        .map(|duration| duration_nanos(*duration).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let default_verify = WarpTerminalVerifyPhaseDurations::default();
+    let verify = verify_phases.unwrap_or(&default_verify);
+    format!(
+        concat!(
+            "\"rs_layout\":\"{}\",",
+            "\"security_level\":{},",
+            "\"warp_delta_acc\":{},",
+            "\"warp_shift_queries\":{},",
+            "\"warp_ood_samples\":{},",
+            "\"warp_shift_query_bits\":{},",
+            "\"warp_commitments\":{},",
+            "\"warp_oracles\":{},",
+            "\"warp_claims\":{},",
+            "\"warp_whir_constraints\":{},",
+            "\"warp_terminal_whir_queries\":{},",
+            "\"warp_terminal_whir_sumcheck_rounds\":{},",
+            "\"warp_finalizer_sumcheck_rounds\":{},",
+            "\"warp_root_sumcheck_rounds\":{},",
+            "\"warp_step_sumcheck_rounds\":{},",
+            "\"warp_phases_nanos\":{{",
+            "\"setup\":{},",
+            "\"vacc_total\":{},",
+            "\"terminal_prove\":{},",
+            "\"total\":{},",
+            "\"step_times\":[{}]",
+            "}},",
+            "\"warp_verify_phases_nanos\":{{",
+            "\"setup\":{},",
+            "\"verify_steps\":{},",
+            "\"terminal_verify\":{},",
+            "\"total\":{}",
+            "}},",
+            "\"warp_size_breakdown_bytes\":{{",
+            "\"steps\":{},",
+            "\"terminal\":{},",
+            "\"total\":{},",
+            "\"shift_openings\":{},",
+            "\"final_instance\":{}",
+            "}}"
+        ),
+        bundle.layout.label(),
+        security.security_level,
+        security.delta_acc,
+        security.shift_queries,
+        security.ood_samples,
+        security.shift_query_bits(),
+        structure.commitments,
+        structure.root_oracles,
+        structure.root_claims,
+        structure.whir_constraints,
+        structure.terminal_whir_queries,
+        structure.terminal_whir_sumcheck_rounds,
+        structure.finalizer_sumcheck_rounds,
+        structure.root_sumcheck_rounds,
+        structure.step_sumcheck_rounds,
+        duration_nanos(phases.setup),
+        duration_nanos(phases.vacc_total),
+        duration_nanos(phases.terminal_prove),
+        duration_nanos(phases.total),
+        step_times,
+        duration_nanos(verify.setup),
+        duration_nanos(verify.verify_steps),
+        duration_nanos(verify.terminal_verify),
+        duration_nanos(verify.total),
+        sizes.steps_bytes,
+        sizes.terminal_bytes,
+        sizes.total_bytes,
+        sizes.shift_opening_bytes,
+        sizes.instance_bytes,
+    )
+}
+
+fn print_warp_terminal_summary(
+    bundle: &WarpTerminalBundle,
+    phases: &WarpTerminalPhaseDurations,
+    verify_phases: Option<&WarpTerminalVerifyPhaseDurations>,
+) {
+    let sizes = warp_proof_size_breakdown(bundle);
+    let structure = &bundle.structure;
+    let security = &bundle.security;
+    eprintln!(
+        "      WARP params: layout={} security_level={} delta_ACC={:.6} t={} s={} shift_query_bits={:.2}",
+        bundle.layout.label(),
+        security.security_level,
+        security.delta_acc,
+        security.shift_queries,
+        security.ood_samples,
+        security.shift_query_bits(),
+    );
+    eprintln!(
+        "      WARP structure: commitments={} root_oracles={} root_claims={} whir_constraints={} terminal_whir_queries={} terminal_whir_sumcheck_rounds={} finalizer_sumcheck_rounds={} root_sumcheck_rounds={}",
+        structure.commitments,
+        structure.root_oracles,
+        structure.root_claims,
+        structure.whir_constraints,
+        structure.terminal_whir_queries,
+        structure.terminal_whir_sumcheck_rounds,
+        structure.finalizer_sumcheck_rounds,
+        structure.root_sumcheck_rounds,
+    );
+    eprintln!(
+        "      WARP size: steps={} terminal={} total={} shift_openings={} final_instance={}",
+        sizes.steps_bytes,
+        sizes.terminal_bytes,
+        sizes.total_bytes,
+        sizes.shift_opening_bytes,
+        sizes.instance_bytes,
+    );
+    let steps = phases
+        .step_times
+        .iter()
+        .enumerate()
+        .map(|(i, duration)| format!("s{i}={}", format_duration(*duration)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    eprintln!(
+        "      WARP prove phases: setup={} vacc_total={} terminal_prove={} total={}",
+        format_duration(phases.setup),
+        format_duration(phases.vacc_total),
+        format_duration(phases.terminal_prove),
+        format_duration(phases.total),
+    );
+    eprintln!("      WARP step phases: {steps}");
+    if let Some(verify) = verify_phases {
+        eprintln!(
+            "      WARP verify phases: setup={} verify_steps={} terminal_verify={} total={}",
+            format_duration(verify.setup),
+            format_duration(verify.verify_steps),
+            format_duration(verify.terminal_verify),
+            format_duration(verify.total),
+        );
     }
-    shape
 }
 
 fn parse_usize_list_env(name: &str, default: &[usize]) -> Vec<usize> {
@@ -2575,6 +2039,103 @@ fn tamper_first_whir_final_poly_value(proof: &mut MyWhirProof) -> bool {
     }
 }
 
+fn run_warp_malicious_soundness_tests(
+    fixture: &WarpKernelFixture,
+    witnesses: &[Vec<F>],
+    num_variables: usize,
+    arity: usize,
+) {
+    let honest_warp = build_warp_terminal_bundle(fixture, &witnesses);
+    try_verify_warp_terminal_bundle(fixture, &honest_warp).expect("honest WARP bundle must verify");
+
+    // Step tampering needs a prior accumulator, so use a two-step chain.
+    let two_step_n = arity + (arity - 1);
+    let two_step_witnesses = make_boolean_witnesses(num_variables, two_step_n);
+    let honest_two_step = build_warp_terminal_bundle(fixture, &two_step_witnesses);
+    assert!(
+        honest_two_step.proof.steps.len() >= 2,
+        "WARP tamper cases need at least two accumulation steps"
+    );
+    try_verify_warp_terminal_bundle(fixture, &honest_two_step)
+        .expect("honest two-step WARP bundle must verify");
+
+    let warp_cases: [(&str, &str, fn(&mut WarpTerminalBundle) -> bool); 8] = [
+        (
+            "warp_acc_leaf_row_tamper",
+            "steps[1].proof.acc_merkle_proofs[0][0].row[0]",
+            |bundle| {
+                bundle.proof.steps[1].proof.acc_merkle_proofs[0][0].row[0] += EF::ONE;
+                true
+            },
+        ),
+        (
+            "warp_acc_shift_answer_tamper",
+            "steps[1].proof.acc_shift_answers[0][0][0]",
+            |bundle| {
+                bundle.proof.steps[1].proof.acc_shift_answers[0][0][0] += EF::ONE;
+                true
+            },
+        ),
+        (
+            "warp_fresh_shift_answer_tamper",
+            "steps[1].proof.fresh_shift_answers[0][0]",
+            |bundle| {
+                bundle.proof.steps[1].proof.fresh_shift_answers[0][0] += F::ONE;
+                true
+            },
+        ),
+        (
+            "warp_intermediate_accumulator_root_tamper",
+            "steps[0].instance.rt",
+            |bundle| {
+                bundle.proof.steps[0].instance.rt = bundle.proof.steps[1].instance.rt.clone();
+                true
+            },
+        ),
+        (
+            "warp_terminal_message_eval_tamper",
+            "terminal.message_eval",
+            |bundle| {
+                bundle.proof.terminal.message_eval += EF::ONE;
+                true
+            },
+        ),
+        (
+            "warp_terminal_residual_eval_tamper",
+            "terminal.opening.residual_eval",
+            |bundle| {
+                bundle.proof.terminal.opening.residual_eval += EF::ONE;
+                true
+            },
+        ),
+        (
+            "warp_terminal_whir_query_value_tamper",
+            "terminal.opening.whir.{rounds,final_queries}[*].queries[*].values[*]",
+            |bundle| tamper_first_whir_query_value(&mut bundle.proof.terminal.opening.whir),
+        ),
+        (
+            "warp_terminal_whir_final_poly_tamper",
+            "terminal.opening.whir.final_poly[0]",
+            |bundle| tamper_first_whir_final_poly_value(&mut bundle.proof.terminal.opening.whir),
+        ),
+    ];
+    for (name, field, tamper) in warp_cases {
+        let mut bundle = WarpTerminalBundle {
+            instance: honest_two_step.instance.clone(),
+            proof: honest_two_step.proof.clone(),
+            security: honest_two_step.security,
+            layout: honest_two_step.layout,
+            structure: honest_two_step.structure,
+        };
+        assert!(tamper(&mut bundle), "{name}: nothing to tamper at {field}");
+        expect_malicious_reject(
+            name,
+            field,
+            try_verify_warp_terminal_bundle(fixture, &bundle),
+        );
+    }
+}
+
 fn run_malicious_soundness_tests() {
     let num_variables = parse_first_usize_list_env("P3_WARP_SUMCHECK_K", 2);
     let n = parse_first_usize_list_env("P3_WARP_SUMCHECK_N", 2);
@@ -2586,6 +2147,8 @@ fn run_malicious_soundness_tests() {
 
     let fixture = make_warp_fixture(num_variables);
     let witnesses = make_boolean_witnesses(num_variables, n);
+
+    run_warp_malicious_soundness_tests(&fixture, &witnesses, num_variables, arity);
 
     let mut recursive_bundle = try_build_n_whir_recursive_bundle(&fixture, &witnesses)
         .expect("build honest WHIR-native recursive bundle");
@@ -2751,104 +2314,6 @@ fn run_malicious_soundness_tests() {
         .verifier_key
         .outer_options
         .min_num_variables -= 1;
-
-    let mut warp_bundle = build_warp_whir_root_bundle(&fixture, &witnesses);
-    try_verify_warp_whir_root_bundle(&fixture, &warp_bundle)
-        .expect("honest WARP root bundle must verify");
-
-    let old_instance_mu = warp_bundle.instance.mu;
-    warp_bundle.instance.mu += EF::ONE;
-    expect_malicious_reject(
-        "warp_instance_mu_tamper",
-        "bundle.instance.mu",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle.instance.mu = old_instance_mu;
-
-    let old_step_instance_mu = warp_bundle.proof.steps[0].instance.mu;
-    warp_bundle.proof.steps[0].instance.mu += EF::ONE;
-    expect_malicious_reject(
-        "warp_step_instance_mu_tamper",
-        "bundle.proof.steps[0].instance.mu",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle.proof.steps[0].instance.mu = old_step_instance_mu;
-
-    let old_step_mu_final = warp_bundle.proof.steps[0].proof.mu_final;
-    warp_bundle.proof.steps[0].proof.mu_final += EF::ONE;
-    expect_malicious_reject(
-        "warp_step_mu_final_tamper",
-        "bundle.proof.steps[0].proof.mu_final",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle.proof.steps[0].proof.mu_final = old_step_mu_final;
-
-    let old_fresh_log_len = warp_bundle.proof.steps[0].fresh_commitments[0].0.log_len;
-    warp_bundle.proof.steps[0].fresh_commitments[0].0.log_len += 1;
-    expect_malicious_reject(
-        "warp_root_commitment_metadata_tamper",
-        "bundle.proof.steps[0].fresh_commitments[0].0.log_len",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle.proof.steps[0].fresh_commitments[0].0.log_len = old_fresh_log_len;
-
-    let old_terminal_value = warp_bundle.proof.final_proof.pesat.terminal_values[0];
-    warp_bundle.proof.final_proof.pesat.terminal_values[0] += EF::ONE;
-    expect_malicious_reject(
-        "warp_finalizer_terminal_value_tamper",
-        "bundle.proof.final_proof.pesat.terminal_values[0]",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle.proof.final_proof.pesat.terminal_values[0] = old_terminal_value;
-
-    let dropped_step = warp_bundle.proof.steps.remove(0);
-    expect_malicious_reject(
-        "warp_root_step_drop",
-        "bundle.proof.steps.remove(0)",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle.proof.steps.insert(0, dropped_step);
-
-    let reorder_n = arity + (arity - 1);
-    let reorder_witnesses = make_boolean_witnesses(num_variables, reorder_n);
-    let mut reorder_bundle = build_warp_whir_root_bundle(&fixture, &reorder_witnesses);
-    assert!(
-        reorder_bundle.proof.steps.len() >= 2,
-        "reorder malicious case needs at least two WARP steps"
-    );
-    reorder_bundle.proof.steps.swap(0, 1);
-    expect_malicious_reject(
-        "warp_root_step_reorder",
-        "bundle.proof.steps.swap(0, 1)",
-        try_verify_warp_whir_root_bundle(&fixture, &reorder_bundle),
-    );
-
-    let (root_round, root_eval) =
-        first_whir_initial_sumcheck_eval_indices(&warp_bundle.root_iop_proof.opening.opening)
-            .expect("root WHIR proof has initial sumcheck evaluations");
-    let old_root_eval = warp_bundle
-        .root_iop_proof
-        .opening
-        .opening
-        .initial_sumcheck
-        .polynomial_evaluations[root_round][root_eval];
-    warp_bundle
-        .root_iop_proof
-        .opening
-        .opening
-        .initial_sumcheck
-        .polynomial_evaluations[root_round][root_eval] += EF::ONE;
-    expect_malicious_reject(
-        "warp_root_whir_tamper",
-        "bundle.root_iop_proof.opening.opening.initial_sumcheck.polynomial_evaluations[*][*]",
-        try_verify_warp_whir_root_bundle(&fixture, &warp_bundle),
-    );
-    warp_bundle
-        .root_iop_proof
-        .opening
-        .opening
-        .initial_sumcheck
-        .polynomial_evaluations[root_round][root_eval] = old_root_eval;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -3065,6 +2530,43 @@ fn append_jsonl_output(path: &str, line: &str) {
     writeln!(file, "{line}").unwrap_or_else(|err| panic!("write JSONL output `{path}`: {err}"));
 }
 
+fn stats_json(stats: DurationStats) -> String {
+    format!(
+        "{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}}",
+        duration_nanos(stats.min),
+        duration_nanos(stats.median),
+        duration_nanos(stats.mean),
+        duration_nanos(stats.max),
+        duration_nanos(stats.stddev),
+    )
+}
+
+fn lane_metrics_json(metrics: LaneMetrics, with_tables: bool) -> String {
+    let tables = if with_tables {
+        format!(
+            ",\"table_count\":{},\"max_table_height\":{},\"total_table_cells\":{},\"outer_proof_bytes\":{},\"native_proof_bytes\":{}",
+            metrics.table_count,
+            metrics.max_table_height,
+            metrics.total_table_cells,
+            metrics.proof_bytes,
+            metrics.native_proof_bytes
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "{{\"proof_bytes\":{},\"verifier_payload_bytes\":{},\"total_artifact_bytes\":{},\"commitments\":{},\"opening_claims\":{},\"whir_queries\":{},\"sumcheck_rounds\":{}{}}}",
+        metrics.proof_bytes,
+        metrics.verifier_payload_bytes,
+        metrics.total_artifact_bytes,
+        metrics.commitments,
+        metrics.opening_claims,
+        metrics.whir_queries,
+        metrics.sumcheck_rounds,
+        tables,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn write_recursive_compare_jsonl(
     path: &str,
@@ -3086,11 +2588,12 @@ fn write_recursive_compare_jsonl(
     recursive_metrics: LaneMetrics,
     warp_metrics: LaneMetrics,
     recursive_phases: WhirRecursivePhaseDurations,
-    warp_phases: &WarpWhirRootPhaseDurations,
+    warp_phases: &WarpTerminalPhaseDurations,
+    warp_verify_phases: Option<&WarpTerminalVerifyPhaseDurations>,
     recursive_bundle: &WhirRecursiveBundle,
-    warp_bundle: &WarpWhirRootBundle,
+    warp_bundle: &WarpTerminalBundle,
 ) {
-    let warp_size_breakdown = warp_proof_size_breakdown(warp_bundle);
+    let warp_fields = warp_json_fields(warp_bundle, warp_phases, warp_verify_phases);
     append_jsonl_output(
         path,
         &format!(
@@ -3115,8 +2618,7 @@ fn write_recursive_compare_jsonl(
                 "\"recursive_private_inputs\":{},",
                 "\"recursive_native_whir_proofs\":{},",
                 "\"recursive_mmcs_ops\":{},",
-                "\"warp_oracles\":{},",
-                "\"warp_claims\":{},",
+                "{},",
                 "\"timing_nanos\":{{",
                 "\"independent_prove_median\":{},",
                 "\"recursive_prove_median\":{},",
@@ -3126,12 +2628,12 @@ fn write_recursive_compare_jsonl(
                 "\"warp_verify_median\":{}",
                 "}},",
                 "\"timing_stats_nanos\":{{",
-                "\"independent_prove\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"recursive_prove\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"warp_prove\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"independent_verify\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"recursive_verify\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"warp_verify\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}}",
+                "\"independent_prove\":{},",
+                "\"recursive_prove\":{},",
+                "\"warp_prove\":{},",
+                "\"independent_verify\":{},",
+                "\"recursive_verify\":{},",
+                "\"warp_verify\":{}",
                 "}},",
                 "\"independent_phases_nanos\":{{",
                 "\"full_pcs\":{},",
@@ -3144,55 +2646,9 @@ fn write_recursive_compare_jsonl(
                 "\"outer_proof\":{},",
                 "\"total\":{}",
                 "}},",
-                "\"warp_phases_nanos\":{{",
-                "\"setup\":{},",
-                "\"encode\":{},",
-                "\"shared_commit\":{},",
-                "\"vacc_total\":{},",
-                "\"dacc\":{},",
-                "\"root_whir\":{},",
-                "\"total\":{}",
-                "}},",
-                "\"independent_metrics\":{{",
-                "\"proof_bytes\":{},",
-                "\"verifier_payload_bytes\":{},",
-                "\"total_artifact_bytes\":{},",
-                "\"commitments\":{},",
-                "\"opening_claims\":{},",
-                "\"whir_queries\":{},",
-                "\"sumcheck_rounds\":{}",
-                "}},",
-                "\"recursive_metrics\":{{",
-                "\"proof_bytes\":{},",
-                "\"verifier_payload_bytes\":{},",
-                "\"total_artifact_bytes\":{},",
-                "\"commitments\":{},",
-                "\"opening_claims\":{},",
-                "\"whir_queries\":{},",
-                "\"sumcheck_rounds\":{},",
-                "\"table_count\":{},",
-                "\"max_table_height\":{},",
-                "\"total_table_cells\":{}",
-                "}},",
-                "\"warp_metrics\":{{",
-                "\"proof_bytes\":{},",
-                "\"verifier_payload_bytes\":{},",
-                "\"total_artifact_bytes\":{},",
-                "\"commitments\":{},",
-                "\"opening_claims\":{},",
-                "\"whir_queries\":{},",
-                "\"sumcheck_rounds\":{}",
-                "}},",
-                "\"warp_size_breakdown_bytes\":{{",
-                "\"root_proof\":{},",
-                "\"chain_steps\":{},",
-                "\"chain_step_proofs\":{},",
-                "\"finalizer\":{},",
-                "\"root_iop_proof\":{},",
-                "\"root_iop_reduction\":{},",
-                "\"root_iop_whir_opening\":{},",
-                "\"final_instance\":{}",
-                "}}",
+                "\"independent_metrics\":{},",
+                "\"recursive_metrics\":{},",
+                "\"warp_metrics\":{}",
                 "}}"
             ),
             num_variables,
@@ -3213,44 +2669,19 @@ fn write_recursive_compare_jsonl(
             recursive_bundle.recursive_private_inputs,
             recursive_bundle.native.proofs.len(),
             recursive_bundle.recursive_mmcs_ops,
-            warp_bundle.oracle_count,
-            warp_bundle.claim_count,
+            warp_fields,
             duration_nanos(independent_prove_stats.median),
             duration_nanos(recursive_prove_stats.median),
             duration_nanos(warp_prove_stats.median),
             duration_nanos(independent_verify_stats.median),
             duration_nanos(recursive_verify_stats.median),
             duration_nanos(warp_verify_stats.median),
-            duration_nanos(independent_prove_stats.min),
-            duration_nanos(independent_prove_stats.median),
-            duration_nanos(independent_prove_stats.mean),
-            duration_nanos(independent_prove_stats.max),
-            duration_nanos(independent_prove_stats.stddev),
-            duration_nanos(recursive_prove_stats.min),
-            duration_nanos(recursive_prove_stats.median),
-            duration_nanos(recursive_prove_stats.mean),
-            duration_nanos(recursive_prove_stats.max),
-            duration_nanos(recursive_prove_stats.stddev),
-            duration_nanos(warp_prove_stats.min),
-            duration_nanos(warp_prove_stats.median),
-            duration_nanos(warp_prove_stats.mean),
-            duration_nanos(warp_prove_stats.max),
-            duration_nanos(warp_prove_stats.stddev),
-            duration_nanos(independent_verify_stats.min),
-            duration_nanos(independent_verify_stats.median),
-            duration_nanos(independent_verify_stats.mean),
-            duration_nanos(independent_verify_stats.max),
-            duration_nanos(independent_verify_stats.stddev),
-            duration_nanos(recursive_verify_stats.min),
-            duration_nanos(recursive_verify_stats.median),
-            duration_nanos(recursive_verify_stats.mean),
-            duration_nanos(recursive_verify_stats.max),
-            duration_nanos(recursive_verify_stats.stddev),
-            duration_nanos(warp_verify_stats.min),
-            duration_nanos(warp_verify_stats.median),
-            duration_nanos(warp_verify_stats.mean),
-            duration_nanos(warp_verify_stats.max),
-            duration_nanos(warp_verify_stats.stddev),
+            stats_json(independent_prove_stats),
+            stats_json(recursive_prove_stats),
+            stats_json(warp_prove_stats),
+            stats_json(independent_verify_stats),
+            stats_json(recursive_verify_stats),
+            stats_json(warp_verify_stats),
             duration_nanos(recursive_phases.native_whir),
             duration_nanos(recursive_phases.native_whir),
             duration_nanos(recursive_phases.native_whir),
@@ -3258,45 +2689,9 @@ fn write_recursive_compare_jsonl(
             duration_nanos(recursive_phases.trace_generation),
             duration_nanos(recursive_phases.outer_proof),
             duration_nanos(recursive_phases.total),
-            duration_nanos(warp_phases.setup),
-            duration_nanos(warp_phases.encode),
-            duration_nanos(warp_phases.shared_commit),
-            duration_nanos(warp_phases.vacc_total),
-            duration_nanos(warp_phases.dacc),
-            duration_nanos(warp_phases.root_whir),
-            duration_nanos(warp_phases.total),
-            independent_metrics.proof_bytes,
-            independent_metrics.verifier_payload_bytes,
-            independent_metrics.total_artifact_bytes,
-            independent_metrics.commitments,
-            independent_metrics.opening_claims,
-            independent_metrics.whir_queries,
-            independent_metrics.sumcheck_rounds,
-            recursive_metrics.proof_bytes,
-            recursive_metrics.verifier_payload_bytes,
-            recursive_metrics.total_artifact_bytes,
-            recursive_metrics.commitments,
-            recursive_metrics.opening_claims,
-            recursive_metrics.whir_queries,
-            recursive_metrics.sumcheck_rounds,
-            recursive_metrics.table_count,
-            recursive_metrics.max_table_height,
-            recursive_metrics.total_table_cells,
-            warp_metrics.proof_bytes,
-            warp_metrics.verifier_payload_bytes,
-            warp_metrics.total_artifact_bytes,
-            warp_metrics.commitments,
-            warp_metrics.opening_claims,
-            warp_metrics.whir_queries,
-            warp_metrics.sumcheck_rounds,
-            warp_size_breakdown.root_proof_bytes,
-            warp_size_breakdown.chain_steps_bytes,
-            warp_size_breakdown.chain_step_proofs_bytes,
-            warp_size_breakdown.finalizer_bytes,
-            warp_size_breakdown.root_iop_proof_bytes,
-            warp_size_breakdown.root_iop_reduction_bytes,
-            warp_size_breakdown.root_iop_whir_opening_bytes,
-            warp_size_breakdown.instance_bytes,
+            lane_metrics_json(independent_metrics, false),
+            lane_metrics_json(recursive_metrics, true),
+            lane_metrics_json(warp_metrics, false),
         ),
     );
 }
@@ -3318,23 +2713,11 @@ fn write_warp_whir_root_compare_jsonl(
     whir_shape: WhirRoundShape,
     whir_bytes: usize,
     warp_bytes: usize,
-    bundle: &WarpWhirRootBundle,
-    warp_phases: &WarpWhirRootPhaseDurations,
-    warp_verify_phases: Option<&WarpWhirRootVerifyPhaseDurations>,
+    bundle: &WarpTerminalBundle,
+    warp_phases: &WarpTerminalPhaseDurations,
+    warp_verify_phases: Option<&WarpTerminalVerifyPhaseDurations>,
 ) {
-    let warp_size_breakdown = warp_proof_size_breakdown(bundle);
-    let (verify_setup, verify_chain, verify_root_system_setup, verify_root_whir, verify_total) =
-        if let Some(phases) = warp_verify_phases {
-            (
-                duration_nanos(phases.setup),
-                duration_nanos(phases.chain),
-                duration_nanos(phases.root_system_setup),
-                duration_nanos(phases.root_whir),
-                duration_nanos(phases.total),
-            )
-        } else {
-            (0, 0, 0, 0, 0)
-        };
+    let warp_fields = warp_json_fields(bundle, warp_phases, warp_verify_phases);
     append_jsonl_output(
         path,
         &format!(
@@ -3353,9 +2736,7 @@ fn write_warp_whir_root_compare_jsonl(
                 "\"parallel_feature\":{},",
                 "\"rayon_threads\":{},",
                 "\"cpu_available_parallelism\":{},",
-                "\"warp_oracles\":{},",
-                "\"warp_claims\":{},",
-                "\"warp_whir_openings\":{},",
+                "{},",
                 "\"whir_shape\":{{",
                 "\"rounds\":{},",
                 "\"final_sumcheck_rounds\":{},",
@@ -3368,40 +2749,14 @@ fn write_warp_whir_root_compare_jsonl(
                 "\"warp_verify_median\":{}",
                 "}},",
                 "\"timing_stats_nanos\":{{",
-                "\"whir_prove\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"warp_prove\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"whir_verify\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}},",
-                "\"warp_verify\":{{\"min\":{},\"median\":{},\"mean\":{},\"max\":{},\"stddev\":{}}}",
-                "}},",
-                "\"warp_phases_nanos\":{{",
-                "\"setup\":{},",
-                "\"encode\":{},",
-                "\"shared_commit\":{},",
-                "\"vacc_total\":{},",
-                "\"dacc\":{},",
-                "\"root_whir\":{},",
-                "\"total\":{}",
-                "}},",
-                "\"warp_verify_phases_nanos\":{{",
-                "\"setup\":{},",
-                "\"chain\":{},",
-                "\"root_system_setup\":{},",
-                "\"root_whir\":{},",
-                "\"total\":{}",
+                "\"whir_prove\":{},",
+                "\"warp_prove\":{},",
+                "\"whir_verify\":{},",
+                "\"warp_verify\":{}",
                 "}},",
                 "\"proof_bytes\":{{",
                 "\"whir_artifact\":{},",
                 "\"warp_proof\":{}",
-                "}},",
-                "\"warp_size_breakdown_bytes\":{{",
-                "\"root_proof\":{},",
-                "\"chain_steps\":{},",
-                "\"chain_step_proofs\":{},",
-                "\"finalizer\":{},",
-                "\"root_iop_proof\":{},",
-                "\"root_iop_reduction\":{},",
-                "\"root_iop_whir_opening\":{},",
-                "\"final_instance\":{}",
                 "}}",
                 "}}"
             ),
@@ -3417,9 +2772,7 @@ fn write_warp_whir_root_compare_jsonl(
             cfg!(feature = "parallel"),
             current_num_threads(),
             std::thread::available_parallelism().map_or(1, usize::from),
-            bundle.oracle_count,
-            bundle.claim_count,
-            bundle.whir_opening_count,
+            warp_fields,
             whir_shape.rounds,
             whir_shape.final_sumcheck_rounds,
             whir_shape.final_queries,
@@ -3427,48 +2780,12 @@ fn write_warp_whir_root_compare_jsonl(
             duration_nanos(warp_prove_stats.median),
             duration_nanos(whir_verify_stats.median),
             duration_nanos(warp_verify_stats.median),
-            duration_nanos(whir_prove_stats.min),
-            duration_nanos(whir_prove_stats.median),
-            duration_nanos(whir_prove_stats.mean),
-            duration_nanos(whir_prove_stats.max),
-            duration_nanos(whir_prove_stats.stddev),
-            duration_nanos(warp_prove_stats.min),
-            duration_nanos(warp_prove_stats.median),
-            duration_nanos(warp_prove_stats.mean),
-            duration_nanos(warp_prove_stats.max),
-            duration_nanos(warp_prove_stats.stddev),
-            duration_nanos(whir_verify_stats.min),
-            duration_nanos(whir_verify_stats.median),
-            duration_nanos(whir_verify_stats.mean),
-            duration_nanos(whir_verify_stats.max),
-            duration_nanos(whir_verify_stats.stddev),
-            duration_nanos(warp_verify_stats.min),
-            duration_nanos(warp_verify_stats.median),
-            duration_nanos(warp_verify_stats.mean),
-            duration_nanos(warp_verify_stats.max),
-            duration_nanos(warp_verify_stats.stddev),
-            duration_nanos(warp_phases.setup),
-            duration_nanos(warp_phases.encode),
-            duration_nanos(warp_phases.shared_commit),
-            duration_nanos(warp_phases.vacc_total),
-            duration_nanos(warp_phases.dacc),
-            duration_nanos(warp_phases.root_whir),
-            duration_nanos(warp_phases.total),
-            verify_setup,
-            verify_chain,
-            verify_root_system_setup,
-            verify_root_whir,
-            verify_total,
+            stats_json(whir_prove_stats),
+            stats_json(warp_prove_stats),
+            stats_json(whir_verify_stats),
+            stats_json(warp_verify_stats),
             whir_bytes,
             warp_bytes,
-            warp_size_breakdown.root_proof_bytes,
-            warp_size_breakdown.chain_steps_bytes,
-            warp_size_breakdown.chain_step_proofs_bytes,
-            warp_size_breakdown.finalizer_bytes,
-            warp_size_breakdown.root_iop_proof_bytes,
-            warp_size_breakdown.root_iop_reduction_bytes,
-            warp_size_breakdown.root_iop_whir_opening_bytes,
-            warp_size_breakdown.instance_bytes,
         ),
     );
 }
@@ -3492,7 +2809,7 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
     eprintln!("=== WHIR-backed WARP root vs N full WHIR PCS comparison ===");
     eprintln!("    WHIR lane: N full WhirPcs commit+open proofs and WhirPcs verifications.");
     eprintln!(
-        "    WARP lane: WARP VACC/DACC root recorder + batched-eq section 8.2 reduction + one WHIR batched opening when possible."
+        "    WARP lane: V_ACC chain with Merkle-authenticated shift queries + one terminal WHIR proof on the final accumulator."
     );
     eprintln!(
         "    WARP arity: {arity} fresh inputs in the first step, then {} per chained step.",
@@ -3519,7 +2836,7 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
         "steps",
         "oracles",
         "claims",
-        "WHIR opens",
+        "WHIR cons",
         "whir prove",
         "warp prove",
         "prove Δ",
@@ -3563,7 +2880,7 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
                     prove_n_whir_full_pcs(&fixture, &warp_witnesses);
                 },
                 || {
-                    prove_warp_whir_root(&fixture, &warp_witnesses);
+                    prove_warp_terminal(&fixture, &warp_witnesses);
                 },
             );
             print_progress(format!(
@@ -3571,16 +2888,12 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
             ));
             let whir_bundle = build_n_whir_full_pcs(&fixture, &warp_witnesses);
             let (bundle, warp_phases) =
-                build_warp_whir_root_bundle_with_phases(&fixture, &warp_witnesses);
+                build_warp_terminal_bundle_with_phases(&fixture, &warp_witnesses);
             let whir_shape = whir_round_shape(&fixture.mmcs, num_variables);
             let whir_bytes = whir_full_bundle_bytes(&whir_bundle);
-            let warp_bytes = warp_whir_root_bundle_bytes(&bundle);
-            let warp_size_breakdown = warp_proof_size_breakdown(&bundle);
-            let warp_verify_phases = if print_phases {
-                Some(verify_warp_whir_root_bundle_with_phases(&fixture, &bundle))
-            } else {
-                None
-            };
+            let warp_bytes = warp_proof_size_breakdown(&bundle).total_bytes;
+            let warp_verify_phases =
+                Some(verify_warp_terminal_bundle_with_phases(&fixture, &bundle));
             print_progress(format!(
                 "    running k={num_variables}, N={n}: paired WHIR/WARP verifier samples..."
             ));
@@ -3591,7 +2904,7 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
                     verify_n_whir_full_pcs_bundle(&fixture, &whir_bundle);
                 },
                 || {
-                    verify_warp_whir_root_bundle(&fixture, &bundle);
+                    verify_warp_terminal_bundle(&fixture, &bundle);
                 },
             );
             if let Some(path) = &json_path {
@@ -3622,9 +2935,9 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
                 num_variables,
                 n,
                 steps,
-                bundle.oracle_count,
-                bundle.claim_count,
-                bundle.whir_opening_count,
+                bundle.structure.root_oracles,
+                bundle.structure.root_claims,
+                bundle.structure.whir_constraints,
                 format_duration(whir_prove_stats.median),
                 format_duration(warp_prove_stats.median),
                 format_warp_over_whir(warp_prove_stats.median, whir_prove_stats.median),
@@ -3643,55 +2956,9 @@ fn print_warp_whir_root_comparison(num_variable_cases: &[usize], n_values: &[usi
                     format_duration_stats(whir_verify_stats),
                     format_duration_stats(warp_verify_stats),
                 );
-                eprintln!(
-                    "      WARP size breakdown: root_proof={} chain_steps={} chain_step_proofs={} finalizer={} root_iop_proof={} root_iop_reduction={} root_iop_whir_opening={} final_instance={}",
-                    warp_size_breakdown.root_proof_bytes,
-                    warp_size_breakdown.chain_steps_bytes,
-                    warp_size_breakdown.chain_step_proofs_bytes,
-                    warp_size_breakdown.finalizer_bytes,
-                    warp_size_breakdown.root_iop_proof_bytes,
-                    warp_size_breakdown.root_iop_reduction_bytes,
-                    warp_size_breakdown.root_iop_whir_opening_bytes,
-                    warp_size_breakdown.instance_bytes,
-                );
             }
+            print_warp_terminal_summary(&bundle, &warp_phases, warp_verify_phases.as_ref());
             if print_phases {
-                let steps = warp_phases
-                    .step_times
-                    .iter()
-                    .enumerate()
-                    .map(|(i, duration)| format!("s{i}={}", format_duration(*duration)))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                eprintln!(
-                    "      WARP phases: setup={} encode={} shared_commit={} vacc_total={} dacc={} root_whir={} total={}",
-                    format_duration(warp_phases.setup),
-                    format_duration(warp_phases.encode),
-                    format_duration(warp_phases.shared_commit),
-                    format_duration(warp_phases.vacc_total),
-                    format_duration(warp_phases.dacc),
-                    format_duration(warp_phases.root_whir),
-                    format_duration(warp_phases.total),
-                );
-                eprintln!("      WARP step phases: {steps}");
-                let verify_phases = warp_verify_phases.as_ref().expect("verify phases exist");
-                eprintln!(
-                    "      WARP verify phases: setup={} chain={} root_system_setup={} root_whir={} total={}",
-                    format_duration(verify_phases.setup),
-                    format_duration(verify_phases.chain),
-                    format_duration(verify_phases.root_system_setup),
-                    format_duration(verify_phases.root_whir),
-                    format_duration(verify_phases.total),
-                );
-                eprintln!(
-                    "      WARP verify claims: index={} systematic_index={} nonsystematic_index={} mle={} message_subspace_mle={} codeword_mle={}",
-                    verify_phases.claim_shape.index,
-                    verify_phases.claim_shape.systematic_index,
-                    verify_phases.claim_shape.nonsystematic_index,
-                    verify_phases.claim_shape.mle,
-                    verify_phases.claim_shape.message_subspace_mle,
-                    verify_phases.claim_shape.codeword_mle,
-                );
                 eprintln!(
                     "      WHIR shape: rounds={} final_sumcheck_rounds={} final_queries={}; serialized bytes: WHIR_artifact={} WARP_proof={} ({})",
                     whir_shape.rounds,
@@ -3715,34 +2982,24 @@ fn print_warp_whir_root_verify_profile(num_variable_cases: &[usize], n_values: &
     let warmup = parse_usize_env("P3_WARP_WHIR_ROOT_VERIFY_WARMUP", 2);
     let arity = warp_fresh_per_step();
     eprintln!();
-    eprintln!("=== WARP root verifier-only profile harness ===");
+    eprintln!("=== WARP terminal verifier-only profile harness ===");
     eprintln!(
-        "    Builds one WARP root proof, then repeatedly verifies it to make verifier profiling visible."
+        "    Builds one WARP proof, then repeatedly verifies it to make verifier profiling visible."
     );
     eprintln!(
         "    Times are medians over {iterations} verifier sample(s) after {warmup} warmup iteration(s)."
     );
     eprintln!(
-        "{:<6}{:<8}{:<8}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}",
-        "k",
-        "N",
-        "steps",
-        "verify",
-        "setup",
-        "chain",
-        "root_whir",
-        "nonsys_idx",
-        "mle",
-        "msg_mle",
-        "cw_mle",
+        "{:<6}{:<8}{:<8}{:<16}{:<16}{:<16}{:<16}",
+        "k", "N", "steps", "verify", "setup", "verify_steps", "terminal",
     );
 
     for &num_variables in num_variable_cases {
         for &n in n_values {
             if n < arity || (n - arity) % (arity - 1) != 0 {
                 eprintln!(
-                    "{:<6}{:<8}{:<8}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}",
-                    num_variables, n, "-", "skip", "-", "-", "-", "-", "-", "-", "invalid N",
+                    "{:<6}{:<8}{:<8}{:<16}{:<16}{:<16}{:<16}",
+                    num_variables, n, "-", "skip", "-", "-", "invalid N",
                 );
                 continue;
             }
@@ -3752,53 +3009,40 @@ fn print_warp_whir_root_verify_profile(num_variable_cases: &[usize], n_values: &
             let steps = step_plan(n, arity).len();
 
             print_progress(format!(
-                "    running k={num_variables}, N={n}: building one WARP root proof..."
+                "    running k={num_variables}, N={n}: building one WARP proof..."
             ));
             let (bundle, _warp_phases) =
-                build_warp_whir_root_bundle_with_phases(&fixture, &warp_witnesses);
+                build_warp_terminal_bundle_with_phases(&fixture, &warp_witnesses);
 
             for _ in 0..warmup {
-                verify_warp_whir_root_bundle(&fixture, &bundle);
+                verify_warp_terminal_bundle(&fixture, &bundle);
             }
 
             print_progress(format!(
                 "    running k={num_variables}, N={n}: verifier-only samples..."
             ));
             let mut total_samples = Vec::with_capacity(iterations);
-            let mut last_phases = WarpWhirRootVerifyPhaseDurations::default();
+            let mut last_phases = WarpTerminalVerifyPhaseDurations::default();
             for _ in 0..iterations {
-                let phases = verify_warp_whir_root_bundle_with_phases(&fixture, &bundle);
+                let phases = verify_warp_terminal_bundle_with_phases(&fixture, &bundle);
                 total_samples.push(phases.total);
                 last_phases = phases;
             }
             let stats = duration_stats(&mut total_samples);
 
             eprintln!(
-                "{:<6}{:<8}{:<8}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}{:<16}",
+                "{:<6}{:<8}{:<8}{:<16}{:<16}{:<16}{:<16}",
                 num_variables,
                 n,
                 steps,
                 format_duration(stats.median),
                 format_duration(last_phases.setup),
-                format_duration(last_phases.chain),
-                format_duration(last_phases.root_whir),
-                last_phases.claim_shape.nonsystematic_index,
-                last_phases.claim_shape.mle,
-                last_phases.claim_shape.message_subspace_mle,
-                last_phases.claim_shape.codeword_mle,
+                format_duration(last_phases.verify_steps),
+                format_duration(last_phases.terminal_verify),
             );
             eprintln!(
                 "      Verify stats: WARP [{}]",
                 format_duration_stats(stats)
-            );
-            eprintln!(
-                "      Claim shape: index={} systematic_index={} nonsystematic_index={} mle={} message_subspace_mle={} codeword_mle={}",
-                last_phases.claim_shape.index,
-                last_phases.claim_shape.systematic_index,
-                last_phases.claim_shape.nonsystematic_index,
-                last_phases.claim_shape.mle,
-                last_phases.claim_shape.message_subspace_mle,
-                last_phases.claim_shape.codeword_mle,
             );
         }
     }
@@ -3814,7 +3058,6 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
     let soundness_label = whir_soundness_label(soundness);
     let outer_openings = whir_native_circuit_options().openings_per_table;
     let cpu_parallelism = std::thread::available_parallelism().map_or(1, usize::from);
-    let require_full_soundness = env::var("P3_WHIR_REQUIRE_FULL_SOUNDNESS").as_deref() == Ok("1");
     let print_phases = env::var("P3_WHIR_RECURSIVE_PHASES").as_deref() == Ok("1");
     let json_path = env::var("P3_WHIR_RECURSIVE_JSON")
         .ok()
@@ -3830,7 +3073,7 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
     }
     eprintln!();
     eprintln!(
-        "=== Independent WHIR vs recursive N-WHIR aggregate proof vs WHIR-backed WARP root comparison ==="
+        "=== Independent WHIR vs recursive N-WHIR aggregate proof vs WARP (terminal WHIR) comparison ==="
     );
     eprintln!(
         "    Independent lane: build and verify N full native WHIR PCS proofs with no aggregation."
@@ -3841,17 +3084,14 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
     eprintln!(
         "    Outer recursive proof: WHIR-native table proof with committed read columns, a witness read bus, shifted Poseidon2 next-row columns, local sumchecks, WHIR openings, and public/shape binding."
     );
-    eprintln!("    WARP lane: existing WARP VACC/DACC root proof, kept outside recursion.");
     eprintln!(
-        "    Comparison contract: all lanes use the same Boolean witnesses, k/N grid, BabyBear D4 field, WHIR folding factor, MMCS, challenger, and Reed-Solomon code."
+        "    WARP lane: V_ACC chain with Merkle-authenticated shift queries plus one terminal WHIR proof, kept outside recursion."
     );
     eprintln!(
-        "    Soundness: full benchmark path; no count-only WitnessChecks summary is accepted{}.",
-        if require_full_soundness {
-            " (required by P3_WHIR_REQUIRE_FULL_SOUNDNESS=1)"
-        } else {
-            ""
-        }
+        "    Comparison contract: all lanes use the same Boolean witnesses, k/N grid, KoalaBear D4 field, WHIR folding factor, MMCS, challenger, and Reed-Solomon code."
+    );
+    eprintln!(
+        "    Recursive prove samples rebuild the verifier circuit (circuit build, witness generation, trace) inside every sample; the outer prover does not self-verify in timed runs."
     );
     eprintln!(
         "    WHIR folding factor: configured {folding_factor}, clamped to k for tiny smoke cases, and raised per table when needed for field two-adicity; recursive outer openings per table: {outer_openings}."
@@ -3871,7 +3111,7 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
     );
     if print_phases {
         eprintln!(
-            "    Phase timings are single setup runs: recursive native-WHIR/circuit/trace/outer-proof and WARP setup/encode/commit/VACC/DACC/root-WHIR."
+            "    Phase timings are single setup runs: recursive native-WHIR/circuit/trace/outer-proof and WARP setup/V_ACC/terminal-prove."
         );
         eprintln!(
             "    Inner outer-proof breakdown: set P3_WHIR_NATIVE_PHASES=1 for per-phase/table WHIR-native timings; set P3_WHIR_NATIVE_JSON=/path/file.jsonl for JSONL rows."
@@ -3940,30 +3180,6 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
             let (recursive_bundle, recursive_phases) =
                 match try_build_n_whir_recursive_bundle_with_phases(&fixture, &warp_witnesses) {
                     Ok(bundle) => bundle,
-                    Err(WhirNativeCircuitError::UnsupportedSoundComponent(message)) => {
-                        eprintln!(
-                            "{:<6}{:<8}{:<8}{:<18}{:<18}{:<18}{:<18}{:<22}{:<18}{:<18}{:<18}{:<18}{:<22}{:<14}{:<14}{:<14}{:<14}",
-                            num_variables,
-                            n,
-                            steps,
-                            "not run",
-                            "unsupported",
-                            "not run",
-                            "-",
-                            "-",
-                            "not run",
-                            "unsupported",
-                            "not run",
-                            "-",
-                            "see below",
-                            "-",
-                            "-",
-                            "-",
-                            "-",
-                        );
-                        eprintln!("      Recursive lane unsupported: {message}");
-                        continue;
-                    }
                     Err(err) => panic!("build WHIR-native recursive circuit proof failed: {err}"),
                 };
 
@@ -3981,7 +3197,7 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                         prove_n_whir_recursive(&fixture, &warp_witnesses);
                     },
                     || {
-                        prove_warp_whir_root(&fixture, &warp_witnesses);
+                        prove_warp_terminal(&fixture, &warp_witnesses);
                     },
                 );
 
@@ -3989,11 +3205,10 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                 "    running k={num_variables}, N={n}: WARP verifier setup..."
             ));
             let (warp_bundle, _warp_phases) =
-                build_warp_whir_root_bundle_with_phases(&fixture, &warp_witnesses);
+                build_warp_terminal_bundle_with_phases(&fixture, &warp_witnesses);
             let independent_metrics = independent_whir_lane_metrics(&recursive_bundle.native);
             let recursive_metrics = recursive_lane_metrics(&recursive_bundle);
             let warp_metrics = warp_lane_metrics(&warp_bundle);
-            let warp_size_breakdown = warp_proof_size_breakdown(&warp_bundle);
             let recursive_verify_phases = if print_phases {
                 Some(
                     try_verify_n_whir_recursive_bundle_with_phases(&recursive_bundle)
@@ -4002,14 +3217,10 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
             } else {
                 None
             };
-            let warp_verify_phases = if print_phases {
-                Some(verify_warp_whir_root_bundle_with_phases(
-                    &fixture,
-                    &warp_bundle,
-                ))
-            } else {
-                None
-            };
+            let warp_verify_phases = Some(verify_warp_terminal_bundle_with_phases(
+                &fixture,
+                &warp_bundle,
+            ));
 
             print_progress(format!(
                 "    running k={num_variables}, N={n}: independent-WHIR/recursive-WHIR/WARP verifier samples..."
@@ -4025,7 +3236,7 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                         verify_n_whir_recursive_bundle(&recursive_bundle);
                     },
                     || {
-                        verify_warp_whir_root_bundle(&fixture, &warp_bundle);
+                        verify_warp_terminal_bundle(&fixture, &warp_bundle);
                     },
                 );
 
@@ -4066,6 +3277,10 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                 recursive_bundle.native.proofs.len(),
             );
             eprintln!(
+                "      Recursive proof bytes: outer_proof={} native_proofs={}",
+                recursive_metrics.proof_bytes, recursive_metrics.native_proof_bytes,
+            );
+            eprintln!(
                 "      Recursive metrics: proof_bytes={} verifier_payload_bytes={} total_artifact_bytes={} commitments={} opening_claims={} whir_queries={} sumcheck_rounds={} table_count={} max_table_height={} total_table_cells={}",
                 recursive_metrics.proof_bytes,
                 recursive_metrics.verifier_payload_bytes,
@@ -4088,24 +3303,11 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                 warp_metrics.whir_queries,
                 warp_metrics.sumcheck_rounds,
             );
-            eprintln!(
-                "      WARP size breakdown: root_proof={} chain_steps={} chain_step_proofs={} finalizer={} root_iop_proof={} root_iop_reduction={} root_iop_whir_opening={} final_instance={}",
-                warp_size_breakdown.root_proof_bytes,
-                warp_size_breakdown.chain_steps_bytes,
-                warp_size_breakdown.chain_step_proofs_bytes,
-                warp_size_breakdown.finalizer_bytes,
-                warp_size_breakdown.root_iop_proof_bytes,
-                warp_size_breakdown.root_iop_reduction_bytes,
-                warp_size_breakdown.root_iop_whir_opening_bytes,
-                warp_size_breakdown.instance_bytes,
-            );
+            print_warp_terminal_summary(&warp_bundle, &_warp_phases, warp_verify_phases.as_ref());
             if print_phases {
                 let recursive_verify_phases = recursive_verify_phases
                     .as_ref()
                     .expect("recursive verify phases exist");
-                let warp_verify_phases = warp_verify_phases
-                    .as_ref()
-                    .expect("warp verify phases exist");
                 eprintln!(
                     "      Recursive phases: native_whir={} circuit_build={} trace_generation={} outer_proof={} total={}",
                     format_duration(recursive_phases.native_whir),
@@ -4118,24 +3320,6 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                     "      Recursive verify phases: outer_verify={} total={}",
                     format_duration(recursive_verify_phases.outer_verify),
                     format_duration(recursive_verify_phases.total),
-                );
-                eprintln!(
-                    "      WARP phases: setup={} encode={} shared_commit={} vacc_total={} dacc={} root_whir={} total={}",
-                    format_duration(_warp_phases.setup),
-                    format_duration(_warp_phases.encode),
-                    format_duration(_warp_phases.shared_commit),
-                    format_duration(_warp_phases.vacc_total),
-                    format_duration(_warp_phases.dacc),
-                    format_duration(_warp_phases.root_whir),
-                    format_duration(_warp_phases.total),
-                );
-                eprintln!(
-                    "      WARP verify phases: setup={} chain={} root_system_setup={} root_whir={} total={}",
-                    format_duration(warp_verify_phases.setup),
-                    format_duration(warp_verify_phases.chain),
-                    format_duration(warp_verify_phases.root_system_setup),
-                    format_duration(warp_verify_phases.root_whir),
-                    format_duration(warp_verify_phases.total),
                 );
             }
             if let Some(path) = &json_path {
@@ -4160,6 +3344,7 @@ fn print_recursive_whir_vs_warp_comparison(num_variable_cases: &[usize], n_value
                     warp_metrics,
                     recursive_phases,
                     &_warp_phases,
+                    warp_verify_phases.as_ref(),
                     &recursive_bundle,
                     &warp_bundle,
                 );

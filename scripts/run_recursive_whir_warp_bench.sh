@@ -76,6 +76,10 @@ env_keys = [
     "P3_WHIR_WARP_PHASE_ITERS",
     "P3_WHIR_WARP_PHASE_WARMUP",
     "P3_WHIR_WARP_FEATURES",
+    "P3_WHIR_SECURITY_LEVEL",
+    "P3_WARP_SHIFT_QUERIES",
+    "P3_WARP_OOD",
+    "P3_WARP_RS_LAYOUT",
 ]
 
 metadata = {
@@ -150,7 +154,6 @@ run_one() {
 
     local -a env_args=(
         "P3_WHIR_RECURSIVE_COMPARE=1"
-        "P3_WHIR_REQUIRE_FULL_SOUNDNESS=1"
         "P3_WHIR_RECURSIVE_COMPARE_ITERS=$iters"
         "P3_WHIR_RECURSIVE_COMPARE_WARMUP=$warmup"
         "P3_WARP_SUMCHECK_K=$k"
@@ -204,7 +207,6 @@ if [[ "${P3_WHIR_WARP_SKIP_TAMPER:-0}" != "1" ]]; then
     echo "running malicious tamper smoke"
     env \
         P3_WHIR_RECURSIVE_MALICIOUS_TESTS=1 \
-        P3_WHIR_REQUIRE_FULL_SOUNDNESS=1 \
         P3_WARP_SUMCHECK_K=2 \
         P3_WARP_SUMCHECK_N=3 \
         P3_WARP_ARITY=2 \

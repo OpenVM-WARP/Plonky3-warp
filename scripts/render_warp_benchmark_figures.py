@@ -578,11 +578,16 @@ def draw_phase_component_chart(path: pathlib.Path, title: str, row: dict[str, An
         ("rec\nbuild", row["recursive_phases_nanos"]["circuit_build"] / 1_000_000_000, COLORS["orange"]),
         ("rec\ntrace", row["recursive_phases_nanos"]["trace_generation"] / 1_000_000_000, COLORS["green"]),
         ("rec\nouter", row["recursive_phases_nanos"]["outer_proof"] / 1_000_000_000, COLORS["purple"]),
-        ("WARP\nenc", row["warp_phases_nanos"]["encode"] / 1_000_000_000, COLORS["cyan"]),
-        ("WARP\ncommit", row["warp_phases_nanos"]["shared_commit"] / 1_000_000_000, COLORS["brown"]),
         ("WARP\nVACC", row["warp_phases_nanos"]["vacc_total"] / 1_000_000_000, COLORS["black"]),
-        ("WARP\nDACC", row["warp_phases_nanos"]["dacc"] / 1_000_000_000, COLORS["pink"]),
-        ("WARP\nroot", row["warp_phases_nanos"]["root_whir"] / 1_000_000_000, COLORS["red"]),
+        (
+            "WARP\nterminal",
+            row["warp_phases_nanos"].get(
+                "terminal_prove",
+                row["warp_phases_nanos"].get("dacc", 0) + row["warp_phases_nanos"].get("root_whir", 0),
+            )
+            / 1_000_000_000,
+            COLORS["red"],
+        ),
     ]
     values = [value for _, value, _ in phases if value > 0]
     min_log = math.floor(math.log10(min(values) * 0.6))

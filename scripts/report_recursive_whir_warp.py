@@ -305,6 +305,14 @@ def flatten_benchmark_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "batched_whir_sumcheck_rounds": batched_metrics.get("sumcheck_rounds") if has_batched else None,
                 "recursive_sumcheck_rounds": rec_metrics.get("sumcheck_rounds"),
                 "warp_sumcheck_rounds": warp_metrics.get("sumcheck_rounds"),
+                "warp_rs_layout": row.get("rs_layout"),
+                "warp_shift_queries": row.get("warp_shift_queries"),
+                "warp_ood_samples": row.get("warp_ood_samples"),
+                "warp_delta_acc": row.get("warp_delta_acc"),
+                "warp_shift_query_bits": row.get("warp_shift_query_bits"),
+                "warp_whir_constraints": row.get("warp_whir_constraints"),
+                "warp_steps_bytes": row.get("warp_size_breakdown_bytes", {}).get("steps"),
+                "warp_terminal_bytes": row.get("warp_size_breakdown_bytes", {}).get("terminal"),
                 "recursive_table_count": rec_metrics.get("table_count"),
                 "recursive_max_table_height": rec_metrics.get("max_table_height"),
                 "recursive_total_table_cells": rec_metrics.get("total_table_cells"),
@@ -464,6 +472,14 @@ def main() -> None:
             "batched_whir_sumcheck_rounds",
             "recursive_sumcheck_rounds",
             "warp_sumcheck_rounds",
+            "warp_rs_layout",
+            "warp_shift_queries",
+            "warp_ood_samples",
+            "warp_delta_acc",
+            "warp_shift_query_bits",
+            "warp_whir_constraints",
+            "warp_steps_bytes",
+            "warp_terminal_bytes",
             "recursive_table_count",
             "recursive_max_table_height",
             "recursive_total_table_cells",
@@ -514,7 +530,11 @@ def main() -> None:
         warp_phase_bars.append(
             (
                 label,
-                {name: ns_to_s(value) for name, value in row.get("warp_phases_nanos", {}).items() if name != "total"},
+                {
+                    name: ns_to_s(value)
+                    for name, value in row.get("warp_phases_nanos", {}).items()
+                    if name != "total" and isinstance(value, (int, float))
+                },
             )
         )
     write_stacked_bar_svg(
@@ -527,7 +547,7 @@ def main() -> None:
         args.out_dir / "warp-phase-breakdown.svg",
         "WARP Phase Breakdown",
         warp_phase_bars,
-        ["setup", "encode", "shared_commit", "vacc_total", "dacc", "root_whir"],
+        ["setup", "vacc_total", "terminal_prove"],
     )
     write_stacked_bar_svg(
         args.out_dir / "native-bottlenecks.svg",
@@ -546,7 +566,7 @@ def main() -> None:
         "",
         "## Abstract",
         "",
-        "This report compares proof strategies for the same synthetic Boolean witness family. The independent lane emits and verifies N full native WHIR proofs without aggregation. When present, the batched WHIR lane commits all N witnesses under one shared base-field WHIR root and proves one deterministic random linear aggregate opening. The recursive lane verifies the N native WHIR proofs inside one WHIR-native outer proof. The WARP lane accumulates the same witness workload through WARP VACC/DACC and closes it with one WHIR-backed root proof.",
+        "This report compares proof strategies for the same synthetic Boolean witness family. The independent lane emits and verifies N full native WHIR proofs without aggregation. When present, the batched WHIR lane commits all N witnesses under one shared base-field WHIR root and proves one deterministic random linear aggregate opening. The recursive lane verifies the N native WHIR proofs inside one WHIR-native outer proof. The WARP lane accumulates the same witness workload through the WARP V_ACC chain (Merkle-authenticated shift queries) and closes it with one terminal WHIR proof on the final accumulator.",
         "",
         "## Provenance",
         "",
@@ -557,9 +577,8 @@ def main() -> None:
         "- Independent WHIR lane: N native WHIR PCS commitments, opening proofs, and verifications; this is a baseline, not an aggregate proof.",
         "- Batched WHIR lane: one shared-base WHIR commitment and one deterministic random linear aggregate opening. This is an optimized WHIR aggregation baseline, not WARP's accumulation/root statement.",
         "- Recursive lane: N native WHIR proofs, recursive verifier circuit construction, recursive trace generation, WHIR-native outer proof, and outer verification.",
-        "- WARP lane: witness encoding, shared commitment, VACC chain, DACC finalizer, WHIR-backed root proof, and root verification.",
+        "- WARP lane: per-step accumulation (fresh encoding, stacked commitment, twin-constraint and batching sumchecks, accumulator commitment, Merkle openings), one terminal proof (Boolean-PESAT sumcheck, root batching sumcheck, one WHIR proof), and verification of both.",
         "- WARP is compared against both non-aggregating WHIR and the available batched-WHIR baseline, but the batched WHIR aggregate opening and WARP accumulation/root proof are not identical proof statements.",
-        "- Reported runs must set `P3_WHIR_REQUIRE_FULL_SOUNDNESS=1`.",
         "",
         "## Headline Table",
         "",
@@ -687,9 +706,9 @@ def main() -> None:
             "- Measurements are single-machine timings and should be regenerated on the target hardware.",
             "- The independent-WHIR lane is a non-aggregating baseline; its proof bytes and verifier payload remain N proof objects rather than one succinct aggregate.",
             "- The batched-WHIR lane, when present, proves one deterministic random linear aggregate opening under a shared WHIR root; it does not prove WARP's accumulation transcript or finalizer/root obligations.",
-            "- The WARP lane is an accumulation/root-proof pipeline, not recursive verification of the native WHIR proof objects.",
+            "- The WARP lane is an accumulation chain with a terminal WHIR proof, not recursive verification of the native WHIR proof objects.",
             "- Recursive WHIR may improve with better opening batching and further outer-proof engineering.",
-            "- WARP proof size still grows with N in this implementation.",
+            "- WARP proof size grows with N through the per-step V_ACC transcripts; the terminal proof is constant in N.",
             "",
             "## Reproducibility",
             "",
