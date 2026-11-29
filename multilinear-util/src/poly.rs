@@ -392,9 +392,15 @@ impl<F: Field> Poly<F> {
     /// ```text
     ///     eq(x, point) = \prod_{i=1}^{n} (1 - p_i + 2 p_i x_i).
     /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if the point does not have the polynomial's number of variables.
     #[must_use]
     #[inline]
     pub fn eval_base<EF: ExtensionField<F>>(&self, point: &Point<EF>) -> EF {
+        // The recursive path reads only a prefix of a larger table, so check the arity on every path.
+        assert_eq!(point.num_variables(), self.num_variables());
         if point.num_variables() < mle_recursion_threshold::<F>() {
             eval_multilinear_recursive(&self.0, point.as_slice())
         } else {
@@ -426,12 +432,18 @@ impl<F: Field> Poly<F> {
     /// ```text
     ///     eq(x, point) = \prod_{i=1}^{n} (1 - p_i + 2 p_i x_i).
     /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if the point does not have the polynomial's number of variables.
     #[must_use]
     #[inline]
     pub fn eval_ext<BaseField: Field>(&self, point: &Point<F>) -> F
     where
         F: ExtensionField<BaseField>,
     {
+        // The recursive path reads only a prefix of a larger table, so check the arity on every path.
+        assert_eq!(point.num_variables(), self.num_variables());
         if point.num_variables() < mle_recursion_threshold::<BaseField>() {
             eval_multilinear_recursive(&self.0, point.as_slice())
         } else {
@@ -847,6 +859,27 @@ pub(crate) mod test {
     type F = BabyBear;
     type PackedF = <F as p3_field::Field>::Packing;
     type EF = BinomialExtensionField<F, 4>;
+
+    #[test]
+    #[should_panic(expected = "assertion `left == right` failed\n  left: 2\n right: 3")]
+    fn eval_base_rejects_a_point_with_fewer_variables() {
+        // A short point would otherwise read only a prefix of the table.
+        let poly = Poly::new((1..=8).map(F::from_u32).collect::<Vec<_>>());
+        let short = Point::new(vec![F::from_u32(5), F::from_u32(7)]);
+        let _ = poly.eval_base::<F>(&short);
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion `left == right` failed\n  left: 2\n right: 3")]
+    fn eval_ext_rejects_a_point_with_fewer_variables() {
+        let poly = Poly::new(
+            (1..=8)
+                .map(|i| EF::from(F::from_u32(i)))
+                .collect::<Vec<_>>(),
+        );
+        let short = Point::new(vec![EF::from(F::from_u32(5)), EF::from(F::from_u32(7))]);
+        let _ = poly.eval_ext::<F>(&short);
+    }
 
     #[test]
     fn new_next_from_point_shifts_and_repeats_last_row() {
