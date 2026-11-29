@@ -183,6 +183,8 @@ def write_table(path, data):
             if width is not None:
                 break
         cs = [cell(data, key, l, "prove_ns", fmt_time_ns) for l in LANES]
+        if (get(data, key, REC, "num_layers") or 0) > 1:
+            cs[LANES.index(REC)] += r"$^{\dagger}$"
         cs += [cell(data, key, l, "verify_ns", fmt_time_ns) for l in LANES]
         cs += [cell(data, key, l, "proof_bytes", fmt_bytes) for l in LANES]
         lines.append(
@@ -195,7 +197,9 @@ def write_table(path, data):
         r"\caption{Aggregation of \(N\) traces of the same AIR on KoalaBear at 32-bit WHIR security. "
         r"Columns give the non-aggregated sumcheck-based WHIR proofs, the non-aggregated STARK proofs over a "
         r"WHIR commitment scheme, their recursive aggregation, and WARP accumulation with a WHIR root proof. "
-        r"Times are medians over the samples of each lane.}",
+        r"Times are medians over the samples of each lane. "
+        r"Points marked \(\dagger\) use two recursion layers of fan-in 16, because a single layer exceeds "
+        r"the two-adicity of the field.}",
         r"\label{tab:air-programs}",
         r"\end{table}",
     ]
