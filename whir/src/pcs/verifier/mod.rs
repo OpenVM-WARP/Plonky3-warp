@@ -456,6 +456,17 @@ where
             .final_poly
             .as_ref()
             .ok_or(VerifierError::MissingFinalPoly)?;
+        // Same bound as the single-root verifier: a longer final polynomial
+        // would let extra high coefficients satisfy the final select
+        // constraints while the sumcheck check reads only a prefix.
+        let expected_final_poly_len = 1usize << self.final_round_config().num_variables;
+        let actual_final_poly_len = final_evaluations.num_evals();
+        if actual_final_poly_len != expected_final_poly_len {
+            return Err(VerifierError::FinalPolyLengthMismatch {
+                expected: expected_final_poly_len,
+                actual: actual_final_poly_len,
+            });
+        }
         challenger.observe_algebra_slice(final_evaluations.as_slice());
         let folding_randomness =
             round_folding_randomness
