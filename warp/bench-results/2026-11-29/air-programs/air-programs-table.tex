@@ -1,0 +1,46 @@
+\begin{table}[h]
+\centering
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrrrrrrrrr}
+\hline
+program & rows & width & $N$ & ind. WHIR prove & ind. STARK prove & recursive prove & WARP prove & ind. WHIR verify & ind. STARK verify & recursive verify & WARP verify & ind. WHIR bytes & ind. STARK bytes & recursive bytes & WARP bytes \\
+\hline
+boolean & $2^{12}$ & 1 & 8 & 11ms & 12ms & 944ms & 6.95ms & 6.22ms & 9.44ms & 7.98ms & 2.11ms & 367k & 322k & 277k & 110k \\
+boolean & $2^{12}$ & 1 & 22 & 34ms & 27.9ms & 2.3s & 18.4ms & 17.4ms & 26.2ms & 8.15ms & 5.63ms & 1.01M & 882k & 293k & 300k \\
+boolean & $2^{12}$ & 1 & 36 & 56.6ms & 50.3ms & 4.51s & 27ms & 28.4ms & 38.8ms & 8.47ms & 8.95ms & 1.65M & 1.44M & 311k & 491k \\
+boolean & $2^{12}$ & 1 & 64 & 98.7ms & 87.6ms & 9.45s & 48.2ms & 50ms & 68.7ms & 8.47ms & 15.9ms & 2.94M & 2.56M & 328k & 874k \\
+boolean & $2^{16}$ & 1 & 8 & 57.9ms & 72.1ms & 1.04s & 57.7ms & 9.37ms & 15ms & 8.29ms & 4.21ms & 548k & 586k & 277k & 145k \\
+boolean & $2^{16}$ & 1 & 22 & 175ms & 203ms & 3.4s & 164ms & 27.3ms & 40.7ms & 7.99ms & 8.48ms & 1.51M & 1.61M & 297k & 384k \\
+boolean & $2^{16}$ & 1 & 36 & 289ms & 325ms & 6.92s & 272ms & 41.4ms & 65.3ms & 8.3ms & 12.6ms & 2.46M & 2.64M & 317k & 623k \\
+boolean & $2^{16}$ & 1 & 64 & 483ms & 575ms & 10.5s & 472ms & 72.2ms & 116ms & 8.6ms & 21.4ms & 4.38M & 4.70M & 329k & 1.10M \\
+fibonacci & $2^{12}$ & 2 & 8 & 16.2ms & 11.7ms & 943ms & 10.1ms & 6.46ms & 9.8ms & 8.07ms & 2.31ms & 399k & 345k & 278k & 116k \\
+fibonacci & $2^{12}$ & 2 & 22 & 47.4ms & 32.8ms & 2.28s & 27.7ms & 18.6ms & 26.8ms & 8.27ms & 6.02ms & 1.10M & 947k & 293k & 320k \\
+fibonacci & $2^{12}$ & 2 & 36 & 80.4ms & 56.4ms & 4.57s & 54.1ms & 29.6ms & 42.4ms & 8.13ms & 9.58ms & 1.80M & 1.55M & 310k & 523k \\
+fibonacci & $2^{12}$ & 2 & 64 & 142ms & 96.1ms & 9.55s & 85.4ms & 52ms & 74.3ms & 8.56ms & 17ms & 3.19M & 2.75M & 328k & 931k \\
+fibonacci & $2^{16}$ & 2 & 8 & 106ms & 82.5ms & 1.11s & 112ms & 11.3ms & 15.8ms & 7.94ms & 6.74ms & 582k & 617k & 276k & 152k \\
+fibonacci & $2^{16}$ & 2 & 22 & 250ms & 230ms & 4.49s & 335ms & 27.3ms & 42.9ms & 8.49ms & 10.2ms & 1.60M & 1.70M & 311k & 403k \\
+fibonacci & $2^{16}$ & 2 & 36 & 439ms & 368ms & 7.02s & 594ms & 43.5ms & 69.2ms & 8.22ms & 14.8ms & 2.62M & 2.77M & 316k & 655k \\
+fibonacci & $2^{16}$ & 2 & 64 & 818ms & 670ms & 10.6s & 1.01s & 80ms & 123ms & 8.43ms & 24.5ms & 4.66M & 4.93M & 329k & 1.16M \\
+poseidon2 & $2^{10}$ & 164 & 8 & 210ms & 56.1ms & 1.06s & 180ms & 11.5ms & 15ms & 8.51ms & 8.88ms & 663k & 525k & 279k & 161k \\
+poseidon2 & $2^{10}$ & 164 & 22 & 520ms & 160ms & 3.45s & 549ms & 30.9ms & 40ms & 7.97ms & 13.1ms & 1.82M & 1.45M & 297k & 413k \\
+poseidon2 & $2^{10}$ & 164 & 36 & 885ms & 245ms & 5.07s & 939ms & 50.8ms & 64.2ms & 8.35ms & 18.1ms & 2.98M & 2.37M & 311k & 664k \\
+poseidon2 & $2^{10}$ & 164 & 64 & 1.45s & 442ms & 10.5s & 1.68s & 90.9ms & 112ms & 8.67ms & 27.4ms & 5.30M & 4.20M & 329k & 1.17M \\
+poseidon2 & $2^{12}$ & 164 & 8 & 592ms & 196ms & 1.64s & 666ms & 14.2ms & 18.6ms & 7.74ms & 27.9ms & 771k & 684k & 281k & 181k \\
+poseidon2 & $2^{12}$ & 164 & 22 & 1.59s & 564ms & 4.9s & 2.16s & 37.7ms & 49.6ms & 8.33ms & 33.1ms & 2.12M & 1.88M & 309k & 456k \\
+poseidon2 & $2^{12}$ & 164 & 36 & 2.8s & 881ms & 7.75s & 3.65s & 60ms & 79.9ms & 8.33ms & 37.6ms & 3.47M & 3.08M & 316k & 732k \\
+poseidon2 & $2^{12}$ & 164 & 64 & 4.75s & 1.67s & 14.3s$^{\dagger}$ & 6.45s & 106ms & 140ms & 8.03ms & 48.1ms & 6.17M & 5.47M & 292k & 1.28M \\
+keccak & $2^{5}$ & 2633 & 8 & 186ms & 99.9ms & 2.64s & 108ms & 29.1ms & 53.4ms & 8.02ms & 7.89ms & 1.48M & 1.66M & 292k & 260k \\
+keccak & $2^{5}$ & 2633 & 22 & 556ms & 260ms & 8.4s & 310ms & 79ms & 144ms & 8.27ms & 12.3ms & 4.07M & 4.57M & 317k & 499k \\
+keccak & $2^{5}$ & 2633 & 36 & 830ms & 433ms & 12.1s$^{\dagger}$ & 520ms & 132ms & 234ms & 7.89ms & 17.2ms & 6.65M & 7.48M & 281k & 739k \\
+keccak & $2^{5}$ & 2633 & 64 & 1.54s & 769ms & 19.2s$^{\dagger}$ & 909ms & 230ms & 415ms & 8.21ms & 25.8ms & 11.83M & 13.31M & 293k & 1.22M \\
+keccak & $2^{8}$ & 2633 & 8 & 1.11s & 274ms & 3.77s & 755ms & 31.2ms & 61.4ms & 8.32ms & 29.1ms & 1.63M & 1.87M & 297k & 287k \\
+keccak & $2^{8}$ & 2633 & 22 & 3.03s & 726ms & 11.4s & 2.27s & 88.2ms & 162ms & 8.53ms & 34.7ms & 4.47M & 5.13M & 328k & 563k \\
+keccak & $2^{8}$ & 2633 & 36 & 4.9s & 1.18s & 17.3s$^{\dagger}$ & 3.8s & 145ms & 262ms & 8.11ms & 40.6ms & 7.31M & 8.40M & 279k & 839k \\
+keccak & $2^{8}$ & 2633 & 64 & 8.69s & 2.11s & 28.4s$^{\dagger}$ & 6.84s & 252ms & 462ms & 8ms & 50.4ms & 13.00M & 14.94M & 293k & 1.39M \\
+\hline
+\end{tabular}%
+}
+\caption{Aggregation of \(N\) traces of the same AIR on KoalaBear at 32-bit WHIR security. Columns give the non-aggregated sumcheck-based WHIR proofs, the non-aggregated STARK proofs over a WHIR commitment scheme, their recursive aggregation, and WARP accumulation with a WHIR root proof. Times are medians over the samples of each lane. Points marked \(\dagger\) use two recursion layers of fan-in 16, because a single layer exceeds the two-adicity of the field.}
+\label{tab:air-programs}
+\end{table}

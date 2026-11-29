@@ -1,0 +1,1794 @@
+{
+  "boolean/h12/n8": {
+    "program": "boolean",
+    "log_height": 12,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 11000059,
+        "verify_ns": 6224285,
+        "proof_bytes": 367325
+      },
+      "stark": {
+        "prove_ns": 11953103,
+        "verify_ns": 9436702,
+        "proof_bytes": 322240
+      },
+      "rec": {
+        "prove_ns": 943848357,
+        "verify_ns": 7982226,
+        "proof_bytes": 277367
+      },
+      "warp": {
+        "prove_ns": 6950285,
+        "verify_ns": 2112121,
+        "proof_bytes": 109505
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.5826774009986642,
+        "verify": 2.9469358052876706,
+        "proof_bytes": 3.3544130405004338
+      },
+      "stark": {
+        "prove": 1.7198004110622802,
+        "verify": 4.467879444406831,
+        "proof_bytes": 2.9426966805168715
+      },
+      "rec": {
+        "prove": 135.79995021786877,
+        "verify": 3.7792465488482905,
+        "proof_bytes": 2.5329163051915438
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 5322745,
+      "terminal_prove_ns": 1520372,
+      "step_replay_verify_ns": 938803,
+      "terminal_verify_ns": 1168178,
+      "terminal_root_proof_bytes": 63432,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 2785448,
+      "aggregation_ns": 931895254
+    }
+  },
+  "boolean/h12/n22": {
+    "program": "boolean",
+    "log_height": 12,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 33969086,
+        "verify_ns": 17393793,
+        "proof_bytes": 1009227
+      },
+      "stark": {
+        "prove_ns": 27856976,
+        "verify_ns": 26162723,
+        "proof_bytes": 882352
+      },
+      "rec": {
+        "prove_ns": 2300567056,
+        "verify_ns": 8149610,
+        "proof_bytes": 292664
+      },
+      "warp": {
+        "prove_ns": 18417120,
+        "verify_ns": 5633659,
+        "proof_bytes": 300351
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.8444298565682364,
+        "verify": 3.087477073070983,
+        "proof_bytes": 3.360158614421127
+      },
+      "stark": {
+        "prove": 1.5125587496850756,
+        "verify": 4.644001882258049,
+        "proof_bytes": 2.9377361820003927
+      },
+      "rec": {
+        "prove": 124.91459337833494,
+        "verify": 1.4465927028952232,
+        "proof_bytes": 0.9744066109318764
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 16815239,
+      "terminal_prove_ns": 1575289,
+      "step_replay_verify_ns": 4463717,
+      "terminal_verify_ns": 1174250,
+      "terminal_root_proof_bytes": 63403,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 5694244,
+      "aggregation_ns": 2271709133
+    }
+  },
+  "boolean/h12/n36": {
+    "program": "boolean",
+    "log_height": 12,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 56562084,
+        "verify_ns": 28359454,
+        "proof_bytes": 1651984
+      },
+      "stark": {
+        "prove_ns": 50311602,
+        "verify_ns": 38805027,
+        "proof_bytes": 1443328
+      },
+      "rec": {
+        "prove_ns": 4507572975,
+        "verify_ns": 8473551,
+        "proof_bytes": 310842
+      },
+      "warp": {
+        "prove_ns": 26984965,
+        "verify_ns": 8952082,
+        "proof_bytes": 491499
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 2.0960591944440172,
+        "verify": 3.167917139275534,
+        "proof_bytes": 3.3611136543512803
+      },
+      "stark": {
+        "prove": 1.8644308784539836,
+        "verify": 4.3347488327296375,
+        "proof_bytes": 2.9365837977289884
+      },
+      "rec": {
+        "prove": 167.04016384679394,
+        "verify": 0.9465452841026255,
+        "proof_bytes": 0.632436688579224
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 25526734,
+      "terminal_prove_ns": 1471948,
+      "step_replay_verify_ns": 7773964,
+      "terminal_verify_ns": 1177887,
+      "terminal_root_proof_bytes": 63453,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 10548004,
+      "aggregation_ns": 4456321086
+    }
+  },
+  "boolean/h12/n64": {
+    "program": "boolean",
+    "log_height": 12,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 98703728,
+        "verify_ns": 50017657,
+        "proof_bytes": 2936788
+      },
+      "stark": {
+        "prove_ns": 87625261,
+        "verify_ns": 68715805,
+        "proof_bytes": 2563136
+      },
+      "rec": {
+        "prove_ns": 9451360714,
+        "verify_ns": 8469583,
+        "proof_bytes": 328059
+      },
+      "warp": {
+        "prove_ns": 48249324,
+        "verify_ns": 15937635,
+        "proof_bytes": 873644
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 2.0457017801948894,
+        "verify": 3.138336208603096,
+        "proof_bytes": 3.3615385671967073
+      },
+      "stark": {
+        "prove": 1.8160930296142594,
+        "verify": 4.311543400259826,
+        "proof_bytes": 2.9338449070788557
+      },
+      "rec": {
+        "prove": 195.88586803827553,
+        "verify": 0.5314203142436127,
+        "proof_bytes": 0.37550649921478313
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 46642474,
+      "terminal_prove_ns": 1482118,
+      "step_replay_verify_ns": 14637611,
+      "terminal_verify_ns": 1153760,
+      "terminal_root_proof_bytes": 63416,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 19449828,
+      "aggregation_ns": 9363735453
+    }
+  },
+  "boolean/h16/n8": {
+    "program": "boolean",
+    "log_height": 16,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 57931117,
+        "verify_ns": 9366135,
+        "proof_bytes": 547680
+      },
+      "stark": {
+        "prove_ns": 72064566,
+        "verify_ns": 14992667,
+        "proof_bytes": 586376
+      },
+      "rec": {
+        "prove_ns": 1041361066,
+        "verify_ns": 8287202,
+        "proof_bytes": 276823
+      },
+      "warp": {
+        "prove_ns": 57695980,
+        "verify_ns": 4213169,
+        "proof_bytes": 144736
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.0040754485841128,
+        "verify": 2.2230617855585666,
+        "proof_bytes": 3.7839929250497457
+      },
+      "stark": {
+        "prove": 1.2490396384635463,
+        "verify": 3.5585249487974493,
+        "proof_bytes": 4.0513486623922175
+      },
+      "rec": {
+        "prove": 18.049109591344145,
+        "verify": 1.9669759271465255,
+        "proof_bytes": 1.9126064006190582
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 47717556,
+      "terminal_prove_ns": 10529516,
+      "step_replay_verify_ns": 1209160,
+      "terminal_verify_ns": 2981545,
+      "terminal_root_proof_bytes": 85888,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 2814320,
+      "aggregation_ns": 971028960
+    }
+  },
+  "boolean/h16/n22": {
+    "program": "boolean",
+    "log_height": 16,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 174671469,
+        "verify_ns": 27277658,
+        "proof_bytes": 1505234
+      },
+      "stark": {
+        "prove_ns": 203126620,
+        "verify_ns": 40742420,
+        "proof_bytes": 1613454
+      },
+      "rec": {
+        "prove_ns": 3397331544,
+        "verify_ns": 7987112,
+        "proof_bytes": 296537
+      },
+      "warp": {
+        "prove_ns": 164053272,
+        "verify_ns": 8483769,
+        "proof_bytes": 383790
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.0647240793831896,
+        "verify": 3.2152758991905603,
+        "proof_bytes": 3.9220250657911877
+      },
+      "stark": {
+        "prove": 1.2381747558195608,
+        "verify": 4.80239619914215,
+        "proof_bytes": 4.204002188696943
+      },
+      "rec": {
+        "prove": 20.708709448964846,
+        "verify": 0.9414579769911227,
+        "proof_bytes": 0.7726543161624847
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 155155527,
+      "terminal_prove_ns": 9331708,
+      "step_replay_verify_ns": 5511102,
+      "terminal_verify_ns": 2957067,
+      "terminal_root_proof_bytes": 85719,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 7592592,
+      "aggregation_ns": 3194204924
+    }
+  },
+  "boolean/h16/n36": {
+    "program": "boolean",
+    "log_height": 16,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 289374011,
+        "verify_ns": 41382452,
+        "proof_bytes": 2463896
+      },
+      "stark": {
+        "prove_ns": 324539247,
+        "verify_ns": 65341092,
+        "proof_bytes": 2640500
+      },
+      "rec": {
+        "prove_ns": 6921001921,
+        "verify_ns": 8297785,
+        "proof_bytes": 316955
+      },
+      "warp": {
+        "prove_ns": 272268373,
+        "verify_ns": 12608426,
+        "proof_bytes": 623239
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.062826386375769,
+        "verify": 3.2821267301723465,
+        "proof_bytes": 3.9533726227017243
+      },
+      "stark": {
+        "prove": 1.1919829079817508,
+        "verify": 5.182335368427431,
+        "proof_bytes": 4.2367374313866755
+      },
+      "rec": {
+        "prove": 25.419779186031278,
+        "verify": 0.6581142642229887,
+        "proof_bytes": 0.5085609212517188
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 263283660,
+      "terminal_prove_ns": 9058216,
+      "step_replay_verify_ns": 9815197,
+      "terminal_verify_ns": 2774001,
+      "terminal_root_proof_bytes": 85776,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 14016244,
+      "aggregation_ns": 6596462674
+    }
+  },
+  "boolean/h16/n64": {
+    "program": "boolean",
+    "log_height": 16,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 482682044,
+        "verify_ns": 72237935,
+        "proof_bytes": 4380125
+      },
+      "stark": {
+        "prove_ns": 574850614,
+        "verify_ns": 116458803,
+        "proof_bytes": 4697633
+      },
+      "rec": {
+        "prove_ns": 10504674421,
+        "verify_ns": 8603028,
+        "proof_bytes": 329308
+      },
+      "warp": {
+        "prove_ns": 471627878,
+        "verify_ns": 21403731,
+        "proof_bytes": 1101776
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.023438321854248,
+        "verify": 3.375016019403346,
+        "proof_bytes": 3.97551317146135
+      },
+      "stark": {
+        "prove": 1.2188647889894244,
+        "verify": 5.441051515738074,
+        "proof_bytes": 4.263691530764874
+      },
+      "rec": {
+        "prove": 22.273226225613406,
+        "verify": 0.40194057755631485,
+        "proof_bytes": 0.29888834027969385
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 463188564,
+      "terminal_prove_ns": 9345414,
+      "step_replay_verify_ns": 18225033,
+      "terminal_verify_ns": 2779092,
+      "terminal_root_proof_bytes": 85698,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 19689556,
+      "aggregation_ns": 9929823807
+    }
+  },
+  "fibonacci/h12/n8": {
+    "program": "fibonacci",
+    "log_height": 12,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 16218763,
+        "verify_ns": 6460026,
+        "proof_bytes": 399378
+      },
+      "stark": {
+        "prove_ns": 11664107,
+        "verify_ns": 9800032,
+        "proof_bytes": 344856
+      },
+      "rec": {
+        "prove_ns": 943360782,
+        "verify_ns": 8069074,
+        "proof_bytes": 277687
+      },
+      "warp": {
+        "prove_ns": 10087436,
+        "verify_ns": 2308336,
+        "proof_bytes": 116238
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.6078181809530192,
+        "verify": 2.7985639872184986,
+        "proof_bytes": 3.435864347287462
+      },
+      "stark": {
+        "prove": 1.1563004712000156,
+        "verify": 4.245496322892334,
+        "proof_bytes": 2.966809477107314
+      },
+      "rec": {
+        "prove": 93.51839079821671,
+        "verify": 3.4956236873661375,
+        "proof_bytes": 2.3889519778385724
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 7850058,
+      "terminal_prove_ns": 2102587,
+      "step_replay_verify_ns": 1009813,
+      "terminal_verify_ns": 1300477,
+      "terminal_root_proof_bytes": 67412,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 2932660,
+      "aggregation_ns": 931759717
+    }
+  },
+  "fibonacci/h12/n22": {
+    "program": "fibonacci",
+    "log_height": 12,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 47385240,
+        "verify_ns": 18579702,
+        "proof_bytes": 1097792
+      },
+      "stark": {
+        "prove_ns": 32809369,
+        "verify_ns": 26783940,
+        "proof_bytes": 946994
+      },
+      "rec": {
+        "prove_ns": 2280443942,
+        "verify_ns": 8274092,
+        "proof_bytes": 292632
+      },
+      "warp": {
+        "prove_ns": 27717483,
+        "verify_ns": 6021634,
+        "proof_bytes": 319710
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.7095794737206116,
+        "verify": 3.085491745263827,
+        "proof_bytes": 3.433711801319946
+      },
+      "stark": {
+        "prove": 1.1837066518630137,
+        "verify": 4.44795216713603,
+        "proof_bytes": 2.9620405992931094
+      },
+      "rec": {
+        "prove": 82.27456807676224,
+        "verify": 1.3740609276485418,
+        "proof_bytes": 0.9153044946983203
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 25747023,
+      "terminal_prove_ns": 1970951,
+      "step_replay_verify_ns": 4686018,
+      "terminal_verify_ns": 1344062,
+      "terminal_root_proof_bytes": 67403,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 5495048,
+      "aggregation_ns": 2248317478
+    }
+  },
+  "fibonacci/h12/n36": {
+    "program": "fibonacci",
+    "log_height": 12,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 80359762,
+        "verify_ns": 29592598,
+        "proof_bytes": 1796242
+      },
+      "stark": {
+        "prove_ns": 56392483,
+        "verify_ns": 42381430,
+        "proof_bytes": 1550572
+      },
+      "rec": {
+        "prove_ns": 4568392076,
+        "verify_ns": 8127989,
+        "proof_bytes": 310170
+      },
+      "warp": {
+        "prove_ns": 54091706,
+        "verify_ns": 9575551,
+        "proof_bytes": 523330
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.4856207715097764,
+        "verify": 3.090432916079712,
+        "proof_bytes": 3.4323314161236698
+      },
+      "stark": {
+        "prove": 1.042534746454475,
+        "verify": 4.4260043103524795,
+        "proof_bytes": 2.9628953050656373
+      },
+      "rec": {
+        "prove": 84.45642435459514,
+        "verify": 0.8488272894165568,
+        "proof_bytes": 0.5926853037280492
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 51655751,
+      "terminal_prove_ns": 2311222,
+      "step_replay_verify_ns": 8276426,
+      "terminal_verify_ns": 1286019,
+      "terminal_root_proof_bytes": 67556,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 10611800,
+      "aggregation_ns": 4513107701
+    }
+  },
+  "fibonacci/h12/n64": {
+    "program": "fibonacci",
+    "log_height": 12,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 141904733,
+        "verify_ns": 52043464,
+        "proof_bytes": 3192328
+      },
+      "stark": {
+        "prove_ns": 96055825,
+        "verify_ns": 74272439,
+        "proof_bytes": 2748928
+      },
+      "rec": {
+        "prove_ns": 9552980640,
+        "verify_ns": 8560458,
+        "proof_bytes": 328475
+      },
+      "warp": {
+        "prove_ns": 85371772,
+        "verify_ns": 16954363,
+        "proof_bytes": 930925
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.6621973478540424,
+        "verify": 3.06962072240638,
+        "proof_bytes": 3.429199989257996
+      },
+      "stark": {
+        "prove": 1.1251473730684658,
+        "verify": 4.380727190989128,
+        "proof_bytes": 2.9528995354083305
+      },
+      "rec": {
+        "prove": 111.89858680688975,
+        "verify": 0.5049118035280948,
+        "proof_bytes": 0.35284797378951044
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 83037646,
+      "terminal_prove_ns": 2275392,
+      "step_replay_verify_ns": 15682200,
+      "terminal_verify_ns": 1271862,
+      "terminal_root_proof_bytes": 67579,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 20438524,
+      "aggregation_ns": 9457434938
+    }
+  },
+  "fibonacci/h16/n8": {
+    "program": "fibonacci",
+    "log_height": 16,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 105823423,
+        "verify_ns": 11270325,
+        "proof_bytes": 582486
+      },
+      "stark": {
+        "prove_ns": 82532025,
+        "verify_ns": 15801029,
+        "proof_bytes": 617256
+      },
+      "rec": {
+        "prove_ns": 1105594971,
+        "verify_ns": 7940627,
+        "proof_bytes": 275895
+      },
+      "warp": {
+        "prove_ns": 111716808,
+        "verify_ns": 6743897,
+        "proof_bytes": 151700
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.9472471053773752,
+        "verify": 1.6711887800184375,
+        "proof_bytes": 3.839723137771918
+      },
+      "stark": {
+        "prove": 0.7387610376408177,
+        "verify": 2.343011614797794,
+        "proof_bytes": 4.06892551087673
+      },
+      "rec": {
+        "prove": 9.896406734069952,
+        "verify": 1.1774537778379475,
+        "proof_bytes": 1.8186882003955174
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 94871026,
+      "terminal_prove_ns": 16639982,
+      "step_replay_verify_ns": 1432184,
+      "terminal_verify_ns": 5278971,
+      "terminal_root_proof_bytes": 90061,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 3043152,
+      "aggregation_ns": 1009716202
+    }
+  },
+  "fibonacci/h16/n22": {
+    "program": "fibonacci",
+    "log_height": 16,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 249735077,
+        "verify_ns": 27315933,
+        "proof_bytes": 1602681
+      },
+      "stark": {
+        "prove_ns": 229580892,
+        "verify_ns": 42886684,
+        "proof_bytes": 1695140
+      },
+      "rec": {
+        "prove_ns": 4488812279,
+        "verify_ns": 8486467,
+        "proof_bytes": 311002
+      },
+      "warp": {
+        "prove_ns": 334639341,
+        "verify_ns": 10236085,
+        "proof_bytes": 403263
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.7462812837657363,
+        "verify": 2.668591849325206,
+        "proof_bytes": 3.974282292201367
+      },
+      "stark": {
+        "prove": 0.6860546979143136,
+        "verify": 4.189754579021178,
+        "proof_bytes": 4.203559463675071
+      },
+      "rec": {
+        "prove": 13.413880942946275,
+        "verify": 0.8290735178537497,
+        "proof_bytes": 0.7712138232369447
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 319710846,
+      "terminal_prove_ns": 15635751,
+      "step_replay_verify_ns": 5904436,
+      "terminal_verify_ns": 4331339,
+      "terminal_root_proof_bytes": 89976,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 10347148,
+      "aggregation_ns": 4263654935
+    }
+  },
+  "fibonacci/h16/n36": {
+    "program": "fibonacci",
+    "log_height": 16,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 438531191,
+        "verify_ns": 43478126,
+        "proof_bytes": 2623033
+      },
+      "stark": {
+        "prove_ns": 367848197,
+        "verify_ns": 69207418,
+        "proof_bytes": 2773536
+      },
+      "rec": {
+        "prove_ns": 7019751295,
+        "verify_ns": 8217135,
+        "proof_bytes": 315899
+      },
+      "warp": {
+        "prove_ns": 594394426,
+        "verify_ns": 14770909,
+        "proof_bytes": 654995
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.7377781012367703,
+        "verify": 2.9434969777418574,
+        "proof_bytes": 4.0046611042832385
+      },
+      "stark": {
+        "prove": 0.6188621240536331,
+        "verify": 4.685386525636303,
+        "proof_bytes": 4.2344384308277165
+      },
+      "rec": {
+        "prove": 11.809921136440805,
+        "verify": 0.5563053025375757,
+        "proof_bytes": 0.4822922312384064
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 578668470,
+      "terminal_prove_ns": 15725134,
+      "step_replay_verify_ns": 10247207,
+      "terminal_verify_ns": 4466582,
+      "terminal_root_proof_bytes": 89987,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 14147596,
+      "aggregation_ns": 6653367544
+    }
+  },
+  "fibonacci/h16/n64": {
+    "program": "fibonacci",
+    "log_height": 16,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 817622193,
+        "verify_ns": 80032085,
+        "proof_bytes": 4662511
+      },
+      "stark": {
+        "prove_ns": 669717323,
+        "verify_ns": 123413439,
+        "proof_bytes": 4933019
+      },
+      "rec": {
+        "prove_ns": 10574154740,
+        "verify_ns": 8432034,
+        "proof_bytes": 329052
+      },
+      "warp": {
+        "prove_ns": 1009988809,
+        "verify_ns": 24548564,
+        "proof_bytes": 1158397
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.8095358935803812,
+        "verify": 3.2601534248602078,
+        "proof_bytes": 4.024968124054189
+      },
+      "stark": {
+        "prove": 0.6630938056265137,
+        "verify": 5.027318054123247,
+        "proof_bytes": 4.258487375226283
+      },
+      "rec": {
+        "prove": 10.469576143590716,
+        "verify": 0.34348379807470614,
+        "proof_bytes": 0.28405805608957896
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 994672680,
+      "terminal_prove_ns": 15315027,
+      "step_replay_verify_ns": 20030563,
+      "terminal_verify_ns": 4326129,
+      "terminal_root_proof_bytes": 89948,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 20494668,
+      "aggregation_ns": 9904437417
+    }
+  },
+  "poseidon2/h10/n8": {
+    "program": "poseidon2",
+    "log_height": 10,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 209541697,
+        "verify_ns": 11456628,
+        "proof_bytes": 662530
+      },
+      "stark": {
+        "prove_ns": 56140560,
+        "verify_ns": 15000120,
+        "proof_bytes": 525120
+      },
+      "rec": {
+        "prove_ns": 1062627545,
+        "verify_ns": 8514433,
+        "proof_bytes": 278903
+      },
+      "warp": {
+        "prove_ns": 180244653,
+        "verify_ns": 8880150,
+        "proof_bytes": 160969
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.162540433307611,
+        "verify": 1.2901390179219945,
+        "proof_bytes": 4.115885667426648
+      },
+      "stark": {
+        "prove": 0.31146865699256,
+        "verify": 1.6891741693552473,
+        "proof_bytes": 3.2622430405854543
+      },
+      "rec": {
+        "prove": 5.895473332016124,
+        "verify": 0.9588163488229365,
+        "proof_bytes": 1.7326503860991869
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 149878452,
+      "terminal_prove_ns": 30250106,
+      "step_replay_verify_ns": 1338532,
+      "terminal_verify_ns": 7535716,
+      "terminal_root_proof_bytes": 88989,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 2922556,
+      "aggregation_ns": 1006486985
+    }
+  },
+  "poseidon2/h10/n22": {
+    "program": "poseidon2",
+    "log_height": 10,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 519637867,
+        "verify_ns": 30906221,
+        "proof_bytes": 1822489
+      },
+      "stark": {
+        "prove_ns": 160340063,
+        "verify_ns": 39989748,
+        "proof_bytes": 1445528
+      },
+      "rec": {
+        "prove_ns": 3451174755,
+        "verify_ns": 7970769,
+        "proof_bytes": 297496
+      },
+      "warp": {
+        "prove_ns": 548663945,
+        "verify_ns": 13125371,
+        "proof_bytes": 412647
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.9470968007566088,
+        "verify": 2.35469313591212,
+        "proof_bytes": 4.4165812425632565
+      },
+      "stark": {
+        "prove": 0.29223728743466093,
+        "verify": 3.046751821338993,
+        "proof_bytes": 3.5030619391392643
+      },
+      "rec": {
+        "prove": 6.290143149464651,
+        "verify": 0.6072795199465219,
+        "proof_bytes": 0.7209455054804712
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 520823603,
+      "terminal_prove_ns": 28513310,
+      "step_replay_verify_ns": 6022245,
+      "terminal_verify_ns": 7078308,
+      "terminal_root_proof_bytes": 89040,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 7697184,
+      "aggregation_ns": 3290834692
+    }
+  },
+  "poseidon2/h10/n36": {
+    "program": "poseidon2",
+    "log_height": 10,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 885045277,
+        "verify_ns": 50766754,
+        "proof_bytes": 2982292
+      },
+      "stark": {
+        "prove_ns": 244976448,
+        "verify_ns": 64231216,
+        "proof_bytes": 2365392
+      },
+      "rec": {
+        "prove_ns": 5071199987,
+        "verify_ns": 8347831,
+        "proof_bytes": 310618
+      },
+      "warp": {
+        "prove_ns": 938678771,
+        "verify_ns": 18097987,
+        "proof_bytes": 664078
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.9428627815425475,
+        "verify": 2.8051050097450063,
+        "proof_bytes": 4.490876071786748
+      },
+      "stark": {
+        "prove": 0.2609800664172046,
+        "verify": 3.5490806795252974,
+        "proof_bytes": 3.561918931209888
+      },
+      "rec": {
+        "prove": 5.4024871379561645,
+        "verify": 0.4612574315585485,
+        "proof_bytes": 0.4677432470282105
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 905716384,
+      "terminal_prove_ns": 31536987,
+      "step_replay_verify_ns": 10672815,
+      "terminal_verify_ns": 7256745,
+      "terminal_root_proof_bytes": 88817,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 10013732,
+      "aggregation_ns": 4827012403
+    }
+  },
+  "poseidon2/h10/n64": {
+    "program": "poseidon2",
+    "log_height": 10,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 1450769446,
+        "verify_ns": 90860332,
+        "proof_bytes": 5301540
+      },
+      "stark": {
+        "prove_ns": 441760733,
+        "verify_ns": 111713259,
+        "proof_bytes": 4199328
+      },
+      "rec": {
+        "prove_ns": 10462462895,
+        "verify_ns": 8671559,
+        "proof_bytes": 329149
+      },
+      "warp": {
+        "prove_ns": 1682483333,
+        "verify_ns": 27400127,
+        "proof_bytes": 1167298
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.8622786434461518,
+        "verify": 3.316055140912303,
+        "proof_bytes": 4.54171942383179
+      },
+      "stark": {
+        "prove": 0.26256470084152683,
+        "verify": 4.077107343334577,
+        "proof_bytes": 3.5974772508819512
+      },
+      "rec": {
+        "prove": 6.218464510043381,
+        "verify": 0.31647878858371714,
+        "proof_bytes": 0.28197512546067927
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 1652087373,
+      "terminal_prove_ns": 29127685,
+      "step_replay_verify_ns": 19916962,
+      "terminal_verify_ns": 7249601,
+      "terminal_root_proof_bytes": 88916,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 20775348,
+      "aggregation_ns": 10020702162
+    }
+  },
+  "poseidon2/h12/n8": {
+    "program": "poseidon2",
+    "log_height": 12,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 592388978,
+        "verify_ns": 14172877,
+        "proof_bytes": 771489
+      },
+      "stark": {
+        "prove_ns": 196024077,
+        "verify_ns": 18597597,
+        "proof_bytes": 684264
+      },
+      "rec": {
+        "prove_ns": 1641291129,
+        "verify_ns": 7739783,
+        "proof_bytes": 280503
+      },
+      "warp": {
+        "prove_ns": 666040070,
+        "verify_ns": 27855021,
+        "proof_bytes": 180746
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.8894194278731609,
+        "verify": 0.508808699156967,
+        "proof_bytes": 4.268360019032233
+      },
+      "stark": {
+        "prove": 0.2943127385714196,
+        "verify": 0.6676569010664182,
+        "proof_bytes": 3.7857767253493853
+      },
+      "rec": {
+        "prove": 2.4642528324159234,
+        "verify": 0.277859528449108,
+        "proof_bytes": 1.5519181613977626
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 577117625,
+      "terminal_prove_ns": 90221962,
+      "step_replay_verify_ns": 1540344,
+      "terminal_verify_ns": 26012519,
+      "terminal_root_proof_bytes": 102278,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 3829976,
+      "aggregation_ns": 1449100324
+    }
+  },
+  "poseidon2/h12/n22": {
+    "program": "poseidon2",
+    "log_height": 12,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 1592132920,
+        "verify_ns": 37721278,
+        "proof_bytes": 2121046
+      },
+      "stark": {
+        "prove_ns": 563959865,
+        "verify_ns": 49561378,
+        "proof_bytes": 1880638
+      },
+      "rec": {
+        "prove_ns": 4900837623,
+        "verify_ns": 8330751,
+        "proof_bytes": 309178
+      },
+      "warp": {
+        "prove_ns": 2155307892,
+        "verify_ns": 33145634,
+        "proof_bytes": 456412
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.73870323859975,
+        "verify": 1.1380466579700965,
+        "proof_bytes": 4.647217864560967
+      },
+      "stark": {
+        "prove": 0.26166092885999603,
+        "verify": 1.4952611254924253,
+        "proof_bytes": 4.120483247592088
+      },
+      "rec": {
+        "prove": 2.273845718837093,
+        "verify": 0.25133780817105505,
+        "proof_bytes": 0.6774098840521283
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 2064465114,
+      "terminal_prove_ns": 90353908,
+      "step_replay_verify_ns": 6627863,
+      "terminal_verify_ns": 26602667,
+      "terminal_root_proof_bytes": 102167,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 11148276,
+      "aggregation_ns": 4318377617
+    }
+  },
+  "poseidon2/h12/n36": {
+    "program": "poseidon2",
+    "log_height": 12,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 2795399341,
+        "verify_ns": 59966956,
+        "proof_bytes": 3470191
+      },
+      "stark": {
+        "prove_ns": 880765867,
+        "verify_ns": 79857402,
+        "proof_bytes": 3077108
+      },
+      "rec": {
+        "prove_ns": 7745854938,
+        "verify_ns": 8326894,
+        "proof_bytes": 316411
+      },
+      "warp": {
+        "prove_ns": 3646201660,
+        "verify_ns": 37550486,
+        "proof_bytes": 732374
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.7666606517314788,
+        "verify": 1.5969688381663023,
+        "proof_bytes": 4.73827716439961
+      },
+      "stark": {
+        "prove": 0.2415570912224312,
+        "verify": 2.126667601585769,
+        "proof_bytes": 4.201552758563248
+      },
+      "rec": {
+        "prove": 2.1243627369748936,
+        "verify": 0.22175196347658457,
+        "proof_bytes": 0.4320347254271725
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 3552968314,
+      "terminal_prove_ns": 93231622,
+      "step_replay_verify_ns": 11702025,
+      "terminal_verify_ns": 25847469,
+      "terminal_root_proof_bytes": 102235,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 14735244,
+      "aggregation_ns": 6867178093
+    }
+  },
+  "poseidon2/h12/n64": {
+    "program": "poseidon2",
+    "log_height": 12,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 4747224532,
+        "verify_ns": 105961447,
+        "proof_bytes": 6168625
+      },
+      "stark": {
+        "prove_ns": 1672813352,
+        "verify_ns": 139830988,
+        "proof_bytes": 5468000
+      },
+      "rec": {
+        "prove_ns": 14290214283,
+        "verify_ns": 8027529,
+        "proof_bytes": 291524
+      },
+      "warp": {
+        "prove_ns": 6447610016,
+        "verify_ns": 48068030,
+        "proof_bytes": 1283845
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 0.7362766234650628,
+        "verify": 2.2044058597783183,
+        "proof_bytes": 4.804805097188524
+      },
+      "stark": {
+        "prove": 0.25944704283429787,
+        "verify": 2.9090226497736644,
+        "proof_bytes": 4.25908111960556
+      },
+      "rec": {
+        "prove": 2.216358347905389,
+        "verify": 0.16700349483846125,
+        "proof_bytes": 0.22707102492902181
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 6359157451,
+      "terminal_prove_ns": 88678785,
+      "step_replay_verify_ns": 22698719,
+      "terminal_verify_ns": 25367957,
+      "terminal_root_proof_bytes": 102202,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 7839124,
+      "aggregation_ns": 12623840406
+    }
+  },
+  "keccak/h5/n8": {
+    "program": "keccak",
+    "log_height": 5,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 185790250,
+        "verify_ns": 29135340,
+        "proof_bytes": 1478814
+      },
+      "stark": {
+        "prove_ns": 99901047,
+        "verify_ns": 53370303,
+        "proof_bytes": 1664672
+      },
+      "rec": {
+        "prove_ns": 2635025763,
+        "verify_ns": 8021962,
+        "proof_bytes": 292282
+      },
+      "warp": {
+        "prove_ns": 108224496,
+        "verify_ns": 7894274,
+        "proof_bytes": 259716
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.7167116213689737,
+        "verify": 3.690692773014973,
+        "proof_bytes": 5.693965716397911
+      },
+      "stark": {
+        "prove": 0.923090896168276,
+        "verify": 6.760634733478975,
+        "proof_bytes": 6.409585855318887
+      },
+      "rec": {
+        "prove": 24.3477757845137,
+        "verify": 1.0161747616056904,
+        "proof_bytes": 1.1253908115017943
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 81612079,
+      "terminal_prove_ns": 26611595,
+      "step_replay_verify_ns": 1290078,
+      "terminal_verify_ns": 6613595,
+      "terminal_root_proof_bytes": 84169,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 5587264,
+      "aggregation_ns": 2535124716
+    }
+  },
+  "keccak/h5/n22": {
+    "program": "keccak",
+    "log_height": 5,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 556164926,
+        "verify_ns": 79018819,
+        "proof_bytes": 4066958
+      },
+      "stark": {
+        "prove_ns": 259666796,
+        "verify_ns": 144089332,
+        "proof_bytes": 4574720
+      },
+      "rec": {
+        "prove_ns": 8404808149,
+        "verify_ns": 8274533,
+        "proof_bytes": 316732
+      },
+      "warp": {
+        "prove_ns": 309642612,
+        "verify_ns": 12295569,
+        "proof_bytes": 499347
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.7961511253496336,
+        "verify": 6.4266093744827915,
+        "proof_bytes": 8.144552785938435
+      },
+      "stark": {
+        "prove": 0.8386016198571532,
+        "verify": 11.718801464169735,
+        "proof_bytes": 9.161404794661829
+      },
+      "rec": {
+        "prove": 27.14357721862907,
+        "verify": 0.6729686930307983,
+        "proof_bytes": 0.6342923858559278
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 281903314,
+      "terminal_prove_ns": 25868320,
+      "step_replay_verify_ns": 5773301,
+      "terminal_verify_ns": 6521967,
+      "terminal_root_proof_bytes": 84164,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 14249952,
+      "aggregation_ns": 8147749998
+    }
+  },
+  "keccak/h5/n36": {
+    "program": "keccak",
+    "log_height": 5,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 830027884,
+        "verify_ns": 131616523,
+        "proof_bytes": 6654913
+      },
+      "stark": {
+        "prove_ns": 432675101,
+        "verify_ns": 234241140,
+        "proof_bytes": 7484576
+      },
+      "rec": {
+        "prove_ns": 12103790598,
+        "verify_ns": 7889291,
+        "proof_bytes": 281058
+      },
+      "warp": {
+        "prove_ns": 519796017,
+        "verify_ns": 17248466,
+        "proof_bytes": 739170
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.5968338672360392,
+        "verify": 7.6306219347274125,
+        "proof_bytes": 9.003223886250796
+      },
+      "stark": {
+        "prove": 0.832394029290917,
+        "verify": 13.580404193625103,
+        "proof_bytes": 10.125649038786747
+      },
+      "rec": {
+        "prove": 23.2856547609906,
+        "verify": 0.4573908775423855,
+        "proof_bytes": 0.3802345874426722
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 493616862,
+      "terminal_prove_ns": 26715617,
+      "step_replay_verify_ns": 10299419,
+      "terminal_verify_ns": 6619767,
+      "terminal_root_proof_bytes": 84273,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 10923360,
+      "aggregation_ns": 11673221974
+    }
+  },
+  "keccak/h5/n64": {
+    "program": "keccak",
+    "log_height": 5,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 1535454174,
+        "verify_ns": 230141106,
+        "proof_bytes": 11831499
+      },
+      "stark": {
+        "prove_ns": 768681670,
+        "verify_ns": 415242798,
+        "proof_bytes": 13309630
+      },
+      "rec": {
+        "prove_ns": 19189962431,
+        "verify_ns": 8210656,
+        "proof_bytes": 293123
+      },
+      "warp": {
+        "prove_ns": 909089980,
+        "verify_ns": 25837611,
+        "proof_bytes": 1218315
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.6890013175593466,
+        "verify": 8.907213054643481,
+        "proof_bytes": 9.71136282488519
+      },
+      "stark": {
+        "prove": 0.8455507011528166,
+        "verify": 16.071253569070297,
+        "proof_bytes": 10.924621300730928
+      },
+      "rec": {
+        "prove": 21.108980247477813,
+        "verify": 0.3177792250220038,
+        "proof_bytes": 0.2405970541280375
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 882550565,
+      "terminal_prove_ns": 25784938,
+      "step_replay_verify_ns": 19294012,
+      "terminal_verify_ns": 6543118,
+      "terminal_root_proof_bytes": 84348,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 11173604,
+      "aggregation_ns": 18421280761
+    }
+  },
+  "keccak/h8/n8": {
+    "program": "keccak",
+    "log_height": 8,
+    "n": 8,
+    "lanes": {
+      "ind": {
+        "prove_ns": 1109688466,
+        "verify_ns": 31183482,
+        "proof_bytes": 1625766
+      },
+      "stark": {
+        "prove_ns": 273813550,
+        "verify_ns": 61443506,
+        "proof_bytes": 1868760
+      },
+      "rec": {
+        "prove_ns": 3768141218,
+        "verify_ns": 8318269,
+        "proof_bytes": 296922
+      },
+      "warp": {
+        "prove_ns": 754685696,
+        "verify_ns": 29122245,
+        "proof_bytes": 287461
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.4703981695712436,
+        "verify": 1.0707787809628,
+        "proof_bytes": 5.655605456044472
+      },
+      "stark": {
+        "prove": 0.36281799357172395,
+        "verify": 2.1098478499854663,
+        "proof_bytes": 6.500916646084164
+      },
+      "rec": {
+        "prove": 4.992994087435307,
+        "verify": 0.2856328212333905,
+        "proof_bytes": 1.03291229071074
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 601647846,
+      "terminal_prove_ns": 152004492,
+      "step_replay_verify_ns": 1486219,
+      "terminal_verify_ns": 27634002,
+      "terminal_root_proof_bytes": 102364,
+      "steps": 1
+    },
+    "recursive": {
+      "peak_rss_kib": 8125260,
+      "aggregation_ns": 3508952226
+    }
+  },
+  "keccak/h8/n22": {
+    "program": "keccak",
+    "log_height": 8,
+    "n": 22,
+    "lanes": {
+      "ind": {
+        "prove_ns": 3028965300,
+        "verify_ns": 88222429,
+        "proof_bytes": 4469703
+      },
+      "stark": {
+        "prove_ns": 725904472,
+        "verify_ns": 161956945,
+        "proof_bytes": 5134770
+      },
+      "rec": {
+        "prove_ns": 11403396922,
+        "verify_ns": 8525863,
+        "proof_bytes": 328220
+      },
+      "warp": {
+        "prove_ns": 2271858527,
+        "verify_ns": 34721027,
+        "proof_bytes": 563113
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.3332543659748757,
+        "verify": 2.540893418849621,
+        "proof_bytes": 7.93748856801388
+      },
+      "stark": {
+        "prove": 0.3195201036389182,
+        "verify": 4.664520579993213,
+        "proof_bytes": 9.118542814674852
+      },
+      "rec": {
+        "prove": 5.019413306980096,
+        "verify": 0.24555330693415262,
+        "proof_bytes": 0.582867026689137
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 2119442565,
+      "terminal_prove_ns": 152414649,
+      "step_replay_verify_ns": 6713519,
+      "terminal_verify_ns": 28062325,
+      "terminal_root_proof_bytes": 102203,
+      "steps": 3
+    },
+    "recursive": {
+      "peak_rss_kib": 20482236,
+      "aggregation_ns": 10677492450
+    }
+  },
+  "keccak/h8/n36": {
+    "program": "keccak",
+    "log_height": 8,
+    "n": 36,
+    "lanes": {
+      "ind": {
+        "prove_ns": 4904014599,
+        "verify_ns": 145019417,
+        "proof_bytes": 7314135
+      },
+      "stark": {
+        "prove_ns": 1183256833,
+        "verify_ns": 261565880,
+        "proof_bytes": 8402668
+      },
+      "rec": {
+        "prove_ns": 17328616312,
+        "verify_ns": 8110803,
+        "proof_bytes": 278946
+      },
+      "warp": {
+        "prove_ns": 3804914826,
+        "verify_ns": 40588142,
+        "proof_bytes": 838613
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.288863173884881,
+        "verify": 3.572950370578678,
+        "proof_bytes": 8.721704767276444
+      },
+      "stark": {
+        "prove": 0.31098116176333035,
+        "verify": 6.444391566384093,
+        "proof_bytes": 10.01972065780044
+      },
+      "rec": {
+        "prove": 4.5542718048743,
+        "verify": 0.19983183758448464,
+        "proof_bytes": 0.33262780328947916
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 3646948414,
+      "terminal_prove_ns": 151513158,
+      "step_replay_verify_ns": 12310548,
+      "terminal_verify_ns": 28090991,
+      "terminal_root_proof_bytes": 102112,
+      "steps": 5
+    },
+    "recursive": {
+      "peak_rss_kib": 14792976,
+      "aggregation_ns": 16148320898
+    }
+  },
+  "keccak/h8/n64": {
+    "program": "keccak",
+    "log_height": 8,
+    "n": 64,
+    "lanes": {
+      "ind": {
+        "prove_ns": 8687480535,
+        "verify_ns": 252153358,
+        "proof_bytes": 13002648
+      },
+      "stark": {
+        "prove_ns": 2113916971,
+        "verify_ns": 461783306,
+        "proof_bytes": 14937152
+      },
+      "rec": {
+        "prove_ns": 28397116859,
+        "verify_ns": 7995741,
+        "proof_bytes": 292643
+      },
+      "warp": {
+        "prove_ns": 6840454845,
+        "verify_ns": 50441685,
+        "proof_bytes": 1389706
+      }
+    },
+    "ratios_over_warp": {
+      "ind": {
+        "prove": 1.2700150402059995,
+        "verify": 4.998908303717451,
+        "proof_bytes": 9.356402001574434
+      },
+      "stark": {
+        "prove": 0.3090316388164097,
+        "verify": 9.154795403841089,
+        "proof_bytes": 10.74842592605918
+      },
+      "rec": {
+        "prove": 4.151349216164586,
+        "verify": 0.1585145500194928,
+        "proof_bytes": 0.2105790721202902
+      }
+    },
+    "warp_phases": {
+      "accumulation_prove_ns": 6688963718,
+      "terminal_prove_ns": 152255934,
+      "step_replay_verify_ns": 22694482,
+      "terminal_verify_ns": 28089368,
+      "terminal_root_proof_bytes": 102262,
+      "steps": 9
+    },
+    "recursive": {
+      "peak_rss_kib": 14347016,
+      "aggregation_ns": 26307002204
+    }
+  }
+}

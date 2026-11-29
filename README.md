@@ -1,3 +1,12 @@
+## WARP + WHIR fork
+
+This fork adds the `p3-warp` accumulation crate and extends WHIR to
+prove the terminal WARP accumulator against its existing commitment.
+See the [WARP design and benchmarks](warp/README.md) and the
+[raw benchmark results](warp/bench-results/2026-11-29/).
+
+---
+
 ![Plonky3-powered-by-polygon](https://github.com/Plonky3/Plonky3/assets/86010/7ec356ad-b0f3-4c4c-aa1d-3a151c1065e7)
 
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/Plonky3/Plonky3/blob/main/LICENSE-MIT)
