@@ -939,7 +939,9 @@ where
     /// Decomposes a field element into its little-endian binary representation.
     ///
     /// Given a target `x`, creates `n_bits` boolean witness targets representing
-    /// the binary decomposition, and constrains them to reconstruct `x`.
+    /// the binary decomposition, and constrains them to reconstruct `x`. Each full-width limb
+    /// (`BF::bits()` bits) is additionally constrained to be the canonical representative
+    /// (`< p`, see [`Self::assert_bits_canonical`]), so the bits are uniquely determined by `x`.
     ///
     /// # Parameters
     /// - `x`: The field element to decompose.
@@ -959,7 +961,8 @@ where
     /// Returns [`CircuitError::BinaryDecompositionTooManyBits`] if `n_bits > 64`.
     ///
     /// # Cost
-    /// `n_bits` witness hints + `n_bits` boolean constraints + reconstruction constraints.
+    /// `n_bits` witness hints + `n_bits` boolean constraints + reconstruction constraints, plus
+    /// the canonicity check of [`Self::assert_bits_canonical`] per full-width limb.
     pub fn decompose_to_bits<BF>(
         &mut self,
         x: ExprId,
@@ -997,8 +1000,82 @@ where
         let reconstructed = self.reconstruct_index_from_bits(&bits)?;
         self.connect(x, reconstructed);
 
+        // The recomposition above only holds modulo `p`; pin every full-width limb to its
+        // canonical representative so a small `x` cannot be decomposed as `x + p`.
+        self.assert_bits_canonical::<BF>(&bits)?;
+
         self.pop_scope();
         Ok(bits)
+    }
+
+    /// Constrains little-endian boolean `bits` to be canonical base-field representatives.
+    ///
+    /// `bits` is split into limbs of `BF::bits()` bits, matching
+    /// [`Self::reconstruct_index_from_bits`]. Every *full* limb (exactly `BF::bits()` bits) is
+    /// constrained, read as an integer, to be `< p`; a shorter trailing limb has fewer than
+    /// `ceil(log2 p)` bits, hence is below `p` by construction and is left untouched.
+    ///
+    /// The comparison `v <= p - 1` walks the bits of `p - 1` from the most significant end while
+    /// keeping `tight`, the indicator that all bits above the current position equal those of
+    /// `p - 1`. At a position where `p - 1` has a 1 bit, `tight` is multiplied by the bit; where
+    /// `p - 1` has a 0 bit, `tight * b` must be zero (otherwise `v > p - 1`) and `tight` becomes
+    /// `tight * (1 - b)`. The run of zero bits at the bottom of `p - 1` (the entire low part for
+    /// `p = 2^w - 2^k + 1`) needs no per-bit chain: `tight * (sum of those bits) = 0`, the sum
+    /// being a small integer that cannot wrap modulo `p`.
+    ///
+    /// The bits themselves must already be constrained boolean (as
+    /// [`Self::reconstruct_index_from_bits`] does).
+    ///
+    /// # Cost per full limb
+    /// Zero assertions are aliases to the zero witness and cost no row. When `p - 1` is a block
+    /// of ones above a block of zeros, as for `p = 2^w - 2^k + 1` (BabyBear, KoalaBear), the
+    /// gadget adds `w - 1` ALU rows: `w - k - 1` multiplications for `tight`, `k - 1` additions
+    /// for the low-bit sum and one multiplication; that is 30 rows for the 31-bit fields.
+    /// Each zero bit of `p - 1` strictly between its set bits adds one multiplication and one
+    /// subtraction.
+    pub fn assert_bits_canonical<BF>(&mut self, bits: &[ExprId]) -> Result<(), CircuitBuilderError>
+    where
+        F: ExtensionField<BF>,
+        BF: PrimeField64,
+    {
+        self.push_scope("assert_bits_canonical");
+        let width = BF::bits();
+        let max = BF::ORDER_U64 - 1;
+        // `max >= 1` for every prime field with more than one element.
+        let lowest_one = max.trailing_zeros() as usize;
+
+        for limb in bits.chunks(width).filter(|limb| limb.len() == width) {
+            // `None` stands for the constant 1 (nothing above has differed yet).
+            let mut tight: Option<ExprId> = None;
+            for pos in (lowest_one..width).rev() {
+                let b = limb[pos];
+                if (max >> pos) & 1 == 1 {
+                    tight = Some(tight.map_or(b, |t| self.mul(t, b)));
+                } else {
+                    let violation = tight.map_or(b, |t| self.mul(t, b));
+                    self.assert_zero(violation);
+                    tight = Some(match tight {
+                        Some(t) => self.sub(t, violation),
+                        None => {
+                            let one = self.define_const(F::ONE);
+                            self.sub(one, b)
+                        }
+                    });
+                }
+            }
+
+            if lowest_one > 0 {
+                let mut low_sum = limb[0];
+                for &b in &limb[1..lowest_one] {
+                    low_sum = self.add(low_sum, b);
+                }
+                let violation = tight.map_or(low_sum, |t| self.mul(t, low_sum));
+                self.assert_zero(violation);
+            }
+        }
+
+        self.pop_scope();
+        Ok(())
     }
 
     /// Packs little-endian bits into an extension-field element, limb by limb.
@@ -2746,6 +2823,286 @@ mod proptests {
         assert_eq!(result[2], hex_0x02000000_bin);
         assert_eq!(result[3], zero_bin);
         assert_eq!(bits.len(), Ext4::bits());
+    }
+
+    /// Full-width canonical-decomposition checks for the prime fields the builder supports.
+    mod canonical_bits {
+        use p3_baby_bear::BabyBear;
+        use p3_field::{BasedVectorSpace, PrimeCharacteristicRing, PrimeField64};
+        use p3_goldilocks::Goldilocks;
+        use p3_koala_bear::KoalaBear;
+        use rand::rngs::SmallRng;
+        use rand::{RngExt, SeedableRng};
+
+        use super::*;
+
+        fn le_bits(value: u64, width: usize) -> Vec<u64> {
+            (0..width).map(|i| (value >> i) & 1).collect()
+        }
+
+        fn as_field<BF: PrimeField64>(bits: &[u64]) -> Vec<BF> {
+            bits.iter().map(|&b| BF::from_u64(b)).collect()
+        }
+
+        /// `decompose_to_bits` on a constant: accepted, and the bits are the canonical ones.
+        fn assert_decomposition_accepted<BF: PrimeField64>(value: u64) {
+            let width = BF::bits();
+            let x = BF::from_u64(value);
+            let mut builder = CircuitBuilder::<BF>::new();
+            let x_target = builder.define_const(x);
+            let bits = builder.decompose_to_bits::<BF>(x_target, width).unwrap();
+            let circuit = builder.build().unwrap();
+            let expr_to_widx = circuit.expr_to_widx.clone();
+            let traces = circuit
+                .runner()
+                .run()
+                .unwrap_or_else(|e| panic!("canonical bits of {value} rejected: {e:?}"));
+            let canonical = le_bits(x.as_canonical_u64(), width);
+            for (i, b) in bits.iter().enumerate() {
+                let w = expr_to_widx[b];
+                assert_eq!(
+                    *traces.witness_trace.get_value(w).unwrap(),
+                    BF::from_u64(canonical[i]),
+                    "bit {i} of {value}"
+                );
+            }
+        }
+
+        /// Circuit with externally supplied (private) bits connected to the constant `x`.
+        /// `with_canonicity` selects whether the canonicity gadget is applied.
+        fn run_with_private_bits<BF: PrimeField64>(
+            x: u64,
+            bits: &[u64],
+            with_canonicity: bool,
+        ) -> Result<(), CircuitError> {
+            let mut builder = CircuitBuilder::<BF>::new();
+            let private = builder.alloc_private_inputs(bits.len(), "bits");
+            let x_target = builder.define_const(BF::from_u64(x));
+            let recomposed = builder.reconstruct_index_from_bits::<BF>(&private).unwrap();
+            builder.connect(x_target, recomposed);
+            if with_canonicity {
+                builder.assert_bits_canonical::<BF>(&private).unwrap();
+            }
+            let circuit = builder.build().unwrap();
+            let mut runner = circuit.runner();
+            runner.set_private_inputs(&as_field::<BF>(bits)).unwrap();
+            runner.run().map(|_| ())
+        }
+
+        fn max_bits(width: usize) -> u64 {
+            u64::MAX >> (64 - width)
+        }
+
+        fn exercise_field<BF: PrimeField64>(seed: u64) {
+            let width = BF::bits();
+            let p = BF::ORDER_U64;
+            // `2^width - p - 1` is the largest `x` whose non-canonical twin `x + p` still fits.
+            let largest_shiftable = max_bits(width) - p;
+
+            let mut rng = SmallRng::seed_from_u64(seed);
+            let mut values = vec![
+                0,
+                1,
+                2,
+                p - 1,
+                p - 2,
+                largest_shiftable,
+                largest_shiftable + 1,
+            ];
+            values.extend((0..32).map(|_| rng.random_range(0..p)));
+            for &v in &values {
+                assert_decomposition_accepted::<BF>(v);
+                // Canonical bits pass the standalone gadget as well.
+                run_with_private_bits::<BF>(v, &le_bits(v, width), true)
+                    .unwrap_or_else(|e| panic!("canonical bits of {v} rejected: {e:?}"));
+            }
+
+            // The non-canonical twin `x + p` recomposes to `x` mod p: only canonicity rejects it.
+            for x in [0, 1, 5, largest_shiftable - 1, largest_shiftable] {
+                let twin = le_bits(x + p, width);
+                run_with_private_bits::<BF>(x, &twin, false)
+                    .unwrap_or_else(|e| panic!("twin of {x} should recompose: {e:?}"));
+                assert!(
+                    run_with_private_bits::<BF>(x, &twin, true).is_err(),
+                    "bits of {x} + p must be rejected"
+                );
+            }
+
+            // The comparison boundary: `p - 1` passes, `p` and all-ones fail.
+            run_with_private_bits::<BF>(p - 1, &le_bits(p - 1, width), true).unwrap();
+            assert!(run_with_private_bits::<BF>(0, &le_bits(p, width), true).is_err());
+            assert!(
+                run_with_private_bits::<BF>(
+                    max_bits(width) % p,
+                    &le_bits(max_bits(width), width),
+                    true
+                )
+                .is_err()
+            );
+        }
+
+        #[test]
+        fn baby_bear_decomposition_is_canonical() {
+            exercise_field::<BabyBear>(1);
+        }
+
+        #[test]
+        fn koala_bear_decomposition_is_canonical() {
+            exercise_field::<KoalaBear>(2);
+        }
+
+        #[test]
+        fn goldilocks_decomposition_is_canonical() {
+            exercise_field::<Goldilocks>(3);
+        }
+
+        /// The verdict of the gadget agrees with `v < p` around the boundary and at the extremes.
+        fn assert_gadget_matches_integer_order<BF: PrimeField64>() {
+            let width = BF::bits();
+            let p = BF::ORDER_U64;
+            let top = max_bits(width);
+            let mut probes = vec![top, top - 1, 1 << (width - 1), (1 << (width - 1)) - 1];
+            for delta in 0..4u64 {
+                probes.push(p - 1 - delta);
+                probes.push(p + delta);
+            }
+            for v in probes.into_iter().filter(|&v| v <= top) {
+                let verdict = run_with_private_bits::<BF>(v % p, &le_bits(v, width), true);
+                assert_eq!(
+                    verdict.is_ok(),
+                    v < p,
+                    "canonicity verdict for {v} (p = {p})"
+                );
+            }
+        }
+
+        #[test]
+        fn comparison_matches_integer_order() {
+            assert_gadget_matches_integer_order::<BabyBear>();
+            assert_gadget_matches_integer_order::<KoalaBear>();
+            assert_gadget_matches_integer_order::<Goldilocks>();
+        }
+
+        /// Extension-field decomposition constrains each full 31-bit limb.
+        #[test]
+        fn extension_limbs_are_canonical() {
+            type Ext4 = BinomialExtensionField<BabyBear, 4>;
+            let mut builder = CircuitBuilder::<Ext4>::new();
+            let value = builder.define_const(
+                Ext4::from_basis_coefficients_slice(&[
+                    BabyBear::ZERO,
+                    BabyBear::ONE,
+                    BabyBear::NEG_ONE,
+                    BabyBear::from_u32(12345),
+                ])
+                .unwrap(),
+            );
+            builder
+                .decompose_to_bits::<BabyBear>(value, Ext4::bits())
+                .unwrap();
+            builder.build().unwrap().runner().run().unwrap();
+        }
+
+        /// Rows the canonicity gadget adds per full-width limb.
+        fn canonicity_rows<BF: PrimeField64>() -> usize {
+            let build = |canonical: bool| {
+                let mut builder = CircuitBuilder::<BF>::new();
+                let private = builder.alloc_private_inputs(BF::bits(), "bits");
+                let x = builder.alloc_public_input("x");
+                let recomposed = builder.reconstruct_index_from_bits::<BF>(&private).unwrap();
+                builder.connect(x, recomposed);
+                if canonical {
+                    builder.assert_bits_canonical::<BF>(&private).unwrap();
+                }
+                builder.build().unwrap().ops.len()
+            };
+            build(true) - build(false)
+        }
+
+        #[test]
+        fn canonicity_row_count() {
+            assert_eq!(canonicity_rows::<BabyBear>(), 30);
+            assert_eq!(canonicity_rows::<KoalaBear>(), 30);
+        }
+
+        /// Test executor standing in for a malicious prover: writes the given bits instead of
+        /// the honest decomposition.
+        #[derive(Debug, Clone)]
+        struct ForgedBits(Vec<u64>);
+
+        impl<BF: PrimeField64> crate::ops::HintExecutor<BF> for ForgedBits {
+            fn execute(
+                &self,
+                _inputs: &[WitnessId],
+                outputs: &[WitnessId],
+                witness: &mut [Option<BF>],
+            ) -> Result<(), CircuitError> {
+                assert_eq!(outputs.len(), self.0.len());
+                for (out, &bit) in outputs.iter().zip(&self.0) {
+                    witness[out.0 as usize] = Some(BF::from_u64(bit));
+                }
+                Ok(())
+            }
+
+            fn boxed(&self) -> Box<dyn crate::ops::HintExecutor<BF>> {
+                Box::new(self.clone())
+            }
+        }
+
+        /// Build `decompose_to_bits(x)` through the real gadget, then swap the compiled
+        /// decomposition hint for one emitting `forged` and run the circuit.
+        fn run_decompose_with_forged_hint<BF: PrimeField64>(
+            x: u64,
+            forged: Vec<u64>,
+        ) -> Result<(), CircuitError> {
+            let width = BF::bits();
+            let mut builder = CircuitBuilder::<BF>::new();
+            let x_target = builder.define_const(BF::from_u64(x));
+            builder.decompose_to_bits::<BF>(x_target, width).unwrap();
+            let mut circuit = builder.build().unwrap();
+
+            let mut replaced = 0;
+            for op in &mut circuit.ops {
+                if let crate::ops::Op::Hint {
+                    outputs, executor, ..
+                } = op
+                {
+                    assert_eq!(outputs.len(), width, "only the decomposition hint expected");
+                    *executor = Box::new(ForgedBits(forged.clone()));
+                    replaced += 1;
+                }
+            }
+            assert_eq!(replaced, 1, "exactly one decomposition hint");
+            circuit.runner().run().map(|_| ())
+        }
+
+        /// The real `decompose_to_bits` circuit rejects a prover that decomposes `x` as `x + p`.
+        fn assert_forged_decomposition_rejected<BF: PrimeField64>() {
+            let width = BF::bits();
+            let p = BF::ORDER_U64;
+            let largest_shiftable = max_bits(width) - p;
+            for x in [0, 1, 5, largest_shiftable] {
+                // Sanity: the forging executor with the canonical bits is accepted.
+                run_decompose_with_forged_hint::<BF>(x, le_bits(x, width))
+                    .unwrap_or_else(|e| panic!("canonical bits of {x} via test hint: {e:?}"));
+                let err = run_decompose_with_forged_hint::<BF>(x, le_bits(x + p, width))
+                    .expect_err("bits of x + p must be rejected by decompose_to_bits");
+                assert!(
+                    matches!(err, CircuitError::WitnessConflict { .. }),
+                    "unexpected rejection for x = {x}: {err:?}"
+                );
+            }
+        }
+
+        #[test]
+        fn decompose_to_bits_rejects_forged_hint_baby_bear() {
+            assert_forged_decomposition_rejected::<BabyBear>();
+        }
+
+        #[test]
+        fn decompose_to_bits_rejects_forged_hint_koala_bear() {
+            assert_forged_decomposition_rejected::<KoalaBear>();
+        }
     }
 
     #[test]
