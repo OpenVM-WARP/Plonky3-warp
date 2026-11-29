@@ -1,7 +1,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use p3_challenger::{CanObserve, DuplexChallenger};
+use p3_challenger::{CanObserve, DuplexChallenger, FieldChallenger};
 use p3_dft::Radix2DFTSmallBatch;
 use p3_field::extension::BinomialExtensionField;
 use p3_field::{Field, PrimeCharacteristicRing};
@@ -19,7 +19,7 @@ use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 
 use super::*;
-use crate::accumulator::AccumulatorInstance;
+use crate::accumulator::{Accumulator, AccumulatorInstance};
 use crate::code::ReedSolomonCode;
 use crate::protocol::{AccumulatorCommitmentBackend, WarpParams};
 use crate::relation::BooleanPesat;
@@ -480,4 +480,225 @@ fn config_rejects_whir_radius_above_warp_bound() {
         &pesat,
         WarpTerminalConfig::new(WarpParams::new(1, 6), DELTA_UD_HALF),
     );
+}
+
+/// How the test-local finalizer prover treats round polynomials.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sumcheck {
+    /// Send the round polynomials of the real message unchanged.
+    Honest,
+    /// Shift `c0` by `d / 2` whenever `h(0) + h(1)` misses the running claim,
+    /// so every round check passes.
+    ConsistentLiar,
+}
+
+/// Degree-three sumcheck for `sum_c eq(beta, c) msg[c] (msg[c] - 1) = claim`.
+///
+/// Unlike the production prover this one never refuses a false sum. Returns
+/// the proof, `r_FIN`, and `MLE(msg)(r_FIN)`.
+fn local_boolean_sumcheck(
+    beta: &[EF],
+    claim: EF,
+    message: &[EF],
+    mode: Sumcheck,
+    challenger: &mut TestChallenger,
+) -> (crate::sumcheck::SumcheckProof<EF>, Vec<EF>, EF) {
+    let rounds = beta.len();
+    let mut proof = crate::sumcheck::SumcheckProof::<EF>::new();
+    let mut point = Vec::with_capacity(rounds);
+    let mut prefix_eq = EF::ONE;
+    let mut folded = message.to_vec();
+    let mut claim = claim;
+
+    for round in 0..rounds {
+        let half_len = 1usize << (rounds - round - 1);
+        let suffix_eq = Poly::<EF>::new_from_point(&beta[round + 1..], prefix_eq);
+        let eq_const = EF::ONE - beta[round];
+        let eq_linear = beta[round].double() - EF::ONE;
+        let mut coeffs = vec![EF::ZERO; 4];
+        for suffix in 0..half_len {
+            let lo = folded[suffix];
+            let diff = folded[suffix + half_len] - lo;
+            let q0 = lo * (lo - EF::ONE);
+            let q1 = diff * (lo.double() - EF::ONE);
+            let q2 = diff.square();
+            let weight = suffix_eq.as_slice()[suffix];
+            coeffs[0] += weight * eq_const * q0;
+            coeffs[1] += weight * (eq_const * q1 + eq_linear * q0);
+            coeffs[2] += weight * (eq_const * q2 + eq_linear * q1);
+            coeffs[3] += weight * eq_linear * q2;
+        }
+        if mode == Sumcheck::ConsistentLiar {
+            let d = claim - (coeffs[0] + coeffs.iter().copied().sum::<EF>());
+            coeffs[0] += d * EF::TWO.inverse();
+        }
+        let challenge =
+            crate::sumcheck::observe_and_sample::<F, EF, _>(&mut proof, challenger, coeffs.clone());
+        claim = coeffs
+            .iter()
+            .rev()
+            .fold(EF::ZERO, |acc, &c| acc * challenge + c);
+        point.push(challenge);
+        prefix_eq *= beta[round] * challenge + (EF::ONE - beta[round]) * (EF::ONE - challenge);
+        for suffix in 0..half_len {
+            let lo = folded[suffix];
+            folded[suffix] = lo + challenge * (folded[suffix + half_len] - lo);
+        }
+        folded.truncate(half_len);
+    }
+    (proof, point, folded[0])
+}
+
+/// What a lying terminal prover deviates in.
+struct Lie {
+    /// Added to the stated `mu`.
+    mu_shift: EF,
+    /// Added to the stated `eta`.
+    eta_shift: EF,
+    sumcheck: Sumcheck,
+    /// Send `1 - v` instead of `v`.
+    flip_message_value: bool,
+}
+
+impl Lie {
+    const NONE: Self = Self {
+        mu_shift: EF::ZERO,
+        eta_shift: EF::ZERO,
+        sumcheck: Sumcheck::Honest,
+        flip_message_value: false,
+    };
+}
+
+/// Run the terminal protocol with the test-local prover from an honest
+/// terminal accumulator, then verify with the production verifier.
+fn lying_terminal_run(layout: Layout, lie: &Lie) -> Result<(), TerminalRootError> {
+    let fx = fixture(5, 1, 2, layout);
+    let sys = system(&fx);
+    let mut rng = SmallRng::seed_from_u64(0x11e5);
+    let witnesses = chain_witnesses(&mut rng, fx.code.msg_len(), 2, 1);
+    let (accumulator, _) = sys
+        .accumulate(&challenger(), &witnesses[0], None)
+        .expect("honest terminal accumulator");
+    let Accumulator {
+        mut instance,
+        witness,
+    } = accumulator;
+    instance.mu += lie.mu_shift;
+    instance.eta += lie.eta_shift;
+
+    let finalizer = sys.finalizer();
+    let mut prover_challenger = challenger();
+    finalizer.observe_statement(&mut prover_challenger, &instance);
+    let (pesat_sumcheck, r_fin, v) = local_boolean_sumcheck(
+        &instance.beta,
+        instance.eta,
+        &witness.w,
+        lie.sumcheck,
+        &mut prover_challenger,
+    );
+    let message_eval = if lie.flip_message_value {
+        EF::ONE - v
+    } else {
+        v
+    };
+    prover_challenger.observe_algebra_element(message_eval);
+    let claims = finalizer.claims(&instance, &r_fin, message_eval);
+    let opening = finalizer
+        .root()
+        .prove_claims_unchecked(&mut prover_challenger, witness.td, &claims)
+        .expect("root prover runs on unsatisfied claims");
+    let proof = BooleanTerminalProof {
+        pesat_sumcheck,
+        message_eval,
+        opening,
+    };
+    finalizer.verify(&mut challenger(), &instance, &proof)
+}
+
+#[test]
+fn honest_run_of_the_test_local_prover_verifies() {
+    for layout in [Layout::WhirBoolean, Layout::Systematic] {
+        for sumcheck in [Sumcheck::Honest, Sumcheck::ConsistentLiar] {
+            let lie = Lie {
+                sumcheck,
+                ..Lie::NONE
+            };
+            lying_terminal_run(layout, &lie)
+                .unwrap_or_else(|err| panic!("{layout:?} {sumcheck:?}: {err}"));
+        }
+    }
+}
+
+#[test]
+fn lying_prover_false_mu_is_caught_by_residual_check() {
+    for layout in [Layout::WhirBoolean, Layout::Systematic] {
+        let lie = Lie {
+            mu_shift: EF::ONE,
+            ..Lie::NONE
+        };
+        assert!(
+            matches!(
+                lying_terminal_run(layout, &lie),
+                Err(TerminalRootError::Residual)
+            ),
+            "{layout:?}"
+        );
+    }
+}
+
+#[test]
+fn lying_prover_flipped_message_value_is_caught_by_residual_check() {
+    for layout in [Layout::WhirBoolean, Layout::Systematic] {
+        let lie = Lie {
+            flip_message_value: true,
+            ..Lie::NONE
+        };
+        assert!(
+            matches!(
+                lying_terminal_run(layout, &lie),
+                Err(TerminalRootError::Residual)
+            ),
+            "{layout:?}"
+        );
+    }
+}
+
+#[test]
+fn lying_prover_false_eta_with_consistent_round_polys_is_caught_by_final_claim_check() {
+    for layout in [Layout::WhirBoolean, Layout::Systematic] {
+        let lie = Lie {
+            eta_shift: EF::ONE,
+            sumcheck: Sumcheck::ConsistentLiar,
+            ..Lie::NONE
+        };
+        assert!(
+            matches!(
+                lying_terminal_run(layout, &lie),
+                Err(TerminalRootError::FinalizerFinalClaim)
+            ),
+            "{layout:?}"
+        );
+    }
+}
+
+#[test]
+fn lying_prover_false_eta_with_honest_round_polys_is_caught_in_round_zero() {
+    for layout in [Layout::WhirBoolean, Layout::Systematic] {
+        let lie = Lie {
+            eta_shift: EF::ONE,
+            ..Lie::NONE
+        };
+        assert!(
+            matches!(
+                lying_terminal_run(layout, &lie),
+                Err(TerminalRootError::FinalizerSumcheck(
+                    crate::error::VerifierError::SumcheckConsistency {
+                        phase: "boolean-pesat",
+                        round: 0,
+                    }
+                ))
+            ),
+            "{layout:?}"
+        );
+    }
 }
