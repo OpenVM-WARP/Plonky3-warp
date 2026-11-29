@@ -123,6 +123,10 @@ pub struct WarpProof<F, EF, Comm, Proof> {
 pub struct WarpProofCommitted<F, EF, Comm, Proof> {
     /// `µ_i = f̂_i(0^{log_codeword_len})` for the `ℓ_1` fresh instances.
     pub mu_fresh: Vec<EF>,
+    /// Explicit public instance `x_i` for each fresh PESAT instance.
+    ///
+    /// Empty for instance-free PESAT relations (`κ = 0`).
+    pub fresh_explicit_instances: Vec<Vec<EF>>,
     pub twin_constraint_sumcheck: SumcheckProof<EF>,
     pub nu_0: EF,
     pub eta: EF,
@@ -164,6 +168,10 @@ pub struct WarpProofCommitted<F, EF, Comm, Proof> {
 pub struct WarpProofExternal<F, EF, AccComm, FreshProof, AccProof> {
     /// `µ_i = f̂_i(0^{log_codeword_len})` for the `ℓ_1` fresh instances.
     pub mu_fresh: Vec<EF>,
+    /// Explicit public instance `x_i` for each fresh PESAT instance.
+    ///
+    /// Empty for instance-free PESAT relations (`κ = 0`).
+    pub fresh_explicit_instances: Vec<Vec<EF>>,
     pub twin_constraint_sumcheck: SumcheckProof<EF>,
     pub nu_0: EF,
     pub eta: EF,
@@ -202,6 +210,10 @@ pub struct WarpProofExternal<F, EF, AccComm, FreshProof, AccProof> {
 pub struct WarpProofExternalBatched<F, EF, AccComm, FreshProof, AccProof> {
     /// `µ_i = f̂_i(0^{log_codeword_len})` for the `ℓ_1` fresh instances.
     pub mu_fresh: Vec<EF>,
+    /// Explicit public instance `x_i` for each fresh PESAT instance.
+    ///
+    /// Empty for instance-free PESAT relations (`κ = 0`).
+    pub fresh_explicit_instances: Vec<Vec<EF>>,
     pub twin_constraint_sumcheck: SumcheckProof<EF>,
     pub nu_0: EF,
     pub eta: EF,

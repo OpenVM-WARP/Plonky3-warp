@@ -28,16 +28,17 @@ impl<AB: AirBuilder> AirBuilder for FilteredAirBuilder<'_, AB> {
     type F = AB::F;
     type Expr = AB::Expr;
     type Var = AB::Var;
+    type M = AB::M;
     type PreprocessedWindow = AB::PreprocessedWindow;
     type MainWindow = AB::MainWindow;
     type PublicVar = AB::PublicVar;
     type PeriodicVar = AB::PeriodicVar;
 
-    fn main(&self) -> Self::MainWindow {
+    fn main(&self) -> Self::M {
         self.inner.main()
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
         self.inner.preprocessed()
     }
 

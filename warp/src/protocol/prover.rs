@@ -129,11 +129,6 @@ where
     ) -> Self {
         // Sanity: the RS message length equals the PESAT witness length.
         assert_eq!(
-            pesat.shape().explicit_len,
-            0,
-            "p3-warp v1 supports instance-free PESAT only (κ = 0)"
-        );
-        assert_eq!(
             code.msg_len(),
             pesat.shape().witness_len(),
             "RS message length must equal PESAT witness length"
@@ -194,6 +189,10 @@ where
 
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        assert_eq!(
+            shape.explicit_len, 0,
+            "WarpProver::prove cannot supply explicit PESAT instances; use the external committed API"
+        );
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let n = self.code.codeword_len();
@@ -690,6 +689,7 @@ where
             acc,
             WarpProofCommitted {
                 mu_fresh: proof.mu_fresh,
+                fresh_explicit_instances: proof.fresh_explicit_instances,
                 twin_constraint_sumcheck: proof.twin_constraint_sumcheck,
                 nu_0: proof.nu_0,
                 eta: proof.eta,
@@ -775,6 +775,7 @@ where
 
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let n = self.code.codeword_len();
@@ -816,6 +817,8 @@ where
             .iter()
             .map(|c| EF::from(c.codeword()[0]))
             .collect();
+        let fresh_explicit_instances =
+            collect_fresh_explicit_instances::<F, EF, Fresh>(&fresh_committed, explicit_len);
 
         // ---------- 3. Observe per-fresh commitments + µ_i + priors. ----------
         // VARIANT: ℓ_1 individual fresh commitments instead of one stacked rt_0.
@@ -825,6 +828,7 @@ where
         for &mu_i in &mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for acc in prior_accumulators {
             acc_backend.observe_commitment(challenger, &acc.instance.rt);
             for &a in &acc.instance.alpha {
@@ -855,7 +859,7 @@ where
             f_table.push(c.codeword().iter().map(|&x| EF::from(x)).collect());
             w_table.push(c.witness().iter().map(|&x| EF::from(x)).collect());
             a_table.push(vec![EF::ZERO; log_n]); // α_i = 0
-            b_table.push(fresh_taus[i].clone()); // β_i has only the bundling prefix (κ = 0).
+            b_table.push(fresh_beta(&fresh_taus[i], &fresh_explicit_instances[i]));
         }
         for acc in prior_accumulators {
             assert_eq!(acc.witness.f.len(), n, "prior acc f has wrong length");
@@ -1077,6 +1081,10 @@ where
             };
             let proof = WarpProofExternal {
                 mu_fresh,
+                fresh_explicit_instances: proof_fresh_explicit_instances(
+                    fresh_explicit_instances,
+                    explicit_len,
+                ),
                 twin_constraint_sumcheck: twin_proof,
                 nu_0,
                 eta,
@@ -1150,6 +1158,10 @@ where
         };
         let proof = WarpProofExternal {
             mu_fresh,
+            fresh_explicit_instances: proof_fresh_explicit_instances(
+                fresh_explicit_instances,
+                explicit_len,
+            ),
             twin_constraint_sumcheck: twin_proof,
             nu_0,
             eta,
@@ -1234,6 +1246,7 @@ where
 
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let n = self.code.codeword_len();
@@ -1270,6 +1283,8 @@ where
             .iter()
             .map(|c| EF::from(c.codeword()[0]))
             .collect();
+        let fresh_explicit_instances =
+            collect_fresh_explicit_instances::<F, EF, Fresh>(&fresh_committed, explicit_len);
 
         for c in &fresh_committed {
             c.observe_commitment(challenger);
@@ -1277,6 +1292,7 @@ where
         for &mu_i in &mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for acc in &prior_accumulators {
             acc_backend.observe_commitment(challenger, &acc.instance.rt);
             for &a in &acc.instance.alpha {
@@ -1311,7 +1327,7 @@ where
                 a_table.push(vec![EF::ZERO; log_n]);
             }
             w_table.push(c.witness().iter().map(|&x| EF::from(x)).collect());
-            b_table.push(fresh_taus[i].clone());
+            b_table.push(fresh_beta(&fresh_taus[i], &fresh_explicit_instances[i]));
         }
         for acc in &mut prior_accumulators {
             assert_eq!(acc.f.len(), n, "prior acc f has wrong length");
@@ -1544,6 +1560,10 @@ where
             };
             let proof = WarpProofExternalBatched {
                 mu_fresh,
+                fresh_explicit_instances: proof_fresh_explicit_instances(
+                    fresh_explicit_instances,
+                    explicit_len,
+                ),
                 twin_constraint_sumcheck: twin_proof,
                 nu_0,
                 eta,
@@ -1615,6 +1635,10 @@ where
         };
         let proof = WarpProofExternalBatched {
             mu_fresh,
+            fresh_explicit_instances: proof_fresh_explicit_instances(
+                fresh_explicit_instances,
+                explicit_len,
+            ),
             twin_constraint_sumcheck: twin_proof,
             nu_0,
             eta,
@@ -2467,6 +2491,74 @@ mod tests {
         }
 
         assert_eq!(fast.acc, general.acc);
+    }
+}
+
+fn collect_fresh_explicit_instances<F, EF, Fresh>(
+    fresh_committed: &[Fresh],
+    explicit_len: usize,
+) -> Vec<Vec<EF>>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+    Fresh: ExternalCommittedCodeword<F>,
+{
+    if explicit_len == 0 {
+        return vec![Vec::new(); fresh_committed.len()];
+    }
+    fresh_committed
+        .iter()
+        .map(|committed| {
+            let explicit = committed
+                .explicit_instance()
+                .expect("fresh explicit PESAT instance is required when κ > 0");
+            assert_eq!(
+                explicit.len(),
+                explicit_len,
+                "fresh explicit PESAT instance length must equal κ"
+            );
+            explicit.iter().map(|&x| EF::from(x)).collect()
+        })
+        .collect()
+}
+
+fn observe_fresh_explicit_instances<F, EF, Challenger>(
+    challenger: &mut Challenger,
+    fresh_explicit_instances: &[Vec<EF>],
+    explicit_len: usize,
+) where
+    F: Field,
+    EF: ExtensionField<F>,
+    Challenger: FieldChallenger<F>,
+{
+    if explicit_len == 0 {
+        return;
+    }
+    for explicit in fresh_explicit_instances {
+        for &x in explicit {
+            challenger.observe_algebra_element(x);
+        }
+    }
+}
+
+fn fresh_beta<EF>(fresh_tau: &[EF], explicit_instance: &[EF]) -> Vec<EF>
+where
+    EF: Copy,
+{
+    let mut beta = Vec::with_capacity(fresh_tau.len() + explicit_instance.len());
+    beta.extend_from_slice(fresh_tau);
+    beta.extend_from_slice(explicit_instance);
+    beta
+}
+
+fn proof_fresh_explicit_instances<EF>(
+    fresh_explicit_instances: Vec<Vec<EF>>,
+    explicit_len: usize,
+) -> Vec<Vec<EF>> {
+    if explicit_len == 0 {
+        Vec::new()
+    } else {
+        fresh_explicit_instances
     }
 }
 

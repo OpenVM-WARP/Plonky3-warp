@@ -124,6 +124,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for LookupTraceBuilder<'a, SC> {
     type F = Val<SC>;
     type Expr = Val<SC>;
     type Var = Val<SC>;
+    type M = RowWindow<'a, Val<SC>>;
     type PreprocessedWindow = RowWindow<'a, Val<SC>>;
     type MainWindow = RowWindow<'a, Val<SC>>;
     type PublicVar = Val<SC>;
@@ -134,8 +135,8 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for LookupTraceBuilder<'a, SC> {
         RowWindow::from_two_rows(self.main.top.values, self.main.bottom.values)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed
     }
 
     #[inline]

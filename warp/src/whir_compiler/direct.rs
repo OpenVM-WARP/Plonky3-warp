@@ -226,6 +226,8 @@ struct NativeWarpCompactRootConstraint<EF> {
 #[derive(Clone, Debug)]
 enum NativeWarpCompactRootQuery<EF> {
     Index(usize),
+    MessageMle(Vec<EF>),
+    LinearWeights(Vec<EF>),
     Mle(Vec<EF>),
 }
 
@@ -348,6 +350,20 @@ where
         });
     }
 
+    pub(super) fn add_message_mle(&mut self, point: Vec<EF>, target: EF) {
+        self.constraints.push(NativeWarpCompactRootConstraint {
+            query: NativeWarpCompactRootQuery::MessageMle(point),
+            target,
+        });
+    }
+
+    pub(super) fn add_linear_weights(&mut self, weights: Vec<EF>, target: EF) {
+        self.constraints.push(NativeWarpCompactRootConstraint {
+            query: NativeWarpCompactRootQuery::LinearWeights(weights),
+            target,
+        });
+    }
+
     pub(super) fn add_mle(&mut self, point: Vec<EF>, target: EF) {
         self.constraints.push(NativeWarpCompactRootConstraint {
             query: NativeWarpCompactRootQuery::Mle(point),
@@ -373,7 +389,24 @@ where
                     challenger.observe(F::ZERO);
                     challenger.observe(F::from_usize(*index));
                 }
+                NativeWarpCompactRootQuery::MessageMle(point) => {
+                    challenger.observe(F::ONE);
+                    challenger.observe(F::ZERO);
+                    challenger.observe(F::from_usize(point.len()));
+                    for &coord in point {
+                        challenger.observe_algebra_element(coord);
+                    }
+                }
+                NativeWarpCompactRootQuery::LinearWeights(weights) => {
+                    challenger.observe(F::ONE);
+                    challenger.observe(F::from_usize(2));
+                    challenger.observe(F::from_usize(weights.len()));
+                    for &weight in weights {
+                        challenger.observe_algebra_element(weight);
+                    }
+                }
                 NativeWarpCompactRootQuery::Mle(point) => {
+                    challenger.observe(F::ONE);
                     challenger.observe(F::ONE);
                     challenger.observe(F::from_usize(point.len()));
                     for &coord in point {
@@ -435,6 +468,13 @@ where
                     } else {
                         cache.codeword_index_value(*index)
                     }
+                }
+                NativeWarpCompactRootQuery::MessageMle(point) => {
+                    eval_eq_point(message_point, point)
+                }
+                NativeWarpCompactRootQuery::LinearWeights(weights) => {
+                    Poly::<EF>::new(weights.clone())
+                        .eval_ext::<F>(&Point::new(message_point.to_vec()))
                 }
                 NativeWarpCompactRootQuery::Mle(point) => {
                     if code.is_systematic() && point.len() == code.log_codeword_len() {
@@ -521,12 +561,38 @@ where
             continue;
         }
 
+        let mut message_query = EF::zero_vec(code.msg_len());
         let mut codeword_query = EF::zero_vec(code.codeword_len());
+        let mut has_codeword_query = false;
         let mut scale = EF::ONE;
         for constraint in &statement.constraints {
             match &constraint.query {
                 NativeWarpCompactRootQuery::Index(index) => {
                     codeword_query[*index] += scale;
+                    has_codeword_query = true;
+                }
+                NativeWarpCompactRootQuery::MessageMle(point) => {
+                    if point.len() != code.log_msg_len() {
+                        return Err(LinearSigmaReductionError::ArityMismatch {
+                            expected: code.log_msg_len(),
+                            actual: point.len(),
+                        });
+                    }
+                    let eq = Poly::<EF>::new_from_point(point, scale);
+                    for (slot, &value) in message_query.iter_mut().zip(eq.as_slice()) {
+                        *slot += value;
+                    }
+                }
+                NativeWarpCompactRootQuery::LinearWeights(weights) => {
+                    if weights.len() != code.msg_len() {
+                        return Err(LinearSigmaReductionError::ArityMismatch {
+                            expected: code.msg_len(),
+                            actual: weights.len(),
+                        });
+                    }
+                    for (slot, &value) in message_query.iter_mut().zip(weights) {
+                        *slot += scale * value;
+                    }
                 }
                 NativeWarpCompactRootQuery::Mle(point) => {
                     if point.len() != code.log_codeword_len() {
@@ -539,12 +605,16 @@ where
                     for (slot, &value) in codeword_query.iter_mut().zip(eq.as_slice()) {
                         *slot += value;
                     }
+                    has_codeword_query = true;
                 }
             }
             scale *= gamma;
         }
-        dense_statement_indices.push(statement_index);
-        dense_query_columns.push(codeword_query);
+        weights[statement_index] = Some(Poly::new(message_query));
+        if has_codeword_query {
+            dense_statement_indices.push(statement_index);
+            dense_query_columns.push(codeword_query);
+        }
     }
 
     if !dense_query_columns.is_empty() {
@@ -558,9 +628,14 @@ where
         let message_weights =
             code.codeword_query_weights_batch(RowMajorMatrix::new(matrix_values, width));
         for (col, &statement_index) in dense_statement_indices.iter().enumerate() {
-            let column = (0..code.msg_len())
+            let mut column = (0..code.msg_len())
                 .map(|row| message_weights.values[row * width + col])
                 .collect::<Vec<_>>();
+            if let Some(existing) = weights[statement_index].take() {
+                for (slot, value) in column.iter_mut().zip(existing.as_slice()) {
+                    *slot += *value;
+                }
+            }
             weights[statement_index] = Some(Poly::new(column));
         }
     }
@@ -916,6 +991,12 @@ mod tests {
         for constraint in &statement.constraints {
             let local = match &constraint.query {
                 NativeWarpCompactRootQuery::Index(index) => encoded_eq[*index],
+                NativeWarpCompactRootQuery::MessageMle(point) => {
+                    eval_eq_point(&sumcheck_point, point)
+                }
+                NativeWarpCompactRootQuery::LinearWeights(weights) => {
+                    Poly::new(weights.clone()).eval_ext::<F>(&Point::new(sumcheck_point.clone()))
+                }
                 NativeWarpCompactRootQuery::Mle(point) => {
                     encoded_eq_poly.eval_ext::<F>(&Point::new(point.clone()))
                 }

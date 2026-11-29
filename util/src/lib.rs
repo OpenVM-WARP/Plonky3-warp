@@ -478,7 +478,10 @@ where
         if n == 0 {
             break;
         }
-        func(unsafe { buf.get_unchecked(..n).assume_init_ref() });
+        // SAFETY: `iter_next_chunk_erased` initializes exactly the prefix
+        // `0..n`, and `MaybeUninit<T>` has the same layout as `T`.
+        let initialized = unsafe { slice::from_raw_parts(buf.as_ptr().cast::<I::Item>(), n) };
+        func(initialized);
     }
 }
 

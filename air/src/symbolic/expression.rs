@@ -833,6 +833,7 @@ mod tests {
         type F = BabyBear;
         type Expr = BabyBear;
         type Var = BabyBear;
+        type M = RowMajorMatrix<BabyBear>;
         type PreprocessedWindow = RowMajorMatrix<BabyBear>;
         type MainWindow = RowMajorMatrix<BabyBear>;
         type PublicVar = BabyBear;
@@ -842,7 +843,7 @@ mod tests {
             self.main.clone()
         }
 
-        fn preprocessed(&self) -> &Self::PreprocessedWindow {
+        fn preprocessed(&self) -> Self::PreprocessedWindow {
             unimplemented!("no preprocessed columns in test builder")
         }
 

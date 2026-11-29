@@ -61,6 +61,15 @@ pub trait ExternalCommittedCodeword<F: Field> {
 
     /// Underlying witness/message matched to `codeword`.
     fn witness(&self) -> &[F];
+
+    /// Optional explicit public instance for PESAT relations with `κ > 0`.
+    ///
+    /// When present, WARP binds these values before sampling the fresh
+    /// per-instance PESAT bundling point and uses them as the explicit
+    /// coordinates in `β = (τ, x)`. Instance-free relations return `None`.
+    fn explicit_instance(&self) -> Option<&[F]> {
+        None
+    }
 }
 
 /// Transcript binding for an external commitment.

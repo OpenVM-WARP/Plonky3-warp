@@ -107,6 +107,11 @@ pub enum RootIopOpeningPoint<EF> {
     RsCodewordIndex(usize),
     /// Multilinear extension point.
     Mle(Vec<EF>),
+    /// Explicit message-domain linear weights.
+    ///
+    /// The verifier interprets this as the linear claim
+    /// `sum_i weights[i] * oracle_message[i]`.
+    LinearWeights(Vec<EF>),
 }
 
 /// Value opened by the root IOP.

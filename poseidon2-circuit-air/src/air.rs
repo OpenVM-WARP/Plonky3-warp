@@ -1456,13 +1456,11 @@ impl<
         // We need both rows because some multiplicities depend on the
         // next row's chain-start flag.
         let preprocessed = symbolic_air_builder.preprocessed();
-        let local_preprocessed = preprocessed
-            .row_slice(0)
-            .expect("The preprocessed matrix has only one row?");
+        let local_preprocessed =
+            Matrix::row_slice(&preprocessed, 0).expect("The preprocessed matrix has only one row?");
         let local_flat: &[SymbolicVariable<F>] = (*local_preprocessed).borrow();
-        let next_preprocessed = preprocessed
-            .row_slice(1)
-            .expect("The preprocessed matrix has only one row?");
+        let next_preprocessed =
+            Matrix::row_slice(&preprocessed, 1).expect("The preprocessed matrix has only one row?");
         let next_flat: &[SymbolicVariable<F>] = (*next_preprocessed).borrow();
 
         // Total lookups: one per input limb + one per rate output limb + MMCS. Compact D=1

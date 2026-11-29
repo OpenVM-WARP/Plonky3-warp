@@ -279,6 +279,7 @@ impl<F: Field, EF: ExtensionField<F>> AirBuilder for SymbolicAirBuilder<F, EF> {
     type F = F;
     type Expr = SymbolicExpression<F>;
     type Var = SymbolicVariable<F>;
+    type M = RowMajorMatrix<Self::Var>;
     type PreprocessedWindow = RowMajorMatrix<Self::Var>;
     type MainWindow = RowMajorMatrix<Self::Var>;
     type PublicVar = SymbolicVariable<F>;
@@ -288,8 +289,8 @@ impl<F: Field, EF: ExtensionField<F>> AirBuilder for SymbolicAirBuilder<F, EF> {
         self.main.clone()
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed.clone()
     }
 
     fn is_first_row(&self) -> Self::Expr {

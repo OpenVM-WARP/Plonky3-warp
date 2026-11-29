@@ -279,6 +279,7 @@ where
     type F = F;
     type Expr = F;
     type Var = F;
+    type M = RowWindow<'a, F>;
     type PreprocessedWindow = RowWindow<'a, F>;
     type MainWindow = RowWindow<'a, F>;
     type PublicVar = F;
@@ -288,8 +289,8 @@ where
         RowWindow::from_two_rows(self.main.top.values, self.main.bottom.values)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed
     }
 
     fn is_first_row(&self) -> Self::Expr {

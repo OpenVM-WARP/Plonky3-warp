@@ -195,6 +195,7 @@ mod tests {
         type F = F;
         type Expr = F;
         type Var = F;
+        type M = RowWindow<'static, F>;
         type PreprocessedWindow = RowWindow<'static, F>;
         type MainWindow = RowWindow<'static, F>;
         type PublicVar = F;
@@ -203,7 +204,7 @@ mod tests {
         fn main(&self) -> Self::MainWindow {
             unimplemented!()
         }
-        fn preprocessed(&self) -> &Self::PreprocessedWindow {
+        fn preprocessed(&self) -> Self::PreprocessedWindow {
             unimplemented!()
         }
         fn is_first_row(&self) -> Self::Expr {

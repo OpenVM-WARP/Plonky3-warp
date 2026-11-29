@@ -734,7 +734,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_folder_inner!(
@@ -755,7 +755,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_folder_inner!(
@@ -776,7 +776,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_verifier_inner!(
@@ -795,7 +795,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_verifier_inner!(
@@ -815,7 +815,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_verifier_inner!(

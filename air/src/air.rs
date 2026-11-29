@@ -190,6 +190,14 @@ pub trait BaseAir<F>: Sync {
     }
 }
 
+/// Compatibility trait for older AIRs that implemented public values separately.
+pub trait BaseAirWithPublicValues<F>: BaseAir<F> {
+    /// Return the number of expected public values.
+    fn num_public_values(&self) -> usize {
+        BaseAir::num_public_values(self)
+    }
+}
+
 /// An algebraic intermediate representation (AIR) definition.
 ///
 /// Contains an evaluation function for computing the constraints of the AIR.

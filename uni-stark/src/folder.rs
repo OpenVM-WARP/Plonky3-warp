@@ -114,6 +114,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for ProverConstraintFolder<'a, SC> {
     type F = Val<SC>;
     type Expr = PackedVal<SC>;
     type Var = PackedVal<SC>;
+    type M = RowWindow<'a, PackedVal<SC>>;
     type PreprocessedWindow = RowWindow<'a, PackedVal<SC>>;
     type MainWindow = RowWindow<'a, PackedVal<SC>>;
     type PublicVar = Val<SC>;
@@ -124,8 +125,8 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for ProverConstraintFolder<'a, SC> {
         RowWindow::from_view(&self.main)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed_window
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed_window
     }
 
     #[inline]
@@ -185,6 +186,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for VerifierConstraintFolder<'a, SC>
     type F = Val<SC>;
     type Expr = SC::Challenge;
     type Var = SC::Challenge;
+    type M = RowWindow<'a, SC::Challenge>;
     type PreprocessedWindow = RowWindow<'a, SC::Challenge>;
     type MainWindow = RowWindow<'a, SC::Challenge>;
     type PublicVar = Val<SC>;
@@ -194,8 +196,8 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for VerifierConstraintFolder<'a, SC>
         RowWindow::from_two_rows(self.main.top.values, self.main.bottom.values)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed_window
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed_window
     }
 
     fn is_first_row(&self) -> Self::Expr {

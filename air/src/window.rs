@@ -1,4 +1,4 @@
-use p3_matrix::dense::RowMajorMatrixView;
+use p3_matrix::{Matrix, dense::RowMajorMatrixView};
 
 /// Read access to a pair of trace rows (typically current and next).
 ///
@@ -10,6 +10,16 @@ pub trait WindowAccess<T> {
 
     /// Full slice of the next row.
     fn next_slice(&self) -> &[T];
+
+    /// Compatibility helper for older AIRs that treated windows as two-row matrices.
+    #[inline]
+    fn row_slice(&self, row: usize) -> Option<&[T]> {
+        match row {
+            0 => Some(self.current_slice()),
+            1 => Some(self.next_slice()),
+            _ => None,
+        }
+    }
 
     /// Single element from the current row by index.
     ///
@@ -98,5 +108,39 @@ impl<T> WindowAccess<T> for RowWindow<'_, T> {
     #[inline]
     fn next_slice(&self) -> &[T] {
         self.next
+    }
+}
+
+impl<T: Clone + Send + Sync> Matrix<T> for RowWindow<'_, T> {
+    #[inline]
+    fn width(&self) -> usize {
+        self.current.len()
+    }
+
+    #[inline]
+    fn height(&self) -> usize {
+        2
+    }
+
+    #[inline]
+    unsafe fn row_unchecked(
+        &self,
+        r: usize,
+    ) -> impl IntoIterator<Item = T, IntoIter = impl Iterator<Item = T> + Send + Sync> {
+        let row = match r {
+            0 => self.current,
+            1 => self.next,
+            _ => unsafe { core::hint::unreachable_unchecked() },
+        };
+        row.iter().cloned()
+    }
+
+    #[inline]
+    unsafe fn row_slice_unchecked(&self, r: usize) -> impl core::ops::Deref<Target = [T]> {
+        match r {
+            0 => self.current,
+            1 => self.next,
+            _ => unsafe { core::hint::unreachable_unchecked() },
+        }
     }
 }

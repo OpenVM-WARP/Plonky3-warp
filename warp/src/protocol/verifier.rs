@@ -68,11 +68,6 @@ where
         params: WarpParams,
     ) -> Self {
         assert_eq!(
-            pesat.shape().explicit_len,
-            0,
-            "p3-warp v1 supports instance-free PESAT only (κ = 0)"
-        );
-        assert_eq!(
             code.msg_len(),
             pesat.shape().witness_len(),
             "RS message length must equal PESAT witness length"
@@ -121,6 +116,11 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        if shape.explicit_len != 0 {
+            return Err(VerifierError::AccumulatorMismatch {
+                field: "explicit instances",
+            });
+        }
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -450,6 +450,7 @@ where
     {
         let external_proof = WarpProofExternal {
             mu_fresh: proof.mu_fresh.clone(),
+            fresh_explicit_instances: proof.fresh_explicit_instances.clone(),
             twin_constraint_sumcheck: proof.twin_constraint_sumcheck.clone(),
             nu_0: proof.nu_0,
             eta: proof.eta,
@@ -537,6 +538,7 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -563,6 +565,8 @@ where
                 field: "mu_fresh count",
             });
         }
+        let fresh_explicit_instances =
+            validate_fresh_explicit_instances(&proof.fresh_explicit_instances, l1, explicit_len)?;
         if proof.fresh_shift_answers.len() != self.params.num_shift_queries
             || proof.fresh_opening_proofs.len() != self.params.num_shift_queries
         {
@@ -613,6 +617,7 @@ where
         for &mu_i in &proof.mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for inst in prior_instances {
             acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
@@ -636,7 +641,11 @@ where
             .collect();
 
         let mut all_alphas: Vec<Vec<EF>> = (0..l1).map(|_| vec![EF::ZERO; log_n]).collect();
-        let mut all_betas: Vec<Vec<EF>> = fresh_taus.clone();
+        let mut all_betas: Vec<Vec<EF>> = fresh_taus
+            .iter()
+            .zip(fresh_explicit_instances.iter())
+            .map(|(tau, explicit)| fresh_beta(tau, explicit))
+            .collect();
         let mut all_mus: Vec<EF> = proof.mu_fresh.clone();
         let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
         for inst in prior_instances {
@@ -874,6 +883,7 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -900,6 +910,8 @@ where
                 field: "mu_fresh count",
             });
         }
+        let fresh_explicit_instances =
+            validate_fresh_explicit_instances(&proof.fresh_explicit_instances, l1, explicit_len)?;
         if proof.fresh_shift_answers.len() != self.params.num_shift_queries {
             return Err(VerifierError::ShiftQueryCount {
                 expected: self.params.num_shift_queries,
@@ -979,6 +991,7 @@ where
         for &mu_i in &proof.mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for inst in prior_instances {
             acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
@@ -1000,7 +1013,11 @@ where
             .collect();
 
         let mut all_alphas: Vec<Vec<EF>> = (0..l1).map(|_| vec![EF::ZERO; log_n]).collect();
-        let mut all_betas: Vec<Vec<EF>> = fresh_taus.clone();
+        let mut all_betas: Vec<Vec<EF>> = fresh_taus
+            .iter()
+            .zip(fresh_explicit_instances.iter())
+            .map(|(tau, explicit)| fresh_beta(tau, explicit))
+            .collect();
         let mut all_mus: Vec<EF> = proof.mu_fresh.clone();
         let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
         for inst in prior_instances {
@@ -1164,4 +1181,64 @@ where
 
         Ok(())
     }
+}
+
+fn validate_fresh_explicit_instances<EF>(
+    proof_explicit: &[Vec<EF>],
+    num_fresh: usize,
+    explicit_len: usize,
+) -> Result<Vec<Vec<EF>>, VerifierError>
+where
+    EF: Clone,
+{
+    if explicit_len == 0 {
+        if !proof_explicit.is_empty() {
+            return Err(VerifierError::AccumulatorMismatch {
+                field: "fresh explicit instances",
+            });
+        }
+        return Ok(vec![Vec::new(); num_fresh]);
+    }
+    if proof_explicit.len() != num_fresh {
+        return Err(VerifierError::AccumulatorMismatch {
+            field: "fresh explicit instance count",
+        });
+    }
+    for explicit in proof_explicit {
+        if explicit.len() != explicit_len {
+            return Err(VerifierError::AccumulatorMismatch {
+                field: "fresh explicit instance width",
+            });
+        }
+    }
+    Ok(proof_explicit.to_vec())
+}
+
+fn observe_fresh_explicit_instances<F, EF, Challenger>(
+    challenger: &mut Challenger,
+    fresh_explicit_instances: &[Vec<EF>],
+    explicit_len: usize,
+) where
+    F: TwoAdicField,
+    EF: ExtensionField<F>,
+    Challenger: FieldChallenger<F>,
+{
+    if explicit_len == 0 {
+        return;
+    }
+    for explicit in fresh_explicit_instances {
+        for &x in explicit {
+            challenger.observe_algebra_element(x);
+        }
+    }
+}
+
+fn fresh_beta<EF>(fresh_tau: &[EF], explicit_instance: &[EF]) -> Vec<EF>
+where
+    EF: Copy,
+{
+    let mut beta = Vec::with_capacity(fresh_tau.len() + explicit_instance.len());
+    beta.extend_from_slice(fresh_tau);
+    beta.extend_from_slice(explicit_instance);
+    beta
 }

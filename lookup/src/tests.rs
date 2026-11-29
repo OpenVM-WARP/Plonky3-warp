@@ -302,6 +302,7 @@ impl AirBuilder for MockAirBuilder {
     type F = F;
     type Expr = F;
     type Var = F;
+    type M = RowMajorMatrix<F>;
     type PreprocessedWindow = RowMajorMatrix<F>;
     type MainWindow = RowMajorMatrix<F>;
     type PublicVar = F;
@@ -311,8 +312,8 @@ impl AirBuilder for MockAirBuilder {
         self.window(&self.main)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed.clone()
     }
 
     fn is_first_row(&self) -> Self::Expr {

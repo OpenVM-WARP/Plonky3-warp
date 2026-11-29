@@ -251,6 +251,24 @@ where
             }
         }
         (
+            RootIopOracleValues::Base(values),
+            RootIopOpeningPoint::LinearWeights(weights),
+            RootIopOpeningValue::Extension(value),
+        ) => {
+            if values.len() != weights.len() {
+                return Err(RootIopError::OracleFieldMismatch);
+            }
+            let actual = values
+                .iter()
+                .zip(weights)
+                .fold(EF::ZERO, |acc, (&value, &weight)| {
+                    acc + EF::from(value) * weight
+                });
+            if &actual != value {
+                return Err(RootIopError::ClaimValueMismatch(claim.claim_id));
+            }
+        }
+        (
             RootIopOracleValues::Extension(values),
             RootIopOpeningPoint::Index(index) | RootIopOpeningPoint::RsCodewordIndex(index),
             RootIopOpeningValue::Extension(value),
@@ -269,6 +287,22 @@ where
             RootIopOpeningValue::Extension(value),
         ) => {
             let actual = Poly::<EF>::new(values.clone()).eval_ext::<F>(&Point::new(point.clone()));
+            if &actual != value {
+                return Err(RootIopError::ClaimValueMismatch(claim.claim_id));
+            }
+        }
+        (
+            RootIopOracleValues::Extension(values),
+            RootIopOpeningPoint::LinearWeights(weights),
+            RootIopOpeningValue::Extension(value),
+        ) => {
+            if values.len() != weights.len() {
+                return Err(RootIopError::OracleFieldMismatch);
+            }
+            let actual = values
+                .iter()
+                .zip(weights)
+                .fold(EF::ZERO, |acc, (&value, &weight)| acc + value * weight);
             if &actual != value {
                 return Err(RootIopError::ClaimValueMismatch(claim.claim_id));
             }

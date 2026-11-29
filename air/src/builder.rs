@@ -1,6 +1,7 @@
 use core::ops::{Add, Mul, Sub};
 
 use p3_field::{Algebra, Dup, ExtensionField, Field, PrimeCharacteristicRing};
+use p3_matrix::Matrix;
 
 use crate::filtered::FilteredAirBuilder;
 use crate::window::WindowAccess;
@@ -36,11 +37,14 @@ pub trait AirBuilder: Sized {
         + Mul<Self::Var, Output = Self::Expr>
         + Mul<Self::Expr, Output = Self::Expr>;
 
+    /// Compatibility alias for older AIR builders that exposed trace windows as `M`.
+    type M: Matrix<Self::Var> + WindowAccess<Self::Var> + Clone;
+
     /// Two-row window over the preprocessed trace columns.
-    type PreprocessedWindow: WindowAccess<Self::Var> + Clone;
+    type PreprocessedWindow: Matrix<Self::Var> + WindowAccess<Self::Var> + Clone;
 
     /// Two-row window over the main trace columns.
-    type MainWindow: WindowAccess<Self::Var> + Clone;
+    type MainWindow: Matrix<Self::Var> + WindowAccess<Self::Var> + Clone;
 
     /// Variable type for public values.
     type PublicVar: Into<Self::Expr> + Copy;
@@ -59,12 +63,14 @@ pub trait AirBuilder: Sized {
     const WINDOW: usize = 2;
 
     /// Return the current and next row slices of the main (primary) trace.
-    fn main(&self) -> Self::MainWindow;
+    fn main(&self) -> Self::M;
 
     /// Return the preprocessed registers as a two-row window.
     ///
     /// When no preprocessed columns exist, this returns a zero-width window.
-    fn preprocessed(&self) -> &Self::PreprocessedWindow;
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        panic!("preprocessed trace requested from a builder that does not provide it")
+    }
 
     /// Expression evaluating to a non-zero value only on the first row.
     fn is_first_row(&self) -> Self::Expr;
@@ -73,7 +79,9 @@ pub trait AirBuilder: Sized {
     fn is_last_row(&self) -> Self::Expr;
 
     /// Expression evaluating to zero only on the last row.
-    fn is_transition(&self) -> Self::Expr;
+    fn is_transition(&self) -> Self::Expr {
+        self.is_transition_window(Self::WINDOW)
+    }
 
     /// Expression evaluating to zero only on the last `size - 1` rows.
     ///
@@ -220,6 +228,16 @@ pub trait AirBuilderWithContext: AirBuilder {
     fn eval_context(&self) -> &Self::EvalContext;
 }
 
+/// Compatibility marker for older AIRs that used a separate public-values builder trait.
+pub trait AirBuilderWithPublicValues: AirBuilder {}
+
+impl<AB: AirBuilder> AirBuilderWithPublicValues for AB {}
+
+/// Compatibility marker for AIRs that require preprocessed trace access.
+pub trait PairBuilder: AirBuilder {}
+
+impl<AB: AirBuilder> PairBuilder for AB {}
+
 /// Extension of `AirBuilder` for working over extension fields.
 pub trait ExtensionBuilder: AirBuilder<F: Field> {
     /// Extension field type.
@@ -285,5 +303,7 @@ pub trait PermutationAirBuilder: ExtensionBuilder {
     fn permutation_randomness(&self) -> &[Self::RandomVar];
 
     /// Return the expected cumulated values for global lookup arguments.
-    fn permutation_values(&self) -> &[Self::PermutationVar];
+    fn permutation_values(&self) -> &[Self::PermutationVar] {
+        &[]
+    }
 }

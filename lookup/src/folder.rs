@@ -22,6 +22,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for ProverConstraintFolderWithLookup
     type F = Val<SC>;
     type Expr = PackedVal<SC>;
     type Var = PackedVal<SC>;
+    type M = RowWindow<'a, PackedVal<SC>>;
     type PreprocessedWindow = RowWindow<'a, PackedVal<SC>>;
     type MainWindow = RowWindow<'a, PackedVal<SC>>;
     type PublicVar = Val<SC>;
@@ -31,7 +32,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for ProverConstraintFolderWithLookup
         RowWindow::from_view(&self.inner.main)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
         self.inner.preprocessed()
     }
 
@@ -117,6 +118,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for VerifierConstraintFolderWithLook
     type Expr = SC::Challenge;
     type Var = SC::Challenge;
     type PublicVar = Val<SC>;
+    type M = RowWindow<'a, SC::Challenge>;
     type PreprocessedWindow = RowWindow<'a, SC::Challenge>;
     type MainWindow = RowWindow<'a, SC::Challenge>;
     type PeriodicVar = SC::Challenge;
@@ -125,7 +127,7 @@ impl<'a, SC: StarkGenericConfig> AirBuilder for VerifierConstraintFolderWithLook
         RowWindow::from_two_rows(self.inner.main.top.values, self.inner.main.bottom.values)
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
         self.inner.preprocessed()
     }
 

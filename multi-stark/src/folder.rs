@@ -132,6 +132,7 @@ where
     type F = F;
     type Expr = EF;
     type Var = EF;
+    type M = RowWindow<'a, EF>;
     type MainWindow = RowWindow<'a, EF>;
     type PreprocessedWindow = RowWindow<'a, EF>;
     type PublicVar = F;
@@ -143,8 +144,8 @@ where
     }
 
     #[inline]
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed_window
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed_window
     }
 
     #[inline]

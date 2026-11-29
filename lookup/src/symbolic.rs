@@ -76,6 +76,7 @@ impl<F: Field, EF: ExtensionField<F>> AirBuilder for InteractionSymbolicBuilder<
     type F = F;
     type Expr = SymbolicExpression<F>;
     type Var = SymbolicVariable<F>;
+    type M = RowMajorMatrix<Self::Var>;
     type PreprocessedWindow = RowMajorMatrix<Self::Var>;
     type MainWindow = RowMajorMatrix<Self::Var>;
     type PublicVar = SymbolicVariable<F>;
@@ -85,7 +86,7 @@ impl<F: Field, EF: ExtensionField<F>> AirBuilder for InteractionSymbolicBuilder<
         self.inner.main()
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
         self.inner.preprocessed()
     }
 

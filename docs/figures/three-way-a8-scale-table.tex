@@ -1,0 +1,37 @@
+\begin{table}[h]
+\centering
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{rrrrrrrrrrr}
+\hline
+$k$ & $N$ & ind. prove & rec. prove & WARP prove & ind. verify & rec. verify & WARP verify & ind. bytes & rec. bytes & WARP bytes \\
+\hline
+8 & 8 & 7.19ms & 17.6s & 4.53ms & 1.52ms & 902ms & 1.24ms & 77k & 3.41M & 47k \\
+8 & 15 & 15.9ms & 33.9s & 8.97ms & 2.86ms & 1.61s & 2.19ms & 144k & 4.33M & 84k \\
+8 & 22 & 27.6ms & 63s & 11.4ms & 4.14ms & 2.48s & 2.59ms & 212k & 5.12M & 120k \\
+8 & 29 & 29.5ms & 65.8s & 10.1ms & 5.47ms & 2.96s & 7.87ms & 279k & 6.10M & 156k \\
+8 & 36 & 40.3ms & 127s & 14.7ms & 7.09ms & 4.55s & 7.59ms & 346k & 7.03M & 192k \\
+8 & 43 & 42.6ms & 128s & 17.5ms & 7.97ms & 5.22s & 4.92ms & 413k & 7.82M & 228k \\
+8 & 50 & 47.4ms & 129s & 16.7ms & 9.17ms & 5.9s & 7.87ms & 480k & 8.79M & 264k \\
+8 & 57 & 51.7ms & 133s & 20ms & 10.4ms & 6.67s & 6.45ms & 548k & 9.76M & 300k \\
+8 & 64 & 64.7ms & 157s & 22.3ms & 11.9ms & 7.45s & 9.5ms & 615k & 10.77M & 336k \\
+12 & 8 & 16.5ms & 68.8s & 19ms & 6.32ms & 2.3s & 3.64ms & 355k & 5.04M & 142k \\
+12 & 15 & 33ms & 138s & 36.7ms & 11.9ms & 4.58s & 7.12ms & 666k & 7.34M & 237k \\
+12 & 22 & 45.6ms & 145s & 53.1ms & 17.2ms & 6.37s & 7.4ms & 977k & 9.50M & 332k \\
+12 & 29 & 79.9ms & 202s & 80.1ms & 23.3ms & 8.1s & 11.3ms & 1.29M & 11.62M & 427k \\
+12 & 36 & 106ms & 317s & 110ms & 28.5ms & 10.4s & 10.8ms & 1.60M & 13.72M & 522k \\
+12 & 43 & 123ms & 293s & 118ms & 38.3ms & 12.4s & 12.9ms & 1.91M & 15.85M & 616k \\
+12 & 50 & 136ms & 301s & 119ms & 40.4ms & 14.2s & 14.8ms & 2.22M & 17.94M & 711k \\
+12 & 57 & 105ms & 315s & 158ms & 44.2ms & 15.6s & 15.7ms & 2.53M & 20.02M & 806k \\
+16 & 8 & 95.7ms & 70s & 199ms & 9.49ms & 3.19s & 8.07ms & 532k & 5.88M & 177k \\
+16 & 15 & 163ms & 147s & 361ms & 17.9ms & 5.92s & 11.8ms & 997k & 8.81M & 284k \\
+16 & 22 & 240ms & 283s & 516ms & 25.8ms & 8.93s & 12.6ms & 1.46M & 11.66M & 391k \\
+16 & 29 & 309ms & 315s & 763ms & 51.2ms & 11.4s & 18.5ms & 1.93M & 14.43M & 498k \\
+16 & 36 & 427ms & 302s & 837ms & 41.8ms & 13.8s & 24.9ms & 2.39M & 17.21M & 606k \\
+16 & 43 & 501ms & 451s & 1.17s & 50.8ms & 16.2s & 20.6ms & 2.86M & 19.96M & 713k \\
+\hline
+\end{tabular}%
+}
+\caption{Three-way arity-8 benchmark generated from the completed KoalaBear JSONL shards. The recursive lane is shown to document the cost of proving native WHIR verification inside a WHIR-native outer proof.}
+\label{tab:three-way-a8-scale-json}
+\end{table}

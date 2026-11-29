@@ -6870,6 +6870,7 @@ where
     type F = BabyBear;
     type Expr = EF;
     type Var = EF;
+    type M = RowWindow<'a, EF>;
     type PreprocessedWindow = RowWindow<'a, EF>;
     type MainWindow = RowWindow<'a, EF>;
     type PublicVar = EF;
@@ -6879,8 +6880,8 @@ where
         self.main
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
-        &self.preprocessed
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
+        self.preprocessed
     }
 
     fn is_first_row(&self) -> Self::Expr {

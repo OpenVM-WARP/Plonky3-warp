@@ -16,7 +16,7 @@
 use std::vec::Vec;
 
 use p3_baby_bear::{BabyBear, Poseidon2BabyBear, default_babybear_poseidon2_16};
-use p3_challenger::{CanObserve, DuplexChallenger};
+use p3_challenger::{CanObserve, DuplexChallenger, FieldChallenger};
 use p3_commit::{ExtensionMmcs, Mmcs};
 use p3_dft::Radix2DFTSmallBatch;
 use p3_field::extension::BinomialExtensionField;
@@ -26,11 +26,14 @@ use p3_symmetric::{PaddingFreeSponge, TruncatedPermutation};
 use p3_warp::error::{DeciderError, FinalizerError, VerifierError, WarpError};
 use p3_warp::finalize::{Finalizer, LocalDeciderFinalizer, WitnessFinalizer};
 use p3_warp::{
-    BooleanPesat, CommittedCodeword, MmcsExternalOpeningVerifier, ReedSolomonCode, WarpDecider,
-    WarpParams, WarpProof, WarpProver, WarpRootProver, WarpRootVerifier, WarpVerifier,
+    BooleanPesat, BundledPesat, CommittedCodeword, ExternalCodewordBatchOpeningProver,
+    ExternalCodewordOpeningProver, ExternalCommitmentObserver, ExternalCommittedCodeword,
+    MmcsExternalOpeningVerifier, PesatShape, ReedSolomonCode, WarpDecider, WarpParams, WarpProof,
+    WarpProver, WarpRootProver, WarpRootVerifier, WarpVerifier,
 };
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
+use std::convert::Infallible;
 
 // -----------------------------------------------------------------------------
 // Plonky3 type setup.
@@ -53,6 +56,7 @@ const LOG_HEIGHT: usize = 3;
 const LOG_WITNESS: usize = 5;
 const LOG_INV_RATE: usize = 1;
 const NUM_FRESH: usize = 4;
+const WARP_ARITY_8: usize = 8;
 
 fn make_components() -> (
     MyMmcs,
@@ -89,6 +93,160 @@ fn make_satisfying_witness(seed: u64) -> Vec<F> {
 fn make_params() -> WarpParams {
     // 1 + s + t must be a power of two. Use s = 1, t = 2 → r = 4.
     WarpParams::new(1, 2)
+}
+
+#[derive(Clone, Debug)]
+struct TargetEqualsFirstCellPesat;
+
+impl BundledPesat<F, EF> for TargetEqualsFirstCellPesat {
+    fn shape(&self) -> PesatShape {
+        PesatShape {
+            log_constraints: 0,
+            log_witness: LOG_WITNESS,
+            explicit_len: 1,
+            max_degree: 1,
+        }
+    }
+
+    fn evaluate_bundled(&self, tau_eq: &[EF], z: &[EF]) -> EF {
+        assert_eq!(tau_eq.len(), 1, "single bundled constraint");
+        assert_eq!(z.len(), 1 + (1 << LOG_WITNESS), "z = (x, w)");
+        tau_eq[0] * (z[1] - z[0])
+    }
+
+    fn iter_constraint_polys_at_lerp(
+        &self,
+        b_x_lo: &[EF],
+        b_x_hi: &[EF],
+        w_lo: &[EF],
+        w_hi: &[EF],
+    ) -> Vec<Vec<EF>> {
+        assert_eq!(b_x_lo.len(), 1, "explicit lo");
+        assert_eq!(b_x_hi.len(), 1, "explicit hi");
+        assert_eq!(w_lo.len(), 1 << LOG_WITNESS, "w lo");
+        assert_eq!(w_hi.len(), 1 << LOG_WITNESS, "w hi");
+        let lo = w_lo[0] - b_x_lo[0];
+        let hi = w_hi[0] - b_x_hi[0];
+        vec![vec![lo, hi - lo]]
+    }
+
+    fn bundled_round_poly(&self, b_lo: &[EF], b_hi: &[EF], w_lo: &[EF], w_hi: &[EF]) -> Vec<EF> {
+        let b_x_lo = &b_lo[..1];
+        let b_x_hi = &b_hi[..1];
+        self.iter_constraint_polys_at_lerp(b_x_lo, b_x_hi, w_lo, w_hi)
+            .pop()
+            .unwrap()
+    }
+
+    fn bundled_round_poly_into(
+        &self,
+        b_lo: &[EF],
+        b_hi: &[EF],
+        w_lo: &[EF],
+        w_hi: &[EF],
+        out: &mut Vec<EF>,
+        _scratch: &mut p3_warp::relation::Claim65Scratch<F, EF>,
+    ) {
+        out.clear();
+        out.extend(self.bundled_round_poly(b_lo, b_hi, w_lo, w_hi));
+    }
+
+    fn description(&self) -> Vec<u8> {
+        b"TargetEqualsFirstCellPesat/v1".to_vec()
+    }
+}
+
+struct ExplicitCommittedCodeword {
+    inner: CommittedCodeword<F, MyMmcs>,
+    explicit: Vec<F>,
+}
+
+impl ExternalCommittedCodeword<F> for ExplicitCommittedCodeword {
+    type Commitment = MyComm;
+
+    fn commitment(&self) -> Self::Commitment {
+        self.inner.commitment.clone()
+    }
+
+    fn codeword(&self) -> &[F] {
+        &self.inner.codeword
+    }
+
+    fn witness(&self) -> &[F] {
+        &self.inner.witness
+    }
+
+    fn explicit_instance(&self) -> Option<&[F]> {
+        Some(&self.explicit)
+    }
+}
+
+impl<Challenger> ExternalCommitmentObserver<F, Challenger> for ExplicitCommittedCodeword
+where
+    Challenger: FieldChallenger<F> + CanObserve<MyComm>,
+{
+    fn observe_commitment(&self, challenger: &mut Challenger) {
+        challenger.observe(self.inner.commitment.clone());
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ExplicitOpeningBackend<'a> {
+    mmcs: &'a MyMmcs,
+}
+
+impl ExternalCodewordOpeningProver<F, ExplicitCommittedCodeword> for ExplicitOpeningBackend<'_> {
+    type Proof = MyMtProof;
+    type Error = Infallible;
+
+    fn open(
+        &self,
+        committed: &ExplicitCommittedCodeword,
+        index: usize,
+    ) -> Result<(F, Self::Proof), Self::Error> {
+        let opening =
+            <MyMmcs as Mmcs<F>>::open_batch(self.mmcs, index, &committed.inner.prover_data);
+        let (mut values, proof) = opening.unpack();
+        Ok((values.swap_remove(0)[0], proof))
+    }
+}
+
+impl ExternalCodewordBatchOpeningProver<F, ExplicitCommittedCodeword>
+    for ExplicitOpeningBackend<'_>
+{
+    type BatchProof = Vec<MyMtProof>;
+
+    fn open_batch(
+        &self,
+        committed: &ExplicitCommittedCodeword,
+        indices: &[usize],
+    ) -> Result<(Vec<F>, Self::BatchProof), Self::Error> {
+        let mut values = Vec::with_capacity(indices.len());
+        let mut proofs = Vec::with_capacity(indices.len());
+        for &index in indices {
+            let (value, proof) = self.open(committed, index)?;
+            values.push(value);
+            proofs.push(proof);
+        }
+        Ok((values, proofs))
+    }
+}
+
+fn make_target_witness(seed: u64, target: F) -> Vec<F> {
+    let mut witness = make_satisfying_witness(seed);
+    witness[0] = target;
+    witness
+}
+
+fn commit_explicit_target(
+    prover: &WarpProver<'_, F, EF, MyMmcs, MyDft, TargetEqualsFirstCellPesat>,
+    seed: u64,
+    target: F,
+) -> ExplicitCommittedCodeword {
+    ExplicitCommittedCodeword {
+        inner: prover.commit_witness(make_target_witness(seed, target)),
+        explicit: vec![target],
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -1226,4 +1384,92 @@ fn malformed_batched_opening_proofs_are_rejected_without_panic() {
         ),
         "expected ShiftQueryCount for short accumulator batch proof, got {err:?}"
     );
+}
+
+#[test]
+fn explicit_pesat_arity8_external_batched_chain_accepts_and_binds_instance() {
+    let (mmcs, base_challenger, _boolean_pesat, code) = make_components();
+    let params = make_params();
+    let pesat = TargetEqualsFirstCellPesat;
+    let prover = WarpProver::new(&mmcs, &code, &pesat, params);
+    let verifier = WarpVerifier::new(&mmcs, &code, &pesat, params);
+    let decider = WarpDecider::new(&mmcs, &code, &pesat);
+    let fresh_verifier = MmcsExternalOpeningVerifier::new(&mmcs);
+    let opening_backend = ExplicitOpeningBackend { mmcs: &mmcs };
+    let acc_backend = ExtensionMmcs::<F, EF, MyMmcs>::new(mmcs.clone());
+
+    let fresh1: Vec<ExplicitCommittedCodeword> = (0..WARP_ARITY_8)
+        .map(|i| commit_explicit_target(&prover, 4100 + i as u64, F::from_u64(11 + i as u64)))
+        .collect();
+    let commits1: Vec<MyComm> = fresh1.iter().map(|c| c.commitment()).collect();
+    let mut p_ch1 = base_challenger.clone();
+    let (acc1, proof1) = prover.prove_with_external_committed_accumulator_batched(
+        &mut p_ch1,
+        &opening_backend,
+        &acc_backend,
+        fresh1,
+        vec![],
+    );
+    assert_eq!(proof1.fresh_explicit_instances.len(), WARP_ARITY_8);
+    assert!(proof1.fresh_explicit_instances.iter().all(|x| x.len() == 1));
+
+    let mut v_ch1 = base_challenger.clone();
+    verifier
+        .verify_with_external_committed_accumulator_batched(
+            &mut v_ch1,
+            &fresh_verifier,
+            &acc_backend,
+            &commits1,
+            &[],
+            &acc1.instance,
+            &proof1,
+        )
+        .expect("arity-8 explicit first step must verify");
+
+    let prior_inst1 = acc1.instance.clone();
+    let fresh2: Vec<ExplicitCommittedCodeword> = (0..(WARP_ARITY_8 - 1))
+        .map(|i| commit_explicit_target(&prover, 4200 + i as u64, F::from_u64(31 + i as u64)))
+        .collect();
+    let commits2: Vec<MyComm> = fresh2.iter().map(|c| c.commitment()).collect();
+    let mut p_ch2 = base_challenger.clone();
+    let (acc2, proof2) = prover.prove_with_external_committed_accumulator_batched(
+        &mut p_ch2,
+        &opening_backend,
+        &acc_backend,
+        fresh2,
+        vec![acc1],
+    );
+    assert_eq!(proof2.fresh_explicit_instances.len(), WARP_ARITY_8 - 1);
+
+    let mut v_ch2 = base_challenger.clone();
+    verifier
+        .verify_with_external_committed_accumulator_batched(
+            &mut v_ch2,
+            &fresh_verifier,
+            &acc_backend,
+            &commits2,
+            std::slice::from_ref(&prior_inst1),
+            &acc2.instance,
+            &proof2,
+        )
+        .expect("arity-8 explicit second step must verify");
+
+    decider
+        .decide(&acc2.instance, &acc2.witness)
+        .expect("explicit final accumulator must decide");
+
+    let mut tampered = proof2.clone();
+    tampered.fresh_explicit_instances[0][0] += EF::ONE;
+    let mut v_ch_tampered = base_challenger.clone();
+    verifier
+        .verify_with_external_committed_accumulator_batched(
+            &mut v_ch_tampered,
+            &fresh_verifier,
+            &acc_backend,
+            &commits2,
+            std::slice::from_ref(&prior_inst1),
+            &acc2.instance,
+            &tampered,
+        )
+        .expect_err("tampering with the explicit PESAT instance must be rejected");
 }

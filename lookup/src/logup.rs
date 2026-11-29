@@ -506,8 +506,8 @@ impl LookupProtocol for LogUpGadget {
 
                     // Build the two-row window (current, next) for the main trace.
                     // Wraps around at the trace boundary.
-                    let local_main_row = main.row_slice(i).unwrap();
-                    let next_main_row = main.row_slice((i + 1) % height).unwrap();
+                    let local_main_row = Matrix::row_slice(main, i).unwrap();
+                    let next_main_row = Matrix::row_slice(main, (i + 1) % height).unwrap();
                     let main_rows = VerticalPair::new(
                         RowMajorMatrixView::new_row(&local_main_row),
                         RowMajorMatrixView::new_row(&next_main_row),
@@ -516,8 +516,8 @@ impl LookupProtocol for LogUpGadget {
                     // Same two-row window for the preprocessed trace, if present.
                     let preprocessed_rows_data = preprocessed.as_ref().map(|prep| {
                         (
-                            prep.row_slice(i).unwrap(),
-                            prep.row_slice((i + 1) % height).unwrap(),
+                            Matrix::row_slice(prep, i).unwrap(),
+                            Matrix::row_slice(prep, (i + 1) % height).unwrap(),
                         )
                     });
                     let preprocessed_rows = match preprocessed_rows_data.as_ref() {
