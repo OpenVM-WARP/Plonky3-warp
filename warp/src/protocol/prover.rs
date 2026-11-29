@@ -14,7 +14,7 @@
 //!    tables into a single merged `(f, w, ζ_0, β)`.
 //!
 //! 3. **Codeword + multilinear batching (§7.2 + §8.2).** Commit `f` over
-//!    `EF`. Sample `s` OOD points `ζ_k` and answer with `ν_k = f̂(ζ_k)`.
+//!    `EF`. Squeeze all `s` OOD points `ζ_k`, then observe all answers `ν_k = f̂(ζ_k)`.
 //!    Sample `t` shift queries `x_k`, open the `ℓ` original codewords at
 //!    each. Sample `ξ`, run `log n` rounds of degree-2 sumcheck on
 //!    `eq*(X) · f̂(X) = σ⁽²⁾`.
@@ -47,7 +47,7 @@ use crate::relation::claim_6_5::{
 };
 use crate::relation::{BundledPesat, Claim65Scratch};
 use crate::sumcheck::{SumcheckProof, observe_and_sample};
-use crate::transcript::{bind_protocol, sample_indices};
+use crate::transcript::{bind_step, sample_indices};
 
 use super::WarpParams;
 use super::{
@@ -240,7 +240,7 @@ where
         assert_eq!(beta_len, log_constraints + shape.explicit_len);
 
         // ---------- 1. Bind protocol parameters into the transcript. ----------
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -249,6 +249,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         // ---------- 2. PESAT reduction (§5.10) on fresh witnesses. ----------
@@ -419,17 +420,25 @@ where
         zetas.push(zeta_0.clone());
         nus.push(nu_0);
 
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
         let mut nu_ood = Vec::with_capacity(s);
         for _ in 0..s {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
+            zetas.push(zeta_k);
+        }
+        for zeta_k in &zetas[1..] {
             let zeta_k_pt = Point::<EF>::new(zeta_k.clone());
             let nu_k: EF = f_poly.eval_ext::<F>(&zeta_k_pt);
-            challenger.observe_algebra_element(nu_k);
-            zetas.push(zeta_k);
-            nus.push(nu_k);
             nu_ood.push(nu_k);
+        }
+        for &nu_k in &nu_ood {
+            challenger.observe_algebra_element(nu_k);
+            nus.push(nu_k);
         }
 
         // ---------- 11. §7.2 shift queries (Boolean ζ_k from binary(x_k)). ----------
@@ -820,7 +829,7 @@ where
         assert_eq!(beta_len, log_constraints + shape.explicit_len);
 
         // ---------- 1. Bind protocol parameters into the transcript. ----------
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -829,6 +838,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         // ---------- 2. PESAT reduction (§5.10) on fresh inputs. ----------
@@ -1002,17 +1012,25 @@ where
         zetas.push(zeta_0.clone());
         nus.push(nu_0);
 
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
         let mut nu_ood = Vec::with_capacity(s);
         for _ in 0..s {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
+            zetas.push(zeta_k);
+        }
+        for zeta_k in &zetas[1..] {
             let zeta_k_pt = Point::<EF>::new(zeta_k.clone());
             let nu_k: EF = f_poly.eval_ext::<F>(&zeta_k_pt);
-            challenger.observe_algebra_element(nu_k);
-            zetas.push(zeta_k);
-            nus.push(nu_k);
             nu_ood.push(nu_k);
+        }
+        for &nu_k in &nu_ood {
+            challenger.observe_algebra_element(nu_k);
+            nus.push(nu_k);
         }
 
         // ---------- 11. §7.2 shift queries. ----------
@@ -1290,7 +1308,7 @@ where
         let beta_len = shape.beta_len();
         assert_eq!(beta_len, log_constraints + shape.explicit_len);
 
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -1299,6 +1317,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         for c in &fresh_committed {
@@ -1493,17 +1512,25 @@ where
         zetas.push(zeta_0.clone());
         nus.push(nu_0);
 
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
         let mut nu_ood = Vec::with_capacity(s);
         for _ in 0..s {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
+            zetas.push(zeta_k);
+        }
+        for zeta_k in &zetas[1..] {
             let zeta_k_pt = Point::<EF>::new(zeta_k.clone());
             let nu_k: EF = f_poly.eval_ext::<F>(&zeta_k_pt);
-            challenger.observe_algebra_element(nu_k);
-            zetas.push(zeta_k);
-            nus.push(nu_k);
             nu_ood.push(nu_k);
+        }
+        for &nu_k in &nu_ood {
+            challenger.observe_algebra_element(nu_k);
+            nus.push(nu_k);
         }
 
         let shift_indices = sample_indices::<F, _>(challenger, log_n, t);

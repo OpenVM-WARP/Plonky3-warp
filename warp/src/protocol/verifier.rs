@@ -26,7 +26,7 @@ use crate::code::ReedSolomonCode;
 use crate::error::VerifierError;
 use crate::relation::BundledPesat;
 use crate::sumcheck::verify_sumcheck;
-use crate::transcript::{bind_protocol, sample_indices};
+use crate::transcript::{bind_step, sample_indices};
 
 use super::WarpParams;
 use super::prover::boolean_point;
@@ -210,7 +210,7 @@ where
         }
 
         // ---------- 1. Bind protocol parameters into the transcript. ----------
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -219,6 +219,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         // ---------- 2. Replay observe/sample of rt_0, fresh µ_i, prior accs. ----------
@@ -325,12 +326,18 @@ where
         zetas.push(zeta_0);
         nus.push(proof.nu_0);
 
-        for k in 0..self.params.num_ood {
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
+        for _ in 0..self.params.num_ood {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
-            challenger.observe_algebra_element(proof.nu_ood[k]);
             zetas.push(zeta_k);
+        }
+        for k in 0..self.params.num_ood {
+            challenger.observe_algebra_element(proof.nu_ood[k]);
             nus.push(proof.nu_ood[k]);
         }
 
@@ -625,7 +632,7 @@ where
         }
 
         // ---------- 1. Bind protocol parameters. ----------
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -634,6 +641,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         // ---------- 2. VARIANT: observe each fresh commitment individually. ----------
@@ -744,12 +752,18 @@ where
         zetas.push(zeta_0);
         nus.push(proof.nu_0);
 
-        for k in 0..self.params.num_ood {
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
+        for _ in 0..self.params.num_ood {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
-            challenger.observe_algebra_element(proof.nu_ood[k]);
             zetas.push(zeta_k);
+        }
+        for k in 0..self.params.num_ood {
+            challenger.observe_algebra_element(proof.nu_ood[k]);
             nus.push(proof.nu_ood[k]);
         }
 
@@ -1000,7 +1014,7 @@ where
             return Err(VerifierError::AccumulatorMismatch { field: "nu_ood" });
         }
 
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -1009,6 +1023,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         for c in fresh_commitments {
@@ -1110,12 +1125,18 @@ where
         zetas.push(zeta_0);
         nus.push(proof.nu_0);
 
-        for k in 0..self.params.num_ood {
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
+        for _ in 0..self.params.num_ood {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
-            challenger.observe_algebra_element(proof.nu_ood[k]);
             zetas.push(zeta_k);
+        }
+        for k in 0..self.params.num_ood {
+            challenger.observe_algebra_element(proof.nu_ood[k]);
             nus.push(proof.nu_ood[k]);
         }
 

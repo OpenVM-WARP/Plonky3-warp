@@ -21,6 +21,8 @@ use alloc::vec::Vec;
 use p3_challenger::{CanObserve, FieldChallenger};
 use p3_field::Field;
 
+use crate::code::ReedSolomonEncoding;
+
 /// Absorb the protocol description bytes into the Fiat-Shamir challenger.
 ///
 /// Each input byte is lifted to a base-field element via
@@ -35,7 +37,7 @@ use p3_field::Field;
 /// - `(num_fresh, num_acc)`: the count of fresh instances `ℓ_1` and prior
 ///   accumulators `ℓ_2`.
 /// - `(s, t)`: §7.2 OOD-sample count and shift-query count.
-/// - `(log_n, log_h)`: codeword-length and trace-height logs.
+/// - `(log_n, log_h)`: codeword-length and message-length logs.
 pub fn bind_protocol<F, Ch>(
     challenger: &mut Ch,
     description: &[u8],
@@ -61,6 +63,46 @@ pub fn bind_protocol<F, Ch>(
     for &v in &[num_fresh, num_acc, s, t, log_n, log_h] {
         let bytes = (v as u64).to_le_bytes();
         for b in bytes {
+            challenger.observe(F::from_u8(b));
+        }
+    }
+}
+
+/// Step-level binding: [`bind_protocol`] followed by the Reed-Solomon layout
+/// as `(tag, log_fold)`, each an 8-byte little-endian integer lifted bytewise
+/// (tag 0 systematic, 1 coefficient, 2 Boolean-WHIR; `log_fold` is 0 unless
+/// Boolean-WHIR).
+pub(crate) fn bind_step<F, Ch>(
+    challenger: &mut Ch,
+    description: &[u8],
+    num_fresh: usize,
+    num_acc: usize,
+    s: usize,
+    t: usize,
+    log_n: usize,
+    log_h: usize,
+    encoding: ReedSolomonEncoding,
+) where
+    F: Field,
+    Ch: CanObserve<F>,
+{
+    bind_protocol::<F, _>(
+        challenger,
+        description,
+        num_fresh,
+        num_acc,
+        s,
+        t,
+        log_n,
+        log_h,
+    );
+    let (tag, log_fold) = match encoding {
+        ReedSolomonEncoding::Systematic => (0usize, 0usize),
+        ReedSolomonEncoding::Coefficient => (1, 0),
+        ReedSolomonEncoding::WhirBoolean { log_fold } => (2, log_fold),
+    };
+    for v in [tag, log_fold] {
+        for b in (v as u64).to_le_bytes() {
             challenger.observe(F::from_u8(b));
         }
     }
