@@ -644,6 +644,216 @@ fn test_whir_batched_deferred_with_initial_select_end_to_end() {
     .expect_err("wrong select constraint must fail");
 }
 
+/// Honest base-field deferred proof carrying `claims` openings.
+fn base_deferred_two_claims() -> (
+    TestLegacyWhirPcs,
+    <MyMmcs as p3_commit::Mmcs<F>>::Commitment,
+    crate::pcs::proof::WhirProof<F, EF, MyMmcs>,
+    Vec<(Point<EF>, EF)>,
+) {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let points: Vec<Point<EF>> = (0..2)
+        .map(|_| Point::expand_from_univariate(rng.random(), num_variables))
+        .collect();
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (opened, proof) = pcs.open_deferred(prover_data, &[points.clone()], &mut prover_challenger);
+    let claims: Vec<(Point<EF>, EF)> = points.into_iter().zip(opened[0].iter().copied()).collect();
+    assert_eq!(poly.eval_base(&claims[0].0), claims[0].1);
+    (pcs, commitment, proof, claims)
+}
+
+#[test]
+fn test_whir_deferred_rejects_changed_opening_value() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let point = Point::expand_from_univariate(rng.random(), num_variables);
+    let value = poly.eval_base(&point);
+
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (_, proof) = pcs.open_deferred(prover_data, &[vec![point.clone()]], &mut prover_challenger);
+
+    let mut ok = challenger();
+    pcs.verify_deferred(
+        &commitment,
+        &[vec![(point.clone(), value)]],
+        &proof,
+        &mut ok,
+    )
+    .expect("honest base deferred verification");
+
+    let mut bad = challenger();
+    pcs.verify_deferred(
+        &commitment,
+        &[vec![(point, value + EF::ONE)]],
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed opening value must be rejected");
+}
+
+#[test]
+fn test_whir_extension_deferred_rejects_changed_opening_value() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<EF> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let point = Point::expand_from_univariate(rng.random(), num_variables);
+    let value = poly.eval_ext::<F>(&point);
+
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_extension_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (_, proof) =
+        pcs.open_extension_deferred(prover_data, &[vec![point.clone()]], &mut prover_challenger);
+
+    let mut bad = challenger();
+    pcs.verify_extension_deferred(
+        &commitment,
+        &[vec![(point.clone(), value + EF::ONE)]],
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed extension opening value must be rejected");
+
+    // The same proof verifies when every claim is honest, through the
+    // after-commitment entry point as well.
+    let mut ok = challenger();
+    let parsed = pcs
+        .parse_initial_commitment(&commitment, &proof, &mut ok)
+        .expect("commitment replay");
+    pcs.verify_deferred_after_commitment(&parsed, &[vec![(point.clone(), value)]], &proof, &mut ok)
+        .expect("honest extension deferred verification");
+
+    let mut bad = challenger();
+    let parsed = pcs
+        .parse_initial_commitment(&commitment, &proof, &mut bad)
+        .expect("commitment replay");
+    pcs.verify_deferred_after_commitment(
+        &parsed,
+        &[vec![(point, value + EF::ONE)]],
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed value must be rejected after commitment");
+}
+
+#[test]
+fn test_whir_deferred_two_claims_reject_changed_second_value() {
+    let (pcs, commitment, proof, claims) = base_deferred_two_claims();
+
+    let mut ok = challenger();
+    pcs.verify_deferred(&commitment, &[claims.clone()], &proof, &mut ok)
+        .expect("honest two-claim verification");
+
+    let mut changed = claims.clone();
+    changed[1].1 += EF::ONE;
+    let mut bad = challenger();
+    pcs.verify_deferred(&commitment, &[changed], &proof, &mut bad)
+        .expect_err("changing only the second claim value must be rejected");
+
+    let mut changed = claims.clone();
+    changed[0].1 += EF::ONE;
+    let mut bad = challenger();
+    pcs.verify_deferred(&commitment, &[changed], &proof, &mut bad)
+        .expect_err("changing only the first claim value must be rejected");
+
+    let mut swapped = claims;
+    swapped.swap(0, 1);
+    let mut bad = challenger();
+    pcs.verify_deferred(&commitment, &[swapped], &proof, &mut bad)
+        .expect_err("reordering claims must be rejected");
+}
+
+#[test]
+fn test_whir_extension_deferred_two_claims_reject_changed_second_value() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<EF> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let points: Vec<Point<EF>> = (0..2)
+        .map(|_| Point::expand_from_univariate(rng.random(), num_variables))
+        .collect();
+
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_extension_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (opened, proof) =
+        pcs.open_extension_deferred(prover_data, &[points.clone()], &mut prover_challenger);
+    let claims: Vec<(Point<EF>, EF)> = points.into_iter().zip(opened[0].iter().copied()).collect();
+
+    let mut ok = challenger();
+    pcs.verify_extension_deferred(&commitment, &[claims.clone()], &proof, &mut ok)
+        .expect("honest two-claim extension verification");
+
+    let mut changed = claims;
+    changed[1].1 += EF::ONE;
+    let mut bad = challenger();
+    pcs.verify_extension_deferred(&commitment, &[changed], &proof, &mut bad)
+        .expect_err("changing only the second claim value must be rejected");
+}
+
+#[test]
+fn test_whir_batched_deferred_rejects_changed_opening_value_and_empty_oracles() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let point = Point::expand_from_univariate(rng.random(), num_variables);
+    let value = poly.eval_base(&point);
+
+    let mut commit_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut commit_challenger);
+    let mut prover_challenger = challenger();
+    let proof = pcs
+        .open_grouped_batched_deferred(
+            vec![WhirBatchedDeferredProverOracle::Base {
+                coeff: EF::ONE,
+                data: prover_data,
+            }],
+            point.clone(),
+            value,
+            &mut prover_challenger,
+        )
+        .expect("batched proof");
+
+    let oracle = WhirBatchedDeferredVerifierOracle::Base {
+        coeff: EF::ONE,
+        commitment,
+    };
+    let mut ok = challenger();
+    pcs.verify_batched_deferred(
+        core::slice::from_ref(&oracle),
+        point.clone(),
+        value,
+        &proof,
+        &mut ok,
+    )
+    .expect("honest batched verification");
+
+    let mut bad = challenger();
+    pcs.verify_batched_deferred(
+        core::slice::from_ref(&oracle),
+        point.clone(),
+        value + EF::ONE,
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed batched opening value must be rejected");
+
+    let mut empty = challenger();
+    pcs.verify_batched_deferred(&[], point, value, &proof, &mut empty)
+        .expect_err("an empty oracle list must be an error, not a panic");
+}
+
 #[test]
 fn test_whir_linear_sigma_rejects_tampered_reduction() {
     let num_variables = 4;

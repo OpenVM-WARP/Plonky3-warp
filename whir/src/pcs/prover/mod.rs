@@ -26,6 +26,35 @@ use crate::pcs::committer::writer::commit_extension;
 use crate::pcs::proof::{QueryOpening, WhirProof};
 use crate::pcs::utils::get_challenge_stir_queries_with_samples;
 
+/// Absorb the initial equality and select claims into the transcript.
+///
+/// Called by prover and verifier at the same position, right before the
+/// constraint-batching challenge is sampled, so that every claimed point and
+/// value (and the number of claims) is bound before the challenge is known.
+///
+/// Order: `|eq|`, then for each eq claim its point and value, then `|select|`,
+/// then for each select claim its variable and value.
+pub(crate) fn observe_initial_claims<F, EF, Challenger>(
+    challenger: &mut Challenger,
+    statement: &EqStatement<EF>,
+    initial_select: &SelectStatement<F, EF>,
+) where
+    F: Field,
+    EF: ExtensionField<F>,
+    Challenger: FieldChallenger<F>,
+{
+    challenger.observe_algebra_element(EF::from_usize(statement.len()));
+    for (point, value) in statement.iter() {
+        challenger.observe_algebra_slice(point.as_slice());
+        challenger.observe_algebra_element(*value);
+    }
+    challenger.observe_algebra_element(EF::from_usize(initial_select.len()));
+    for (var, value) in initial_select.iter() {
+        challenger.observe_algebra_element(EF::from(*var));
+        challenger.observe_algebra_element(*value);
+    }
+}
+
 /// Per-round prover state with the Merkle authentication shapes
 /// baked in for the WHIR commitment scheme.
 pub type WhirExtMerkleProverData<EF, F, MT> =
@@ -366,6 +395,7 @@ where
         folding_factor: usize,
         pow_bits: usize,
     ) -> (SumcheckProver<F, EF>, Point<EF>) {
+        observe_initial_claims(challenger, statement, initial_select);
         let constraint = Constraint::new(
             challenger.sample_algebra_element(),
             statement.num_variables(),

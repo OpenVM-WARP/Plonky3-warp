@@ -1,5 +1,6 @@
 //! Adapter implementing the multilinear PCS trait for the WHIR protocol.
 
+use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -1505,7 +1506,6 @@ where
         challenger: &mut Challenger,
     ) -> Result<(), VerifierError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
@@ -1529,11 +1529,19 @@ where
     where
         Challenger: CanObserve<MT::Commitment>,
     {
-        assert_eq!(
-            opening_claims.len(),
-            1,
-            "WHIR currently supports verifying a single polynomial"
-        );
+        if opening_claims.len() != 1 {
+            return Err(VerifierError::MalformedProof {
+                details: "WHIR currently supports verifying a single polynomial".to_string(),
+            });
+        }
+        if opening_claims[0]
+            .iter()
+            .any(|(point, _)| point.num_variables() != self.config.num_variables)
+        {
+            return Err(VerifierError::MalformedProof {
+                details: "opening point arity does not match the committed polynomial".to_string(),
+            });
+        }
 
         let mut eq_statement = EqStatement::initialize(self.config.num_variables);
         for (point, value) in &opening_claims[0] {
@@ -1556,7 +1564,6 @@ where
         challenger: &mut Challenger,
     ) -> Result<(), VerifierError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
@@ -1610,6 +1617,17 @@ where
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
+        if oracles.is_empty() {
+            return Err(VerifierError::MalformedProof {
+                details: "batched initial oracle list is empty".to_string(),
+            });
+        }
+        if opening_point.num_variables() != self.config.num_variables {
+            return Err(VerifierError::MalformedProof {
+                details: "opening point arity does not match the committed polynomial".to_string(),
+            });
+        }
+
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
 
@@ -1684,7 +1702,6 @@ where
         reduction_pow_bits: usize,
     ) -> Result<LinearSigmaOpeningClaim<EF>, WhirLinearSigmaError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
@@ -1715,7 +1732,6 @@ where
         challenger: &mut Challenger,
     ) -> Result<ParsedCommitment<EF, MT::Commitment>, VerifierError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
     {
         let ds: DomainSeparator<EF, F> = self.build_domain_separator();
@@ -1724,10 +1740,6 @@ where
         let commitment_reader = CommitmentReader::new(&self.config);
         let parsed_commitment = commitment_reader
             .parse_commitment::<DIGEST_ELEMS, MT>(commitment, proof, challenger)?;
-        if &parsed_commitment.root != commitment {
-            return Err(VerifierError::CommitmentMismatch);
-        }
-
         Ok(parsed_commitment)
     }
 }
@@ -1739,7 +1751,6 @@ where
     EF: ExtensionField<F> + TwoAdicField,
     Dft: TwoAdicSubgroupDft<F>,
     MT: Mmcs<F>,
-    MT::Commitment: PartialEq,
     Challenger: FieldChallenger<F>
         + GrindingChallenger<Witness = F>
         + CanSampleUniformBits<F>

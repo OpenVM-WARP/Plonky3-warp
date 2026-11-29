@@ -22,6 +22,7 @@ use super::utils::get_challenge_stir_queries;
 use crate::alloc::string::ToString;
 use crate::parameters::{RoundConfig, WhirConfig};
 use crate::pcs::proof::{QueryOpening, WhirProof};
+use crate::pcs::prover::observe_initial_claims;
 
 pub mod errors;
 
@@ -101,12 +102,14 @@ where
         Challenger: CanObserve<MT::Commitment>,
     {
         statement.concatenate(&parsed_commitment.ood_statement);
+        let initial_select = SelectStatement::initialize(self.num_variables);
+        observe_initial_claims(challenger, &statement, &initial_select);
         let initial_constraint = Constraint::new(
             challenger.sample_algebra_element(),
             statement.num_variables(),
             vec![
                 Statements::Eq(statement),
-                Statements::Select(SelectStatement::initialize(self.num_variables)),
+                Statements::Select(initial_select),
             ],
         );
         let mut claimed_eval = EF::ZERO;
@@ -306,11 +309,20 @@ where
     where
         Challenger: CanObserve<MT::Commitment>,
     {
-        assert_eq!(
-            statement.num_variables(),
-            initial_select.num_variables(),
-            "initial WHIR eq/select arity mismatch"
-        );
+        if initial_oracles.is_empty() {
+            return Err(VerifierError::MalformedProof {
+                details: "batched initial oracle list is empty".to_string(),
+            });
+        }
+        if statement.num_variables() != initial_select.num_variables() {
+            return Err(VerifierError::MalformedProof {
+                details: format!(
+                    "initial select arity {} does not match eq statement arity {}",
+                    initial_select.num_variables(),
+                    statement.num_variables()
+                ),
+            });
+        }
 
         if proof.initial_ood_answers.len() != self.commitment_ood_samples {
             return Err(VerifierError::InitialOodAnswerCountMismatch {
@@ -341,6 +353,7 @@ where
         }
 
         statement.concatenate(&initial_ood_statement);
+        observe_initial_claims(challenger, &statement, &initial_select);
         let initial_constraint = Constraint::new(
             challenger.sample_algebra_element(),
             statement.num_variables(),
@@ -593,8 +606,16 @@ where
 
         let folds = answers
             .into_iter()
-            .map(|answer| Poly::new(answer).eval_ext::<F>(&query_randomness))
-            .collect();
+            .map(|answer| {
+                // Reject a malformed answer instead of letting `Poly` panic.
+                if answer.len() != 1 << query_randomness.num_variables() {
+                    return Err(VerifierError::MalformedProof {
+                        details: "opened row width does not match the folding factor".to_string(),
+                    });
+                }
+                Ok(Poly::new(answer).eval_ext::<F>(&query_randomness))
+            })
+            .collect::<Result<Vec<_>, VerifierError>>()?;
         let stir_constraints = stir_challenges_indexes
             .iter()
             .map(|&index| params.folded_domain_gen.exp_u64(index as u64))
@@ -659,8 +680,16 @@ where
 
         let folds = answers
             .into_iter()
-            .map(|answer| Poly::new(answer).eval_ext::<F>(&query_randomness))
-            .collect();
+            .map(|answer| {
+                // Reject a malformed answer instead of letting `Poly` panic.
+                if answer.len() != 1 << query_randomness.num_variables() {
+                    return Err(VerifierError::MalformedProof {
+                        details: "opened row width does not match the folding factor".to_string(),
+                    });
+                }
+                Ok(Poly::new(answer).eval_ext::<F>(&query_randomness))
+            })
+            .collect::<Result<Vec<_>, VerifierError>>()?;
         let stir_constraints = stir_challenges_indexes
             .iter()
             .map(|&index| params.folded_domain_gen.exp_u64(index as u64))
