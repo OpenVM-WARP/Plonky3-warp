@@ -325,14 +325,14 @@ mod tests {
 
         // Check first row (scope the borrow)
         {
-            let row0 = matrix.row_slice(0).unwrap();
+            let row0 = p3_matrix::Matrix::row_slice(&matrix, 0).unwrap();
             assert_eq!(row0[0], F::from_u64(1)); // value
         }
 
         // Check last original row (scope the borrow)
         {
             let last_original_row = n - 1;
-            let row_last = matrix.row_slice(last_original_row).unwrap();
+            let row_last = p3_matrix::Matrix::row_slice(&matrix, last_original_row).unwrap();
             assert_eq!(row_last[0], F::from_u64(n as u64)); // value
         }
 
@@ -343,8 +343,8 @@ mod tests {
 
         // Check the correctness of preprocessed values.
         let preprocessed = air.preprocessed_trace().unwrap();
-        let row0 = preprocessed.row_slice(0).unwrap();
-        let last_row = preprocessed.row_slice(n - 1).unwrap();
+        let row0 = p3_matrix::Matrix::row_slice(&preprocessed, 0).unwrap();
+        let last_row = p3_matrix::Matrix::row_slice(&preprocessed, n - 1).unwrap();
         // Layout: [active, ext_mult, index, value]
         assert_eq!(row0[0], F::ONE); // active
         assert_eq!(row0[1], F::ONE); // ext_mult
@@ -389,20 +389,20 @@ mod tests {
 
         // Check first row (scope the borrow)
         {
-            let row0 = matrix.row_slice(0).unwrap();
+            let row0 = p3_matrix::Matrix::row_slice(&matrix, 0).unwrap();
             assert_eq!(row0[0], F::from_u64(1)); // value
         }
 
         // Check last original row (scope the borrow)
         {
             let last_original_row = n - 1;
-            let row_last = matrix.row_slice(last_original_row).unwrap();
+            let row_last = p3_matrix::Matrix::row_slice(&matrix, last_original_row).unwrap();
             assert_eq!(row_last[0], F::from_u64(n as u64)); // value
         }
         // Check padded rows (scope the borrow)
         {
             for i in n..matrix.height() {
-                let row = matrix.row_slice(i).unwrap();
+                let row = p3_matrix::Matrix::row_slice(&matrix, i).unwrap();
                 assert_eq!(row[0], F::ZERO); // value
             }
         }
@@ -416,7 +416,7 @@ mod tests {
         let preprocessed = air.preprocessed_trace().unwrap();
         assert!(preprocessed.height() == 8);
         for i in 0..n {
-            let row = preprocessed.row_slice(i).unwrap();
+            let row = p3_matrix::Matrix::row_slice(&preprocessed, i).unwrap();
             // Layout: [active, ext_mult, index, value]
             assert_eq!(row[0], F::ONE); // active
             assert_eq!(row[1], F::ONE); // ext_mult
@@ -424,7 +424,7 @@ mod tests {
             assert_eq!(row[3], F::from_usize(i + 1)); // public value
         }
         for i in n..preprocessed.height() {
-            let row = preprocessed.row_slice(i).unwrap();
+            let row = p3_matrix::Matrix::row_slice(&preprocessed, i).unwrap();
             assert_eq!(row[0], F::ZERO); // padding
             assert_eq!(row[1], F::ZERO); // padding
             assert_eq!(row[2], F::ZERO); // padding
@@ -481,14 +481,14 @@ mod tests {
 
         // Check first row - extension field coefficients (scope the borrow)
         {
-            let row0 = matrix.row_slice(0).unwrap();
+            let row0 = p3_matrix::Matrix::row_slice(&matrix, 0).unwrap();
             let a_coeffs = a.as_basis_coefficients_slice();
             assert_eq!(&row0[0..4], a_coeffs);
         }
 
         // Check second row (scope the borrow)
         {
-            let row1 = matrix.row_slice(1).unwrap();
+            let row1 = p3_matrix::Matrix::row_slice(&matrix, 1).unwrap();
             let b_coeffs = b.as_basis_coefficients_slice();
             assert_eq!(&row1[0..4], b_coeffs);
         }
@@ -499,8 +499,8 @@ mod tests {
             setup_preprocessed(&config, &air, log2_ceil_usize(matrix.height())).unwrap();
 
         let prep = air.preprocessed_trace().unwrap();
-        let row0 = prep.row_slice(0).unwrap();
-        let last_row = prep.row_slice(1).unwrap();
+        let row0 = p3_matrix::Matrix::row_slice(&prep, 0).unwrap();
+        let last_row = p3_matrix::Matrix::row_slice(&prep, 1).unwrap();
         // Layout: [active, ext_mult, index, value[0..D]]
         assert_eq!(row0[0], F::ONE); // active
         assert_eq!(row0[1], F::ONE); // ext_mult
