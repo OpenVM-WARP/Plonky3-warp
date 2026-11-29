@@ -17,6 +17,18 @@
 //! recursive circuit; it remains the separate accumulation pipeline being
 //! compared against recursive aggregation.
 //!
+//! The legacy three-way mode's independent lane proves evaluation claims at
+//! random points, not Booleanity, so it is not the same statement as the WARP lane;
+//! its in-fork recursive lane is experimental.
+//!
+//! `P3_WARP_PESAT_COMPARE=1` runs the like-for-like Boolean comparison instead: for
+//! each `(P3_WARP_SUMCHECK_K, P3_WARP_SUMCHECK_N)` it proves "every witness is
+//! Boolean" with N independent WHIR proofs (`independent_whir_boolean`: commit,
+//! degree-3 Boolean sumcheck, one WHIR opening each) and with the WARP terminal lane
+//! (`warp_terminal`) on identical witnesses, and appends one JSON row per lane to
+//! `P3_WARP_PESAT_JSON`. Sampling uses `P3_WARP_WHIR_ROOT_COMPARE_ITERS` and
+//! `P3_WARP_WHIR_ROOT_COMPARE_WARMUP`; the mode needs no recursive feature.
+//!
 //! The WARP lane runs `p3_warp::WarpTerminalSystem` over KoalaBear: each step
 //! accumulates fresh Boolean codewords (stacked `rt_0` commitment, twin-constraint
 //! and batching sumchecks, accumulator committed in WHIR's first-round layout) with
@@ -113,6 +125,8 @@ use p3_recursion::pcs::whir::{
     WhirProofVerificationInput, WhirProofVerificationTargets, verify_native_whir_proof_circuit,
 };
 use p3_symmetric::{MerkleCap, PaddingFreeSponge, Permutation, TruncatedPermutation};
+use p3_warp::sumcheck::{SumcheckProof, verify_sumcheck};
+use p3_warp::terminal::boolean_sumcheck;
 use p3_warp::{
     AccumulatorInstance, BooleanPesat, ReedSolomonCode, WarpParams, WarpTerminalConfig,
     WarpTerminalProof, WarpTerminalSystem,
@@ -3458,6 +3472,458 @@ fn print_recursive_whir_only(num_variable_cases: &[usize], n_values: &[usize]) {
     eprintln!();
 }
 
+// ---------------------------------------------------------------------------
+// PESAT comparison: N independent WHIR Boolean proofs vs WARP terminal.
+// ---------------------------------------------------------------------------
+
+/// One independent Boolean-relation proof: a WHIR commitment to `w`, the
+/// degree-3 sumcheck of `sum_c eq(beta, c) w[c] (w[c] - 1) = 0`, the claimed
+/// `v = MLE(w)(r)`, and one WHIR opening proof of `(r, v)`.
+#[derive(Serialize)]
+struct IndependentBooleanProof {
+    commitment: MyCommitment,
+    sumcheck: SumcheckProof<EF>,
+    message_eval: EF,
+    whir: MyWhirProof,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct IndependentProvePhases {
+    commit: Duration,
+    sumcheck: Duration,
+    open: Duration,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct IndependentVerifyPhases {
+    parse_commitment: Duration,
+    sumcheck: Duration,
+    open: Duration,
+}
+
+/// How the independent prover treats a witness that may not be Boolean.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IndependentProveMode {
+    /// Claim a zero sum; fail if the witness is not Boolean.
+    Honest,
+    /// Claim the actual (non-zero) sum and run the sumcheck on it, as a prover
+    /// following the protocol on a false statement would. Only used by the
+    /// untimed negative check.
+    ClaimActualSum,
+}
+
+fn prove_independent_boolean(
+    fixture: &WarpKernelFixture,
+    witness: &[F],
+    mode: IndependentProveMode,
+) -> Result<(IndependentBooleanProof, IndependentProvePhases), String> {
+    let num_variables = fixture.code.log_msg_len();
+    let mut challenger = BenchChallenger::new();
+
+    let start = Instant::now();
+    let (commitment, prover_data) = fixture
+        .pcs
+        .commit_deferred(RowMajorMatrix::new(witness.to_vec(), 1), &mut challenger);
+    let commit = start.elapsed();
+
+    let start = Instant::now();
+    let beta: Vec<EF> = (0..num_variables)
+        .map(|_| challenger.sample_algebra_element())
+        .collect();
+    let message: Vec<EF> = witness.iter().map(|&value| EF::from(value)).collect();
+    let claimed_sum = match mode {
+        IndependentProveMode::Honest => EF::ZERO,
+        IndependentProveMode::ClaimActualSum => Poly::new_from_point(&beta, EF::ONE)
+            .as_slice()
+            .iter()
+            .zip(&message)
+            .map(|(&weight, &value)| weight * value * (value - EF::ONE))
+            .sum(),
+    };
+    let (sumcheck, r_fin, final_claim, message_eval) =
+        boolean_sumcheck::<F, EF, _>(&beta, claimed_sum, &message, &mut challenger)
+            .map_err(|err| format!("Boolean sumcheck: {err}"))?;
+    if Point::eval_eq(&beta, &r_fin) * message_eval * (message_eval - EF::ONE) != final_claim {
+        return Err("Boolean sumcheck final claim mismatch".to_string());
+    }
+    challenger.observe_algebra_element(message_eval);
+    let sumcheck_time = start.elapsed();
+
+    let start = Instant::now();
+    let (opened, whir) =
+        fixture
+            .pcs
+            .open_deferred(prover_data, &[vec![Point::new(r_fin)]], &mut challenger);
+    let open = start.elapsed();
+    if opened.first().and_then(|values| values.first()) != Some(&message_eval) {
+        return Err("WHIR opening disagrees with the sumcheck message evaluation".to_string());
+    }
+
+    Ok((
+        IndependentBooleanProof {
+            commitment,
+            sumcheck,
+            message_eval,
+            whir,
+        },
+        IndependentProvePhases {
+            commit,
+            sumcheck: sumcheck_time,
+            open,
+        },
+    ))
+}
+
+fn verify_independent_boolean(
+    fixture: &WarpKernelFixture,
+    proof: &IndependentBooleanProof,
+) -> Result<IndependentVerifyPhases, String> {
+    let num_variables = fixture.code.log_msg_len();
+    let mut challenger = BenchChallenger::new();
+
+    let start = Instant::now();
+    let parsed = fixture
+        .pcs
+        .parse_initial_commitment(&proof.commitment, &proof.whir, &mut challenger)
+        .map_err(|err| format!("WHIR commitment rejected: {err}"))?;
+    let parse_commitment = start.elapsed();
+
+    let start = Instant::now();
+    let beta: Vec<EF> = (0..num_variables)
+        .map(|_| challenger.sample_algebra_element())
+        .collect();
+    let (r_fin, final_claim) = verify_sumcheck::<F, EF, _>(
+        &proof.sumcheck,
+        &mut challenger,
+        EF::ZERO,
+        num_variables,
+        3,
+        "independent-boolean",
+    )
+    .map_err(|err| format!("Boolean sumcheck rejected: {err}"))?;
+    let v = proof.message_eval;
+    if Point::eval_eq(&beta, r_fin.as_slice()) * v * (v - EF::ONE) != final_claim {
+        return Err("Boolean sumcheck final claim mismatch".to_string());
+    }
+    challenger.observe_algebra_element(v);
+    let sumcheck = start.elapsed();
+
+    let start = Instant::now();
+    fixture
+        .pcs
+        .verify_deferred_after_commitment(
+            &parsed,
+            &[vec![(r_fin, v)]],
+            &proof.whir,
+            &mut challenger,
+        )
+        .map_err(|err| format!("WHIR opening rejected: {err}"))?;
+    let open = start.elapsed();
+
+    Ok(IndependentVerifyPhases {
+        parse_commitment,
+        sumcheck,
+        open,
+    })
+}
+
+/// N independent proofs, sequential over the instances (each WHIR call is
+/// internally rayon-parallel), one fresh challenger per instance. Same policy
+/// as the legacy independent lane.
+fn prove_n_independent_boolean(
+    fixture: &WarpKernelFixture,
+    witnesses: &[Vec<F>],
+) -> (Vec<IndependentBooleanProof>, IndependentProvePhases) {
+    let mut proofs = Vec::with_capacity(witnesses.len());
+    let mut total = IndependentProvePhases::default();
+    for witness in witnesses {
+        let (proof, phases) =
+            prove_independent_boolean(fixture, witness, IndependentProveMode::Honest)
+                .expect("independent Boolean proof");
+        total.commit += phases.commit;
+        total.sumcheck += phases.sumcheck;
+        total.open += phases.open;
+        proofs.push(proof);
+    }
+    (proofs, total)
+}
+
+fn verify_n_independent_boolean(
+    fixture: &WarpKernelFixture,
+    proofs: &[IndependentBooleanProof],
+) -> Result<IndependentVerifyPhases, String> {
+    let mut total = IndependentVerifyPhases::default();
+    for (i, proof) in proofs.iter().enumerate() {
+        let phases = verify_independent_boolean(fixture, proof)
+            .map_err(|err| format!("independent proof {i}: {err}"))?;
+        total.parse_commitment += phases.parse_commitment;
+        total.sumcheck += phases.sumcheck;
+        total.open += phases.open;
+    }
+    Ok(total)
+}
+
+/// Untimed setup check: the independent verifier accepts an honest proof and
+/// rejects both a tampered proof and the proof of a non-Boolean witness.
+fn check_independent_boolean_negative(fixture: &WarpKernelFixture, witness: &[F]) {
+    let (honest, _) = prove_independent_boolean(fixture, witness, IndependentProveMode::Honest)
+        .expect("honest independent proof");
+    verify_independent_boolean(fixture, &honest).expect("honest independent proof must verify");
+
+    let mut bad_witness = witness.to_vec();
+    bad_witness[0] = F::TWO;
+    assert!(
+        prove_independent_boolean(fixture, &bad_witness, IndependentProveMode::Honest).is_err(),
+        "honest prover must refuse a non-Boolean witness"
+    );
+    let (forged, _) =
+        prove_independent_boolean(fixture, &bad_witness, IndependentProveMode::ClaimActualSum)
+            .expect("protocol-following proof of a false statement");
+    assert!(
+        verify_independent_boolean(fixture, &forged).is_err(),
+        "independent verifier accepted a non-Boolean witness"
+    );
+
+    let mut tampered = honest;
+    tampered.message_eval += EF::ONE;
+    assert!(
+        verify_independent_boolean(fixture, &tampered).is_err(),
+        "independent verifier accepted a tampered message evaluation"
+    );
+}
+
+fn median_of(samples: &mut [Duration]) -> Duration {
+    duration_stats(samples).median
+}
+
+fn pesat_common_fields(lane: &str, k: usize, n: usize, samples: usize, warmup: usize) -> String {
+    format!(
+        concat!(
+            "\"lane\":\"{}\",",
+            "\"field\":\"KoalaBear\",",
+            "\"k\":{},",
+            "\"n\":{},",
+            "\"security_level\":{},",
+            "\"threads\":{},",
+            "\"samples\":{},",
+            "\"warmup\":{},",
+            "\"whir_soundness\":\"{}\",",
+            "\"log_inv_rate\":{},",
+            "\"folding_factor\":{},",
+            "\"pow_bits\":0"
+        ),
+        lane,
+        k,
+        n,
+        whir_security_level(),
+        current_num_threads(),
+        samples,
+        warmup,
+        whir_soundness_label(whir_soundness_type()),
+        LOG_INV_RATE,
+        whir_folding_factor(),
+    )
+}
+
+fn run_pesat_compare(num_variable_cases: &[usize], n_values: &[usize]) {
+    let iterations = parse_usize_env("P3_WARP_WHIR_ROOT_COMPARE_ITERS", 1).max(1);
+    let warmup = parse_usize_env("P3_WARP_WHIR_ROOT_COMPARE_WARMUP", 1);
+    let json_path = env::var("P3_WARP_PESAT_JSON")
+        .ok()
+        .filter(|path| !path.is_empty());
+    let arity = warp_fresh_per_step();
+    eprintln!();
+    eprintln!("=== PESAT comparison: N independent WHIR Boolean proofs vs WARP terminal ===");
+    eprintln!(
+        "    Both lanes prove: every witness is Boolean. Medians over {iterations} sample(s), {warmup} warmup; lane order alternates."
+    );
+    if let Some(path) = &json_path {
+        eprintln!("    JSONL rows (appended): {path}");
+    }
+
+    for &k in num_variable_cases {
+        for &n in n_values {
+            if n < arity || (n - arity) % (arity - 1) != 0 {
+                eprintln!("    skip k={k} N={n}: invalid WARP N for arity {arity}");
+                continue;
+            }
+            let fixture = make_warp_fixture(k);
+            let witnesses = make_boolean_witnesses(k, n);
+            let steps = step_plan(n, arity).len();
+
+            // Untimed negative check (once per k, on the first witness).
+            check_independent_boolean_negative(&fixture, &witnesses[0]);
+
+            let mut ind_prove = Vec::with_capacity(iterations);
+            let mut ind_commit = Vec::with_capacity(iterations);
+            let mut ind_sumcheck = Vec::with_capacity(iterations);
+            let mut ind_open = Vec::with_capacity(iterations);
+            let mut warp_prove = Vec::with_capacity(iterations);
+            let mut warp_acc = Vec::with_capacity(iterations);
+            let mut warp_term = Vec::with_capacity(iterations);
+            let mut last_ind = None;
+            let mut last_warp = None;
+
+            for sample in 0..warmup + iterations {
+                let measured = sample >= warmup;
+                let independent_first = sample % 2 == 0;
+                for lane_is_independent in [independent_first, !independent_first] {
+                    if lane_is_independent {
+                        let start = Instant::now();
+                        let (proofs, phases) = prove_n_independent_boolean(&fixture, &witnesses);
+                        let elapsed = start.elapsed();
+                        if measured {
+                            ind_prove.push(elapsed);
+                            ind_commit.push(phases.commit);
+                            ind_sumcheck.push(phases.sumcheck);
+                            ind_open.push(phases.open);
+                        }
+                        last_ind = Some(proofs);
+                    } else {
+                        let start = Instant::now();
+                        let (bundle, phases) =
+                            build_warp_terminal_bundle_with_phases(&fixture, &witnesses);
+                        let elapsed = start.elapsed();
+                        if measured {
+                            warp_prove.push(elapsed);
+                            warp_acc.push(phases.vacc_total);
+                            warp_term.push(phases.terminal_prove);
+                        }
+                        last_warp = Some((bundle, phases));
+                    }
+                }
+            }
+            let ind_proofs = last_ind.expect("independent proofs");
+            let (bundle, warp_phases) = last_warp.expect("WARP bundle");
+
+            let mut ind_verify = Vec::with_capacity(iterations);
+            let mut ind_parse = Vec::with_capacity(iterations);
+            let mut ind_vsumcheck = Vec::with_capacity(iterations);
+            let mut ind_vopen = Vec::with_capacity(iterations);
+            let mut warp_verify = Vec::with_capacity(iterations);
+            let mut warp_replay = Vec::with_capacity(iterations);
+            let mut warp_tverify = Vec::with_capacity(iterations);
+            for sample in 0..warmup + iterations {
+                let measured = sample >= warmup;
+                let independent_first = sample % 2 == 0;
+                for lane_is_independent in [independent_first, !independent_first] {
+                    if lane_is_independent {
+                        let start = Instant::now();
+                        let phases = verify_n_independent_boolean(&fixture, &ind_proofs)
+                            .expect("verify independent Boolean proofs");
+                        let elapsed = start.elapsed();
+                        if measured {
+                            ind_verify.push(elapsed);
+                            ind_parse.push(phases.parse_commitment);
+                            ind_vsumcheck.push(phases.sumcheck);
+                            ind_vopen.push(phases.open);
+                        }
+                    } else {
+                        let start = Instant::now();
+                        let phases = verify_warp_terminal_bundle_with_phases(&fixture, &bundle);
+                        let elapsed = start.elapsed();
+                        if measured {
+                            warp_verify.push(elapsed);
+                            warp_replay.push(phases.verify_steps);
+                            warp_tverify.push(phases.terminal_verify);
+                        }
+                    }
+                }
+            }
+
+            let ind_bytes = serialized_len(&ind_proofs, "independent Boolean proofs");
+            let per_proof: Vec<usize> = ind_proofs
+                .iter()
+                .map(|proof| serialized_len(proof, "independent Boolean proof"))
+                .collect();
+            let per_proof_min = per_proof.iter().copied().min().unwrap_or(0);
+            let per_proof_max = per_proof.iter().copied().max().unwrap_or(0);
+            let per_proof_mean = per_proof.iter().sum::<usize>() as f64 / per_proof.len() as f64;
+            let sizes = warp_proof_size_breakdown(&bundle);
+            let terminal_root_bytes =
+                serialized_len(&bundle.proof.terminal.opening, "WARP terminal root proof");
+
+            let ind_prove_stats = duration_stats(&mut ind_prove);
+            let ind_verify_stats = duration_stats(&mut ind_verify);
+            let warp_prove_stats = duration_stats(&mut warp_prove);
+            let warp_verify_stats = duration_stats(&mut warp_verify);
+
+            let ind_row = format!(
+                concat!(
+                    "{{{},",
+                    "\"prove_ns\":{},\"verify_ns\":{},\"proof_bytes\":{},",
+                    "\"per_proof_bytes_mean\":{:.1},\"per_proof_bytes_min\":{},\"per_proof_bytes_max\":{},",
+                    "\"prove_stats_ns\":{},\"verify_stats_ns\":{},",
+                    "\"commit_ns\":{},\"sumcheck_ns\":{},\"open_ns\":{},",
+                    "\"verify_parse_commitment_ns\":{},\"verify_sumcheck_ns\":{},\"verify_open_ns\":{},",
+                    "\"parallelism\":\"sequential over N, rayon inside each proof\"}}"
+                ),
+                pesat_common_fields("independent_whir_boolean", k, n, iterations, warmup),
+                duration_nanos(ind_prove_stats.median),
+                duration_nanos(ind_verify_stats.median),
+                ind_bytes,
+                per_proof_mean,
+                per_proof_min,
+                per_proof_max,
+                stats_json(ind_prove_stats),
+                stats_json(ind_verify_stats),
+                duration_nanos(median_of(&mut ind_commit)),
+                duration_nanos(median_of(&mut ind_sumcheck)),
+                duration_nanos(median_of(&mut ind_open)),
+                duration_nanos(median_of(&mut ind_parse)),
+                duration_nanos(median_of(&mut ind_vsumcheck)),
+                duration_nanos(median_of(&mut ind_vopen)),
+            );
+            let step_times = warp_phases
+                .step_times
+                .iter()
+                .map(|duration| duration_nanos(*duration).to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let warp_row = format!(
+                concat!(
+                    "{{{},",
+                    "\"prove_ns\":{},\"verify_ns\":{},\"proof_bytes\":{},",
+                    "\"prove_stats_ns\":{},\"verify_stats_ns\":{},",
+                    "\"accumulation_prove_ns\":{},\"terminal_prove_ns\":{},",
+                    "\"step_replay_verify_ns\":{},\"terminal_verify_ns\":{},",
+                    "\"terminal_root_proof_bytes\":{},",
+                    "\"steps_bytes\":{},\"terminal_bytes\":{},\"final_instance_bytes\":{},",
+                    "\"steps\":{},\"arity\":{},\"s\":{},\"t\":{},",
+                    "\"rs_layout\":\"{}\",\"step_times_ns\":[{}]}}"
+                ),
+                pesat_common_fields("warp_terminal", k, n, iterations, warmup),
+                duration_nanos(warp_prove_stats.median),
+                duration_nanos(warp_verify_stats.median),
+                sizes.total_bytes,
+                stats_json(warp_prove_stats),
+                stats_json(warp_verify_stats),
+                duration_nanos(median_of(&mut warp_acc)),
+                duration_nanos(median_of(&mut warp_term)),
+                duration_nanos(median_of(&mut warp_replay)),
+                duration_nanos(median_of(&mut warp_tverify)),
+                terminal_root_bytes,
+                sizes.steps_bytes,
+                sizes.terminal_bytes,
+                sizes.instance_bytes,
+                steps,
+                arity,
+                bundle.security.ood_samples,
+                bundle.security.shift_queries,
+                bundle.layout.label(),
+                step_times,
+            );
+            eprintln!("{ind_row}");
+            eprintln!("{warp_row}");
+            if let Some(path) = &json_path {
+                append_jsonl_output(path, &ind_row);
+                append_jsonl_output(path, &warp_row);
+            }
+        }
+    }
+    eprintln!();
+}
+
 fn bench_sumcheck_like_prover(c: &mut Criterion) {
     if malicious_test_mode() {
         run_malicious_soundness_tests();
@@ -3467,6 +3933,10 @@ fn bench_sumcheck_like_prover(c: &mut Criterion) {
     let num_variable_cases = parse_usize_list_env("P3_WARP_SUMCHECK_K", DEFAULT_NUM_VARIABLES);
     let n_values = parse_usize_list_env("P3_WARP_SUMCHECK_N", DEFAULT_N_VALUES);
 
+    if env::var("P3_WARP_PESAT_COMPARE").as_deref() == Ok("1") {
+        run_pesat_compare(&num_variable_cases, &n_values);
+        return;
+    }
     if env::var("P3_WARP_WHIR_ROOT_COMPARE").as_deref() == Ok("1") {
         print_warp_whir_root_comparison(&num_variable_cases, &n_values);
         return;

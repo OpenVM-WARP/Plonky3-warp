@@ -260,7 +260,10 @@ where
 ///
 /// Returns the proof, the challenge point `r_FIN`, the last round claim, and
 /// `MLE(msg)(r_FIN)`. Fails if the sum over the message does not equal `eta`.
-fn boolean_sumcheck<F, EF, Challenger>(
+///
+/// Public so that stand-alone Boolean-relation provers (for example the
+/// independent-WHIR benchmark lane) reuse exactly the finalizer's sumcheck.
+pub fn boolean_sumcheck<F, EF, Challenger>(
     beta: &[EF],
     eta: EF,
     message: &[EF],

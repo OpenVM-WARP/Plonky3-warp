@@ -74,7 +74,7 @@ mod root;
 mod tests;
 
 pub use backend::{WhirLeafAccumulatorBackend, WhirLeafError, WhirLeafOpening};
-pub use boolean::{BooleanTerminalFinalizer, BooleanTerminalProof};
+pub use boolean::{BooleanTerminalFinalizer, BooleanTerminalProof, boolean_sumcheck};
 pub use chain::{
     TerminalAccumulator, WarpTerminalConfig, WarpTerminalProof, WarpTerminalStep,
     WarpTerminalSystem,
