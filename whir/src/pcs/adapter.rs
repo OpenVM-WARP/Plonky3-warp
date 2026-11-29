@@ -6,11 +6,11 @@ use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 use p3_challenger::{CanObserve, CanSampleUniformBits, FieldChallenger, GrindingChallenger};
-use p3_commit::{ExtensionMmcs, Mmcs, MultilinearOpenedValues, MultilinearPcs};
+use p3_commit::{BatchOpeningRef, ExtensionMmcs, Mmcs, MultilinearOpenedValues, MultilinearPcs};
 use p3_dft::TwoAdicSubgroupDft;
 use p3_field::{ExtensionField, Field, TwoAdicField};
-use p3_matrix::Matrix;
 use p3_matrix::dense::{DenseMatrix, RowMajorMatrix, RowMajorMatrixView};
+use p3_matrix::{Dimensions, Matrix};
 use p3_maybe_rayon::prelude::*;
 use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
@@ -966,6 +966,156 @@ where
         )
     }
 
+    /// Folding factor of the first WHIR round.
+    ///
+    /// The initial oracle matrix has `2^initial_folding_factor` columns and
+    /// `2^(num_variables + starting_log_inv_rate - initial_folding_factor)`
+    /// rows; one row is one Merkle leaf and one first-round query symbol.
+    pub fn initial_folding_factor(&self) -> usize {
+        self.config.folding_factor.at_round(0)
+    }
+
+    /// Number of out-of-domain samples WHIR binds to an initial oracle.
+    pub const fn commitment_ood_samples(&self) -> usize {
+        self.config.commitment_ood_samples
+    }
+
+    /// Round-0 proximity parameter `delta_0` of this configuration, as a
+    /// fraction of first-round leaves.
+    ///
+    /// This is the radius used to size the first-round query count: unique
+    /// decoding `(1 - rho) / 2`, Johnson `1 - sqrt(rho) - eta`, or capacity
+    /// `1 - rho - eta`.
+    pub fn initial_proximity_delta(&self) -> f64 {
+        1.0 - libm::pow(
+            2.0,
+            self.config
+                .soundness_type
+                .log_1_delta(self.config.starting_log_inv_rate),
+        )
+    }
+
+    /// Dimensions `(height, width)` of the initial extension oracle matrix.
+    fn initial_oracle_dimensions(&self) -> Dimensions {
+        let folding = self.initial_folding_factor();
+        Dimensions {
+            height: 1 << (self.config.num_variables + self.config.starting_log_inv_rate - folding),
+            width: 1 << folding,
+        }
+    }
+
+    /// Assemble an encoded extension-field initial oracle from a message
+    /// table and an oracle matrix computed by the caller.
+    ///
+    /// `matrix` must equal what [`Self::encode_extension_initial_oracle`]
+    /// returns for `evaluations`. Accumulation provers obtain the matrix from
+    /// an existing Reed-Solomon codeword by a leaf-local change of basis, so
+    /// re-running the full-size DFT here would encode the same word twice.
+    /// A mismatching matrix only makes later openings fail; it does not
+    /// affect what a verifier accepts.
+    ///
+    /// # Panics
+    ///
+    /// - `evaluations.len()` must be `2^num_variables`.
+    /// - `matrix` must have the initial oracle dimensions.
+    pub fn extension_initial_oracle_from_parts(
+        &self,
+        evaluations: Vec<EF>,
+        matrix: DenseMatrix<EF>,
+    ) -> WhirEncodedExtensionOracle<EF> {
+        assert_eq!(
+            evaluations.len(),
+            1 << self.config.num_variables,
+            "evaluation vector length must be 2^num_variables",
+        );
+        let dims = self.initial_oracle_dimensions();
+        assert_eq!(matrix.width(), dims.width, "initial oracle width mismatch");
+        assert_eq!(
+            matrix.height(),
+            dims.height,
+            "initial oracle height mismatch"
+        );
+        WhirEncodedExtensionOracle {
+            poly: Poly::new(evaluations),
+            matrix,
+        }
+    }
+
+    /// Merkle-commit an encoded extension-field initial oracle without
+    /// touching any transcript.
+    ///
+    /// The caller absorbs the returned root into its own transcript. No
+    /// out-of-domain point is sampled here: the grouped openings
+    /// ([`Self::open_grouped_batched_deferred`]) sample it when the oracle is
+    /// opened, after the root is already bound.
+    pub fn commit_extension_encoded_unbound(
+        &self,
+        encoded: WhirEncodedExtensionOracle<EF>,
+    ) -> (
+        MT::Commitment,
+        WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+    )
+    where
+        MT::Commitment: Clone,
+    {
+        let extension_mmcs = ExtensionMmcs::new(self.mmcs.clone());
+        let (commitment, merkle_data) = extension_mmcs.commit_matrix(encoded.matrix);
+        (
+            commitment.clone(),
+            WhirExtensionDeferredProverData {
+                merkle_data,
+                commitment,
+                poly: encoded.poly,
+                ood_statement: EqStatement::initialize(self.config.num_variables),
+                proof: self.config.empty_proof(),
+            },
+        )
+    }
+
+    /// Open one row (one first-round leaf) of a committed extension-field
+    /// initial oracle.
+    ///
+    /// # Panics
+    ///
+    /// - `row` must be below the initial oracle height.
+    pub fn open_extension_initial_row(
+        &self,
+        prover_data: &WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+        row: usize,
+    ) -> (Vec<EF>, MT::Proof) {
+        let extension_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        let (mut opened, proof) = extension_mmcs
+            .open_batch(row, &prover_data.merkle_data)
+            .unpack();
+        (opened.swap_remove(0), proof)
+    }
+
+    /// Verify one row opening of a committed extension-field initial oracle.
+    pub fn verify_extension_initial_row(
+        &self,
+        commitment: &MT::Commitment,
+        row: usize,
+        values: &[EF],
+        proof: &MT::Proof,
+    ) -> Result<(), MT::Error> {
+        let extension_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        let opened = vec![values.to_vec()];
+        extension_mmcs.verify_batch(
+            commitment,
+            &[self.initial_oracle_dimensions()],
+            row,
+            BatchOpeningRef::new(&opened, proof),
+        )
+    }
+
+    /// The committed message table of a deferred extension-field oracle.
+    pub fn extension_message<'d>(
+        &self,
+        prover_data: &'d WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+    ) -> &'d [EF] {
+        prover_data.poly.as_slice()
+    }
+
     /// Prove openings for a polynomial committed with
     /// [`commit_deferred`](Self::commit_deferred).
     pub fn open_deferred(
@@ -1152,6 +1302,24 @@ where
 
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
+
+        // Bind the virtual-oracle coefficients and the opening claim before
+        // any WHIR challenge is drawn, so the batching challenge cannot be
+        // known when they are chosen.
+        for oracle in &oracles {
+            match oracle {
+                WhirBatchedDeferredProverOracle::Base { coeff, .. }
+                | WhirBatchedDeferredProverOracle::Extension { coeff, .. } => {
+                    challenger.observe_algebra_element(*coeff);
+                }
+                WhirBatchedDeferredProverOracle::SharedBase { coeffs, .. }
+                | WhirBatchedDeferredProverOracle::SharedExtension { coeffs, .. } => {
+                    challenger.observe_algebra_slice(coeffs);
+                }
+            }
+        }
+        challenger.observe_algebra_slice(opening_point.as_slice());
+        challenger.observe_algebra_element(opening_value);
 
         let mut virtual_values = EF::zero_vec(1 << self.config.num_variables);
         let mut prover_data = Vec::with_capacity(oracles.len());
@@ -1444,6 +1612,22 @@ where
     {
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
+
+        // Mirror of the prover-side binding of coefficients and claim.
+        for oracle in oracles {
+            match oracle {
+                WhirBatchedDeferredVerifierOracle::Base { coeff, .. }
+                | WhirBatchedDeferredVerifierOracle::Extension { coeff, .. } => {
+                    challenger.observe_algebra_element(*coeff);
+                }
+                WhirBatchedDeferredVerifierOracle::SharedBase { coeffs, .. }
+                | WhirBatchedDeferredVerifierOracle::SharedExtension { coeffs, .. } => {
+                    challenger.observe_algebra_slice(coeffs);
+                }
+            }
+        }
+        challenger.observe_algebra_slice(opening_point.as_slice());
+        challenger.observe_algebra_element(opening_value);
 
         let initial_oracles = oracles
             .iter()
