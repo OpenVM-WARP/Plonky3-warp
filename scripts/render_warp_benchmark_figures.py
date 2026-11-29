@@ -277,6 +277,8 @@ def draw_line_chart(
     lower_is_better: bool = False,
     x_label: str = "N",
     log_scale: bool = False,
+    colors: dict[str, tuple[float, float, float]] | None = None,
+    log_x: bool = False,
 ) -> None:
     canvas = PdfCanvas()
     left, bottom, width, height = 58.0, 52.0, 325.0, 230.0
@@ -306,6 +308,8 @@ def draw_line_chart(
         max_y = ticks_y[-1]
 
     def sx(x: float) -> float:
+        if log_x and max_x != min_x and min_x > 0:
+            return left + (math.log(x) - math.log(min_x)) / (math.log(max_x) - math.log(min_x)) * width
         return left + (x - min_x) / (max_x - min_x) * width if max_x != min_x else left + width / 2
 
     def sy(y: float) -> float:
@@ -345,7 +349,7 @@ def draw_line_chart(
         COLORS["red"],
     ]
     for idx, (name, values) in enumerate(series.items()):
-        color = palette[idx % len(palette)]
+        color = colors[name] if colors and name in colors else palette[idx % len(palette)]
         coords = [(sx(x), sy(y)) for x, y in values]
         canvas.polyline(coords, color, 1.7)
         for x, y in coords:
