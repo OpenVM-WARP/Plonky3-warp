@@ -340,9 +340,16 @@ where
         circuit: &mut CircuitBuilder<EF>,
         num_bits: usize,
     ) -> Result<Vec<Target>, CircuitBuilderError> {
+        if num_bits > BF::bits() {
+            return Err(CircuitBuilderError::BinaryDecompositionTooManyBits {
+                expected: BF::bits(),
+                n_bits: num_bits,
+            });
+        }
         let base_sample = self.sample(circuit);
-        // Decompose base field element to bits
-        // We decompose the full base field bit width to ensure correct reconstruction
+        // Decompose the full base-field bit width; the gadget pins the bits to the canonical
+        // representative of the sample (`< p`), matching the native
+        // `as_canonical_u64() & mask` used by `DuplexChallenger::sample_bits`.
         let bits = circuit.decompose_to_bits::<BF>(base_sample, BF::bits())?;
         Ok(bits[..num_bits].to_vec())
     }

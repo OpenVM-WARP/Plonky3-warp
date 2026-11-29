@@ -1222,6 +1222,52 @@ where
     Ok(())
 }
 
+/// Observe a claim count the way native WHIR does: `EF::from_usize(n)` absorbed as
+/// its `EF::DIMENSION` base coefficients `[n, 0, ..., 0]`.
+fn observe_embedded_count_circuit<BF, EF, C>(
+    circuit: &mut CircuitBuilder<EF>,
+    challenger: &mut C,
+    count: usize,
+) where
+    BF: PrimeField64,
+    EF: ExtensionField<BF>,
+    C: RecursiveChallenger<BF, EF>,
+{
+    let first = circuit.define_const(EF::from(BF::from_usize(count)));
+    challenger.observe(circuit, first);
+    let zero = circuit.define_const(EF::ZERO);
+    for _ in 1..EF::DIMENSION {
+        challenger.observe(circuit, zero);
+    }
+}
+
+/// Circuit analogue of native `observe_initial_claims`, absorbed right before the
+/// constraint-batching challenge is sampled.
+///
+/// Order: `|eq|`, then each eq claim's point coordinates and value, then
+/// `|select|`, then each select claim's variable and value.
+fn observe_initial_claims_circuit<BF, EF, C>(
+    circuit: &mut CircuitBuilder<EF>,
+    challenger: &mut C,
+    statement: &WhirEqStatementTargets,
+    select: &WhirSelectStatementTargets,
+) where
+    BF: PrimeField64,
+    EF: ExtensionField<BF>,
+    C: RecursiveChallenger<BF, EF>,
+{
+    observe_embedded_count_circuit::<BF, EF, C>(circuit, challenger, statement.len());
+    for (point, &value) in statement.points.iter().zip(&statement.evaluations) {
+        challenger.observe_ext_slice(circuit, point);
+        challenger.observe_ext(circuit, value);
+    }
+    observe_embedded_count_circuit::<BF, EF, C>(circuit, challenger, select.vars.len());
+    for (&var, &value) in select.vars.iter().zip(&select.evaluations) {
+        challenger.observe_ext(circuit, var);
+        challenger.observe_ext(circuit, value);
+    }
+}
+
 /// Verify one native WHIR PCS proof inside the recursive circuit.
 ///
 /// This is the circuit analogue of `WhirPcs::verify` for the single-polynomial
@@ -1326,11 +1372,14 @@ where
         config.num_variables,
     )?)?;
 
-    let initial_constraint = WhirConstraintTargets::new(
-        challenger.sample_ext(circuit),
-        statement,
-        WhirSelectStatementTargets::initialize(config.num_variables),
-    )?;
+    // Native `observe_initial_claims`: |eq|, each eq point and value (user claims,
+    // then OOD claims), |select|, each select variable and value. Counts are
+    // embedded into the extension field, i.e. observed as `[n, 0, ..., 0]`.
+    let initial_select = WhirSelectStatementTargets::initialize(config.num_variables);
+    observe_initial_claims_circuit::<BF, EF, C>(circuit, challenger, &statement, &initial_select);
+
+    let initial_constraint =
+        WhirConstraintTargets::new(challenger.sample_ext(circuit), statement, initial_select)?;
     initial_constraint.combine_evals(circuit, &mut claimed_eval);
     constraints.push(initial_constraint);
 
