@@ -94,7 +94,6 @@ where
     /// - `new_instance` — verifier-visible part of the new accumulator
     ///   produced by the prover.
     /// - `proof` — the prover's transcript record.
-    #[instrument(skip_all, name = "warp::verify")]
     pub fn verify<Challenger>(
         &self,
         challenger: &mut Challenger,
@@ -106,6 +105,38 @@ where
     where
         Challenger:
             FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<MT::Commitment>,
+    {
+        let ext_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        self.verify_with_accumulator_backend(
+            challenger,
+            &ext_mmcs,
+            num_fresh,
+            prior_instances,
+            new_instance,
+            proof,
+        )
+    }
+
+    /// Verify one accumulation step produced by
+    /// [`WarpProver::prove_with_accumulator_backend`](crate::protocol::WarpProver::prove_with_accumulator_backend).
+    ///
+    /// The stacked fresh root `rt_0` is opened and checked with this
+    /// verifier's `Mmcs`. Every shift-query opening of a prior accumulator is
+    /// authenticated by `acc_backend` against that accumulator's `rt`.
+    #[instrument(skip_all, name = "warp::verify")]
+    pub fn verify_with_accumulator_backend<Challenger, AccBackend>(
+        &self,
+        challenger: &mut Challenger,
+        acc_backend: &AccBackend,
+        num_fresh: usize,
+        prior_instances: &[AccumulatorInstance<EF, AccBackend::Commitment>],
+        new_instance: &AccumulatorInstance<EF, AccBackend::Commitment>,
+        proof: &WarpProof<F, EF, MT::Commitment, MT::Proof, AccBackend::Proof>,
+    ) -> Result<(), VerifierError>
+    where
+        Challenger:
+            FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<MT::Commitment>,
+        AccBackend: AccumulatorCommitmentBackend<F, EF, Challenger>,
     {
         let l1 = num_fresh;
         let l2 = prior_instances.len();
@@ -196,7 +227,7 @@ where
             challenger.observe_algebra_element(mu_i);
         }
         for inst in prior_instances {
-            challenger.observe(inst.rt.clone());
+            acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
                 challenger.observe_algebra_element(a);
             }
@@ -251,7 +282,7 @@ where
         let gamma = gamma_pt.as_slice().to_vec();
 
         // ---------- 6. Read merged commitment + ν₀ + η. ----------
-        challenger.observe(new_instance.rt.clone());
+        acc_backend.observe_commitment(challenger, &new_instance.rt);
         challenger.observe_algebra_element(proof.nu_0);
         challenger.observe_algebra_element(proof.eta);
 
@@ -334,12 +365,7 @@ where
                 })?;
         }
 
-        // Verify each prior acc rt opening (one per shift index, each leaf is Vec<EF> of length 1).
-        let ext_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
-        let acc_dims = vec![Dimensions {
-            height: 1usize << log_n,
-            width: 1,
-        }];
+        // Verify each prior acc rt opening (one per shift index).
         for (j, inst) in prior_instances.iter().enumerate() {
             for (k_idx, &x_k) in shift_indices.iter().enumerate() {
                 let leaf = &proof.acc_shift_answers[j][k_idx];
@@ -349,17 +375,17 @@ where
                         reason: format!("expected single-element leaf, got {}", leaf.len()),
                     });
                 }
-                let opened = vec![leaf.clone()];
-                ext_mmcs
-                    .verify_batch(
+                acc_backend
+                    .verify_opening(
                         &inst.rt,
-                        &acc_dims,
+                        log_n,
                         x_k,
-                        BatchOpeningRef::new(&opened, &proof.acc_merkle_proofs[j][k_idx]),
+                        leaf[0],
+                        &proof.acc_merkle_proofs[j][k_idx],
                     )
-                    .map_err(|_| VerifierError::MerkleProof {
+                    .map_err(|err| VerifierError::MerkleProof {
                         index: x_k,
-                        reason: format!("prior acc {j} opening failed"),
+                        reason: format!("prior acc {j} opening failed: {err:?}"),
                     })?;
             }
         }

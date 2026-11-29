@@ -164,7 +164,6 @@ where
     /// - Each `fresh_witnesses[i]` must have length `k` (= RS message length).
     /// - Each `prior_accumulators[j].witness.f` must have length `n` (RS
     ///   codeword length) and `.w` must have length `k`.
-    #[instrument(skip_all, name = "warp::prove")]
     pub fn prove<Challenger>(
         &self,
         challenger: &mut Challenger,
@@ -177,6 +176,46 @@ where
     where
         Challenger:
             FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<MT::Commitment>,
+    {
+        let ext_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        self.prove_with_accumulator_backend(
+            challenger,
+            &ext_mmcs,
+            fresh_witnesses,
+            prior_accumulators,
+        )
+    }
+
+    /// Prove one accumulation step of Construction 10.4 with a caller-chosen
+    /// accumulator commitment backend.
+    ///
+    /// The fresh codewords are committed together under one root `rt_0`
+    /// with this prover's `Mmcs`. The merged accumulator codeword is
+    /// committed, and prior accumulators are reopened at the shift-query
+    /// positions, through `acc_backend`. [`Self::prove`] is this function
+    /// with the position-per-leaf [`ExtensionMmcs`] backend; a backend that
+    /// commits in WHIR's first-round leaf layout lets the terminal
+    /// accumulator be opened by WHIR without a second commitment.
+    ///
+    /// # Panics
+    ///
+    /// Same conditions as [`Self::prove`], and additionally if the backend
+    /// fails to commit or open.
+    #[instrument(skip_all, name = "warp::prove")]
+    pub fn prove_with_accumulator_backend<Challenger, AccBackend>(
+        &self,
+        challenger: &mut Challenger,
+        acc_backend: &AccBackend,
+        fresh_witnesses: &[Vec<F>],
+        prior_accumulators: &[Accumulator<EF, AccBackend::Commitment, AccBackend::ProverData>],
+    ) -> (
+        Accumulator<EF, AccBackend::Commitment, AccBackend::ProverData>,
+        WarpProof<F, EF, MT::Commitment, MT::Proof, AccBackend::Proof>,
+    )
+    where
+        Challenger:
+            FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<MT::Commitment>,
+        AccBackend: AccumulatorCommitmentBackend<F, EF, Challenger>,
     {
         let l1 = fresh_witnesses.len();
         let l2 = prior_accumulators.len();
@@ -241,7 +280,7 @@ where
             challenger.observe_algebra_element(mu_i);
         }
         for acc in prior_accumulators {
-            challenger.observe(acc.instance.rt.clone());
+            acc_backend.observe_commitment(challenger, &acc.instance.rt);
             for &a in &acc.instance.alpha {
                 challenger.observe_algebra_element(a);
             }
@@ -364,11 +403,11 @@ where
             .evaluate_bundled(beta_tau_eq.as_slice(), &z_for_eta);
 
         // ---------- 9. Commit the merged f over EF. ----------
-        let ext_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
-        let f_matrix = RowMajorMatrix::new(f_merged.clone(), 1);
-        let (rt_merged, td_merged) = ext_mmcs.commit_matrix(f_matrix);
+        let (rt_merged, td_merged) = acc_backend
+            .commit_with_message(f_merged.clone(), &w_merged)
+            .expect("accumulator commitment backend failed to commit");
 
-        challenger.observe(rt_merged.clone());
+        acc_backend.observe_commitment(challenger, &rt_merged);
         challenger.observe_algebra_element(nu_0);
         challenger.observe_algebra_element(eta);
 
@@ -407,18 +446,15 @@ where
         }
 
         let mut acc_shift_answers: Vec<Vec<Vec<EF>>> = Vec::with_capacity(l2);
-        let mut acc_merkle_proofs: Vec<Vec<MT::Proof>> = Vec::with_capacity(l2);
+        let mut acc_merkle_proofs: Vec<Vec<AccBackend::Proof>> = Vec::with_capacity(l2);
         for acc in prior_accumulators {
             let mut answers_for_acc = Vec::with_capacity(t);
             let mut proofs_for_acc = Vec::with_capacity(t);
             for &x_k in &shift_indices {
-                let opening = <ExtensionMmcs<F, EF, MT> as Mmcs<EF>>::open_batch(
-                    &ext_mmcs,
-                    x_k,
-                    &acc.witness.td,
-                );
-                let (mut vals, proof) = opening.unpack();
-                answers_for_acc.push(vals.swap_remove(0));
+                let (value, proof) = acc_backend
+                    .open(&acc.witness.td, x_k)
+                    .expect("accumulator commitment backend failed to open");
+                answers_for_acc.push(vec![value]);
                 proofs_for_acc.push(proof);
             }
             acc_shift_answers.push(answers_for_acc);

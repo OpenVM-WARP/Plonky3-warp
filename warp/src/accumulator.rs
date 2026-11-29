@@ -72,15 +72,19 @@ pub struct Accumulator<EF, Comm, ProverData> {
 ///   on `rt_0`.
 /// - `acc_shift_answers[j][k]`: the EF value of prior accumulator `j`'s
 ///   merged codeword at shift index `k` (a single-element `Vec<EF>` per
-///   opening, since the prior acc commitment has width 1).
-/// - `acc_merkle_proofs[j][k]`: the Merkle proof for the `k`-th shift
-///   index on prior accumulator `j`'s `rt`.
+///   opening).
+/// - `acc_merkle_proofs[j][k]`: the opening proof for the `k`-th shift
+///   index on prior accumulator `j`'s `rt`. Its type is fixed by the
+///   accumulator commitment backend: a Merkle path for the position-per-leaf
+///   layout, or a WHIR leaf row plus Merkle path for accumulators committed
+///   in WHIR's first-round layout.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(bound = "F: Serialize + serde::de::DeserializeOwned,
                   EF: Serialize + serde::de::DeserializeOwned,
                   Comm: Serialize + serde::de::DeserializeOwned,
-                  Proof: Serialize + serde::de::DeserializeOwned")]
-pub struct WarpProof<F, EF, Comm, Proof> {
+                  Proof: Serialize + serde::de::DeserializeOwned,
+                  AccProof: Serialize + serde::de::DeserializeOwned")]
+pub struct WarpProof<F, EF, Comm, Proof, AccProof = Proof> {
     pub rt_0: Comm,
     pub mu_fresh: Vec<EF>,
     pub twin_constraint_sumcheck: SumcheckProof<EF>,
@@ -92,7 +96,7 @@ pub struct WarpProof<F, EF, Comm, Proof> {
     pub fresh_shift_answers: Vec<Vec<F>>,
     pub fresh_merkle_proofs: Vec<Proof>,
     pub acc_shift_answers: Vec<Vec<Vec<EF>>>,
-    pub acc_merkle_proofs: Vec<Vec<Proof>>,
+    pub acc_merkle_proofs: Vec<Vec<AccProof>>,
 }
 
 /// One-step WARP proof for the **alphabet-`F` variant** of Construction
