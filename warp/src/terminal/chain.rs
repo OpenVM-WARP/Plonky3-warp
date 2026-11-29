@@ -1,0 +1,351 @@
+//! Linear WARP chain with a WHIR-backed terminal proof.
+
+use alloc::format;
+use alloc::vec::Vec;
+use core::fmt::Debug;
+
+use p3_challenger::{CanObserve, CanSampleUniformBits, FieldChallenger, GrindingChallenger};
+use p3_commit::Mmcs;
+use p3_dft::TwoAdicSubgroupDft;
+use p3_field::{ExtensionField, TwoAdicField};
+use p3_multilinear_util::point::Point;
+use p3_multilinear_util::poly::Poly;
+use p3_whir::pcs::{WhirExtensionDeferredProverData, WhirPcs};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use super::TerminalRootError;
+use super::backend::{WhirLeafAccumulatorBackend, WhirLeafOpening};
+use super::boolean::{BooleanTerminalFinalizer, BooleanTerminalProof};
+use super::root::TerminalRootSystem;
+use crate::accumulator::{Accumulator, AccumulatorInstance, WarpProof};
+use crate::code::ReedSolomonCode;
+use crate::protocol::{AccumulatorCommitmentBackend, WarpParams, WarpProver, WarpVerifier};
+use crate::relation::{BooleanPesat, BundledPesat};
+
+/// Parameters of a WARP chain decided by a WHIR-backed terminal proof.
+#[derive(Clone, Copy, Debug)]
+pub struct WarpTerminalConfig {
+    /// Out-of-domain and shift-query counts of every accumulation step.
+    pub params: WarpParams,
+    /// Proximity bound `delta_ACC` of the WARP instantiation: the relative
+    /// distance up to which a committed table is treated as a codeword. The
+    /// shift-query error of one step is `(1 - delta_ACC)^t`.
+    pub delta_acc: f64,
+}
+
+impl WarpTerminalConfig {
+    /// Build a configuration.
+    ///
+    /// # Panics
+    ///
+    /// - `1 + s + t` must be a power of two.
+    /// - `delta_acc` must lie strictly between zero and one.
+    pub fn new(params: WarpParams, delta_acc: f64) -> Self {
+        assert!(
+            params.r().is_power_of_two(),
+            "1 + s + t = {} must be a power of two",
+            params.r()
+        );
+        assert!(
+            delta_acc > 0.0 && delta_acc < 1.0,
+            "delta_ACC = {delta_acc} must lie in (0, 1)"
+        );
+        Self { params, delta_acc }
+    }
+}
+
+/// Accumulator whose codeword is committed in WHIR's first-round layout.
+pub type TerminalAccumulator<F, EF, MT, const DIGEST_ELEMS: usize> = Accumulator<
+    EF,
+    <MT as Mmcs<F>>::Commitment,
+    WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+>;
+
+/// One accumulation step of the chain, as replayed by `V_ACC`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(bound = "F: Serialize + DeserializeOwned,
+                  EF: Serialize + DeserializeOwned,
+                  MT::Commitment: Serialize + DeserializeOwned,
+                  MT::Proof: Serialize + DeserializeOwned")]
+pub struct WarpTerminalStep<F: Send + Sync + Clone, EF, MT: Mmcs<F>> {
+    /// Number of fresh witnesses accumulated by this step.
+    pub num_fresh: usize,
+    /// Accumulator instance output by this step.
+    pub instance: AccumulatorInstance<EF, MT::Commitment>,
+    /// WARP proof of this step, with Merkle-authenticated shift openings.
+    pub proof: WarpProof<F, EF, MT::Commitment, MT::Proof, WhirLeafOpening<EF, MT::Proof>>,
+}
+
+/// Proof of a linear WARP chain: every `V_ACC` transcript plus the compact
+/// terminal proof.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(bound = "F: Serialize + DeserializeOwned + Send + Sync + Clone,
+                  EF: Serialize + DeserializeOwned,
+                  MT::Commitment: Serialize + DeserializeOwned,
+                  MT::Proof: Serialize + DeserializeOwned")]
+pub struct WarpTerminalProof<F: Send + Sync + Clone, EF, MT: Mmcs<F>> {
+    /// Accumulation steps in order.
+    pub steps: Vec<WarpTerminalStep<F, EF, MT>>,
+    /// Compact proof of the relaxed decider for the last accumulator.
+    pub terminal: BooleanTerminalProof<F, EF, MT>,
+}
+
+/// Prover and verifier of a linear WARP chain over Boolean PESAT witnesses,
+/// decided by one WHIR proof on the terminal accumulator.
+#[derive(Debug)]
+pub struct WarpTerminalSystem<'a, F, EF, MT, Challenger, Dft, const DIGEST_ELEMS: usize>
+where
+    F: TwoAdicField,
+    EF: ExtensionField<F>,
+    MT: Mmcs<F>,
+    Dft: TwoAdicSubgroupDft<F>,
+{
+    mmcs: &'a MT,
+    code: &'a ReedSolomonCode<F, Dft>,
+    pesat: &'a BooleanPesat<F, EF>,
+    config: WarpTerminalConfig,
+    backend: WhirLeafAccumulatorBackend<'a, F, EF, MT, Challenger, Dft, DIGEST_ELEMS>,
+    finalizer: BooleanTerminalFinalizer<'a, F, EF, MT, Challenger, Dft, DIGEST_ELEMS>,
+}
+
+impl<'a, F, EF, MT, Challenger, Dft, const DIGEST_ELEMS: usize>
+    WarpTerminalSystem<'a, F, EF, MT, Challenger, Dft, DIGEST_ELEMS>
+where
+    F: TwoAdicField + Ord,
+    EF: ExtensionField<F> + TwoAdicField + Serialize + DeserializeOwned,
+    MT: Mmcs<F> + Sync,
+    MT::Commitment: Clone + PartialEq + Serialize + DeserializeOwned,
+    MT::Proof: Clone + Serialize + DeserializeOwned,
+    MT::Error: Debug,
+    Challenger: FieldChallenger<F>
+        + GrindingChallenger<Witness = F>
+        + CanSampleUniformBits<F>
+        + CanObserve<MT::Commitment>
+        + Clone,
+    Dft: TwoAdicSubgroupDft<F>,
+{
+    /// Assemble the system.
+    ///
+    /// `mmcs` commits the stacked fresh codewords of each step. `pcs` is the
+    /// WHIR instance that commits accumulators and proves the terminal
+    /// openings.
+    ///
+    /// # Panics
+    ///
+    /// - WHIR's round-zero proximity radius must not exceed `delta_ACC`:
+    ///   the codeword WHIR extracts for the terminal table must be one the
+    ///   relaxed WARP decider accepts.
+    /// - The conditions of [`WhirLeafAccumulatorBackend::new`] and
+    ///   [`BooleanTerminalFinalizer::new`].
+    pub fn new(
+        mmcs: &'a MT,
+        pcs: &'a WhirPcs<EF, F, MT, Challenger, Dft, DIGEST_ELEMS>,
+        code: &'a ReedSolomonCode<F, Dft>,
+        pesat: &'a BooleanPesat<F, EF>,
+        config: WarpTerminalConfig,
+    ) -> Self {
+        let delta_whir = pcs.initial_proximity_delta();
+        assert!(
+            // Tolerate the rounding of `1 - 2^{log2(1 - delta)}`.
+            delta_whir <= config.delta_acc + 1e-9,
+            "WHIR proximity radius {delta_whir} exceeds the WARP proximity bound {}",
+            config.delta_acc
+        );
+        Self {
+            mmcs,
+            code,
+            pesat,
+            config,
+            backend: WhirLeafAccumulatorBackend::new(pcs, code),
+            finalizer: BooleanTerminalFinalizer::new(TerminalRootSystem::new(pcs, code), pesat),
+        }
+    }
+
+    /// The accumulator commitment backend.
+    pub const fn backend(
+        &self,
+    ) -> &WhirLeafAccumulatorBackend<'a, F, EF, MT, Challenger, Dft, DIGEST_ELEMS> {
+        &self.backend
+    }
+
+    /// The compact terminal finalizer.
+    pub const fn finalizer(
+        &self,
+    ) -> &BooleanTerminalFinalizer<'a, F, EF, MT, Challenger, Dft, DIGEST_ELEMS> {
+        &self.finalizer
+    }
+
+    /// The chain parameters.
+    pub const fn config(&self) -> WarpTerminalConfig {
+        self.config
+    }
+
+    fn check_arity(num_fresh: usize, has_prior: bool) -> Result<(), TerminalRootError> {
+        let total = num_fresh + usize::from(has_prior);
+        if total >= 2 && total.is_power_of_two() {
+            Ok(())
+        } else {
+            Err(TerminalRootError::Shape(
+                "each step needs a power-of-two number of inputs, at least two",
+            ))
+        }
+    }
+
+    /// Prove one accumulation step.
+    ///
+    /// `prior` is the accumulator of the previous step, absent for the first
+    /// step. Every step starts from a clone of `base_challenger`.
+    pub fn accumulate(
+        &self,
+        base_challenger: &Challenger,
+        fresh: &[Vec<F>],
+        prior: Option<TerminalAccumulator<F, EF, MT, DIGEST_ELEMS>>,
+    ) -> Result<
+        (
+            TerminalAccumulator<F, EF, MT, DIGEST_ELEMS>,
+            WarpTerminalStep<F, EF, MT>,
+        ),
+        TerminalRootError,
+    > {
+        Self::check_arity(fresh.len(), prior.is_some())?;
+        if fresh.iter().any(|w| w.len() != self.code.msg_len()) {
+            return Err(TerminalRootError::Shape("fresh witness length"));
+        }
+        let priors: Vec<_> = prior.into_iter().collect();
+        let prover = WarpProver::new(self.mmcs, self.code, self.pesat, self.config.params);
+        let mut challenger = base_challenger.clone();
+        let (next, proof) =
+            prover.prove_with_accumulator_backend(&mut challenger, &self.backend, fresh, &priors);
+        let step = WarpTerminalStep {
+            num_fresh: fresh.len(),
+            instance: next.instance.clone(),
+            proof,
+        };
+        Ok((next, step))
+    }
+
+    /// Prove a whole chain. `step_witnesses[k]` holds the fresh witnesses of
+    /// step `k`.
+    pub fn prove(
+        &self,
+        base_challenger: &Challenger,
+        step_witnesses: &[Vec<Vec<F>>],
+    ) -> Result<
+        (
+            AccumulatorInstance<EF, MT::Commitment>,
+            WarpTerminalProof<F, EF, MT>,
+        ),
+        TerminalRootError,
+    > {
+        if step_witnesses.is_empty() {
+            return Err(TerminalRootError::Shape("a chain needs at least one step"));
+        }
+        let mut current = None;
+        let mut steps = Vec::with_capacity(step_witnesses.len());
+        for fresh in step_witnesses {
+            let (next, step) = self.accumulate(base_challenger, fresh, current.take())?;
+            steps.push(step);
+            current = Some(next);
+        }
+        let last = current.expect("non-empty chain checked above");
+        let instance = last.instance.clone();
+        let mut challenger = base_challenger.clone();
+        let terminal = self.finalizer.prove(&mut challenger, last)?;
+        Ok((instance, WarpTerminalProof { steps, terminal }))
+    }
+
+    /// Replay `V_ACC` for every step and return the terminal instance.
+    ///
+    /// Every shift-query opening is checked here, by Merkle path, against
+    /// the root of the oracle it opens.
+    pub fn verify_steps(
+        &self,
+        base_challenger: &Challenger,
+        steps: &[WarpTerminalStep<F, EF, MT>],
+    ) -> Result<AccumulatorInstance<EF, MT::Commitment>, TerminalRootError> {
+        if steps.is_empty() {
+            return Err(TerminalRootError::Shape("a chain needs at least one step"));
+        }
+        let verifier = WarpVerifier::new(self.mmcs, self.code, self.pesat, self.config.params);
+        let mut previous: Option<&AccumulatorInstance<EF, MT::Commitment>> = None;
+        for (index, step) in steps.iter().enumerate() {
+            Self::check_arity(step.num_fresh, previous.is_some())?;
+            let priors = previous.map_or(&[][..], core::slice::from_ref);
+            let mut challenger = base_challenger.clone();
+            verifier
+                .verify_with_accumulator_backend(
+                    &mut challenger,
+                    &self.backend,
+                    step.num_fresh,
+                    priors,
+                    &step.instance,
+                    &step.proof,
+                )
+                .map_err(|source| TerminalRootError::Step {
+                    step: index,
+                    source,
+                })?;
+            previous = Some(&step.instance);
+        }
+        Ok(previous.expect("non-empty chain checked above").clone())
+    }
+
+    /// Verify a whole chain: `V_ACC` for every step, then the terminal proof.
+    pub fn verify(
+        &self,
+        base_challenger: &Challenger,
+        proof: &WarpTerminalProof<F, EF, MT>,
+    ) -> Result<AccumulatorInstance<EF, MT::Commitment>, TerminalRootError> {
+        let instance = self.verify_steps(base_challenger, &proof.steps)?;
+        let mut challenger = base_challenger.clone();
+        self.finalizer
+            .verify(&mut challenger, &instance, &proof.terminal)?;
+        Ok(instance)
+    }
+
+    /// Witness-carrying exact decider `D_ACC` for an accumulator in this
+    /// commitment layout.
+    ///
+    /// Recomputes the commitment from the codeword and checks `f = C(w)`,
+    /// `MLE(f)(alpha) = mu` and `P_b(beta, w) = eta`. Linear in the witness;
+    /// kept as the non-succinct fallback and as the test oracle for the
+    /// compact terminal proof.
+    pub fn decide(
+        &self,
+        instance: &AccumulatorInstance<EF, MT::Commitment>,
+        codeword: &[EF],
+        message: &[EF],
+    ) -> Result<(), TerminalRootError> {
+        if codeword.len() != self.code.codeword_len()
+            || message.len() != self.code.msg_len()
+            || instance.alpha.len() != self.code.log_codeword_len()
+            || instance.beta.len() != self.code.log_msg_len()
+        {
+            return Err(TerminalRootError::Shape("decider witness"));
+        }
+        let (root, _) = AccumulatorCommitmentBackend::<F, EF, Challenger>::commit_with_message(
+            &self.backend,
+            codeword.to_vec(),
+            message,
+        )
+        .map_err(|err| TerminalRootError::Decider(format!("{err}")))?;
+        if root != instance.rt {
+            return Err(TerminalRootError::Decider("commitment mismatch".into()));
+        }
+        if self.code.encode_algebra::<EF>(message) != codeword {
+            return Err(TerminalRootError::Decider(
+                "codeword is not C(message)".into(),
+            ));
+        }
+        let mu = Poly::eval_ext_slice::<F>(codeword, &Point::new(instance.alpha.clone()));
+        if mu != instance.mu {
+            return Err(TerminalRootError::Decider("codeword MLE at alpha".into()));
+        }
+        let beta_eq = Poly::<EF>::new_from_point(&instance.beta, EF::ONE);
+        if self.pesat.evaluate_bundled(beta_eq.as_slice(), message) != instance.eta {
+            return Err(TerminalRootError::Decider("bundled PESAT value".into()));
+        }
+        Ok(())
+    }
+}

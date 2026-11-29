@@ -31,6 +31,7 @@ pub mod relation;
 pub mod root;
 pub mod root_iop;
 pub mod sumcheck;
+pub mod terminal;
 pub mod transcript;
 pub mod whir_compiler;
 
