@@ -55,7 +55,10 @@
 //!
 //! The terminal proof uses one transcript, in this order: domain tag and
 //! shape, terminal instance, finalizer sumcheck, the claimed message value,
-//! root batching challenge, root sumcheck, residual answer, WHIR.
+//! root batching challenge, root sumcheck, residual answer, WHIR. The AIR
+//! finalizer additionally absorbs the fixed columns of the relation before
+//! the terminal instance and the claimed column values after its sumcheck
+//! (see [`AirTerminalFinalizer`]).
 
 use alloc::string::String;
 
@@ -66,6 +69,9 @@ use thiserror::Error;
 
 use crate::error::VerifierError;
 
+mod air;
+#[cfg(test)]
+mod air_tests;
 mod backend;
 mod boolean;
 mod chain;
@@ -73,13 +79,21 @@ mod root;
 #[cfg(test)]
 mod tests;
 
+pub use air::{
+    AirRowReduction, AirTerminalFinalizer, AirTerminalProof, air_row_reduction_prove,
+    air_row_reduction_verify,
+};
 pub use backend::{WhirLeafAccumulatorBackend, WhirLeafError, WhirLeafOpening};
 pub use boolean::{BooleanTerminalFinalizer, BooleanTerminalProof, boolean_sumcheck};
 pub use chain::{
-    TerminalAccumulator, WarpTerminalConfig, WarpTerminalProof, WarpTerminalStep,
-    WarpTerminalSystem,
+    TerminalAccumulator, TerminalFinalizer, WarpTerminalConfig, WarpTerminalProof,
+    WarpTerminalStep, WarpTerminalSystem,
 };
-pub use root::{RootClaim, RootClaimPoint, RootLinearOpeningProof, TerminalRootSystem};
+pub use root::{
+    RootClaim, RootClaimPoint, RootLinearOpeningProof, TerminalRootSystem, check_claim_shapes,
+    message_claim_residual, message_claim_weights, next_row_weight_eval, observe_claims_and_sample,
+    prove_claim_reduction, verify_claim_reduction,
+};
 
 /// Errors of the terminal root proof.
 #[derive(Error, Debug)]
@@ -105,11 +119,17 @@ pub enum TerminalRootError {
         source: VerifierError,
     },
 
-    /// The Boolean-PESAT finalizer sumcheck was rejected.
+    /// The public values of a fresh instance differ from the expected ones.
+    #[error("fresh explicit instances rejected: {0}")]
+    ExplicitInstances(&'static str),
+
+    /// The finalizer sumcheck was rejected.
     #[error("finalizer sumcheck rejected: {0}")]
     FinalizerSumcheck(VerifierError),
 
-    /// The finalizer's last round claim does not match `eq(beta, r) v (v - 1)`.
+    /// The finalizer's last round claim does not match the constraint
+    /// equation at the sumcheck point (`eq(beta, r) v (v - 1)` for Boolean
+    /// witnesses).
     #[error("finalizer final claim mismatch")]
     FinalizerFinalClaim,
 

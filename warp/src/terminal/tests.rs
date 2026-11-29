@@ -26,20 +26,20 @@ use crate::relation::BooleanPesat;
 
 type F = KoalaBear;
 type EF = BinomialExtensionField<F, 4>;
-type Dft = Radix2DFTSmallBatch<F>;
+pub(super) type Dft = Radix2DFTSmallBatch<F>;
 type Perm = Poseidon2KoalaBear<16>;
-type TestChallenger = DuplexChallenger<F, Perm, 16, 8>;
+pub(super) type TestChallenger = DuplexChallenger<F, Perm, 16, 8>;
 type MyHash = PaddingFreeSponge<Perm, 16, 8, 8>;
 type MyCompress = TruncatedPermutation<Perm, 2, 8, 16>;
 type PackedF = <F as Field>::Packing;
-type MyMmcs = MerkleTreeMmcs<PackedF, PackedF, MyHash, MyCompress, 2, 8>;
-type TestWhirPcs = WhirPcs<EF, F, MyMmcs, TestChallenger, Dft, 8>;
+pub(super) type MyMmcs = MerkleTreeMmcs<PackedF, PackedF, MyHash, MyCompress, 2, 8>;
+pub(super) type TestWhirPcs = WhirPcs<EF, F, MyMmcs, TestChallenger, Dft, 8>;
 type TestSystem<'a> = WarpTerminalSystem<'a, F, EF, MyMmcs, TestChallenger, Dft, 8>;
 type TestProof = WarpTerminalProof<F, EF, MyMmcs>;
 type TestInstance = AccumulatorInstance<EF, <MyMmcs as p3_commit::Mmcs<F>>::Commitment>;
 
 /// Unique-decoding radius at rate 1/2.
-const DELTA_UD_HALF: f64 = 0.25;
+pub(super) const DELTA_UD_HALF: f64 = 0.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
@@ -54,17 +54,17 @@ struct Fixture {
     pesat: BooleanPesat<F, EF>,
 }
 
-fn challenger() -> TestChallenger {
+pub(super) fn challenger() -> TestChallenger {
     let perm = Perm::new_from_rng_128(&mut SmallRng::seed_from_u64(2));
     DuplexChallenger::new(perm)
 }
 
-fn mmcs() -> MyMmcs {
+pub(super) fn mmcs() -> MyMmcs {
     let perm = Perm::new_from_rng_128(&mut SmallRng::seed_from_u64(3));
     MyMmcs::new(MyHash::new(perm.clone()), MyCompress::new(perm), 0)
 }
 
-fn pcs(
+pub(super) fn pcs(
     num_variables: usize,
     log_inv_rate: usize,
     folding: usize,
@@ -141,7 +141,7 @@ fn prove_chain(fx: &Fixture, arity: usize, steps: usize, seed: u64) -> (TestInst
     let mut rng = SmallRng::seed_from_u64(seed);
     let witnesses = chain_witnesses(&mut rng, fx.code.msg_len(), arity, steps);
     system(fx)
-        .prove(&challenger(), &witnesses)
+        .prove(&challenger(), &witnesses, &[])
         .expect("honest chain proves")
 }
 
@@ -276,7 +276,7 @@ fn chain_completeness_across_layouts_arities_and_lengths() {
             let (instance, proof) = prove_chain(&fx, arity, steps, 0xc0de + arity as u64);
             assert_eq!(proof.steps.len(), steps);
             let verified = system(&fx)
-                .verify(&challenger(), &proof)
+                .verify(&challenger(), &proof, &[])
                 .unwrap_or_else(|err| panic!("{layout:?} arity {arity} steps {steps}: {err}"));
             assert_eq!(verified, instance);
         }
@@ -293,7 +293,7 @@ fn compact_terminal_proof_agrees_with_witness_decider() {
         let mut current = None;
         for fresh in &witnesses {
             let (next, _) = sys
-                .accumulate(&challenger(), fresh, current.take())
+                .accumulate(&challenger(), fresh, &[], current.take())
                 .expect("step");
             current = Some(next);
         }
@@ -340,7 +340,7 @@ fn terminal_prover_refuses_false_mu_and_eta() {
     for tamper in tampers {
         let witnesses = chain_witnesses(&mut rng, fx.code.msg_len(), 2, 1);
         let (mut last, _) = sys
-            .accumulate(&challenger(), &witnesses[0], None)
+            .accumulate(&challenger(), &witnesses[0], &[], None)
             .expect("step");
         tamper(&mut last.instance);
         assert!(matches!(
@@ -358,9 +358,9 @@ fn chain_rejects_non_boolean_witness() {
     let mut witnesses = chain_witnesses(&mut rng, fx.code.msg_len(), 4, 2);
     witnesses[1][0][3] = F::TWO;
     let (_, proof) = sys
-        .prove(&challenger(), &witnesses)
+        .prove(&challenger(), &witnesses, &[])
         .expect("the prover still emits a transcript");
-    match sys.verify(&challenger(), &proof) {
+    match sys.verify(&challenger(), &proof, &[]) {
         Err(TerminalRootError::Step { step: 1, .. }) => {}
         other => panic!(
             "expected V_ACC to reject step 1, got {other:?}",
@@ -377,7 +377,7 @@ fn chain_rejects_tampered_shift_openings() {
 
     let rejects_step_one = |proof: &TestProof| {
         matches!(
-            sys.verify(&challenger(), proof),
+            sys.verify(&challenger(), proof, &[]),
             Err(TerminalRootError::Step { step: 1, .. })
         )
     };
@@ -400,7 +400,7 @@ fn chain_rejects_tampered_shift_openings() {
     // A different accumulator root: its openings no longer authenticate.
     let mut tampered = proof.clone();
     tampered.steps[0].instance.rt = proof.steps[1].instance.rt.clone();
-    assert!(sys.verify(&challenger(), &tampered).is_err());
+    assert!(sys.verify(&challenger(), &tampered, &[]).is_err());
 }
 
 #[test]
@@ -411,23 +411,23 @@ fn terminal_rejects_tampered_proof_values() {
 
     let mut tampered = proof.clone();
     tampered.terminal.message_eval += EF::ONE;
-    assert!(sys.verify(&challenger(), &tampered).is_err());
+    assert!(sys.verify(&challenger(), &tampered, &[]).is_err());
 
     let mut tampered = proof.clone();
     tampered.terminal.opening.residual_eval += EF::ONE;
-    assert!(sys.verify(&challenger(), &tampered).is_err());
+    assert!(sys.verify(&challenger(), &tampered, &[]).is_err());
 
     let mut tampered = proof.clone();
     tampered.terminal.pesat_sumcheck.round_polys[0][0] += EF::ONE;
-    assert!(sys.verify(&challenger(), &tampered).is_err());
+    assert!(sys.verify(&challenger(), &tampered, &[]).is_err());
 
     let mut tampered = proof.clone();
     tampered.terminal.pesat_sumcheck.round_polys.pop();
-    assert!(sys.verify(&challenger(), &tampered).is_err());
+    assert!(sys.verify(&challenger(), &tampered, &[]).is_err());
 
     let mut tampered = proof;
     tampered.terminal.opening.sumcheck.polynomial_evaluations[0][0] += EF::ONE;
-    assert!(sys.verify(&challenger(), &tampered).is_err());
+    assert!(sys.verify(&challenger(), &tampered, &[]).is_err());
 }
 
 #[test]
@@ -489,7 +489,7 @@ fn verify_rejects_overflowing_num_fresh() {
     let (_, mut proof) = prove_chain(&fx, 2, 2, 0x0f10);
     proof.steps[1].num_fresh = usize::MAX;
     assert!(matches!(
-        sys.verify(&challenger(), &proof),
+        sys.verify(&challenger(), &proof, &[]),
         Err(TerminalRootError::Shape(_))
     ));
 }
@@ -652,7 +652,7 @@ fn lying_terminal_run(layout: Layout, lie: &Lie) -> Result<(), TerminalRootError
     let mut rng = SmallRng::seed_from_u64(0x11e5);
     let witnesses = chain_witnesses(&mut rng, fx.code.msg_len(), 2, 1);
     let (accumulator, _) = sys
-        .accumulate(&challenger(), &witnesses[0], None)
+        .accumulate(&challenger(), &witnesses[0], &[], None)
         .expect("honest terminal accumulator");
     let Accumulator {
         mut instance,

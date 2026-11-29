@@ -1622,7 +1622,7 @@ fn build_warp_terminal_bundle_with_phases(
     for fresh in &witness_groups {
         let step_start = Instant::now();
         let (next, step) = system
-            .accumulate(&base_challenger, fresh, current.take())
+            .accumulate(&base_challenger, fresh, &[], current.take())
             .expect("WARP accumulation step");
         step_times.push(step_start.elapsed());
         steps.push(step);
@@ -1687,7 +1687,7 @@ fn try_verify_warp_terminal_bundle_with_phases(
 
     let phase_start = Instant::now();
     let instance = system
-        .verify_steps(&base_challenger, &bundle.proof.steps)
+        .verify_steps(&base_challenger, &bundle.proof.steps, &[])
         .map_err(|err| format!("WARP chain verification failed: {err}"))?;
     let verify_steps = phase_start.elapsed();
 

@@ -11,6 +11,7 @@ categories.workspace = true
 
 [dependencies]
 itertools.workspace = true
+p3-air.workspace = true
 p3-challenger.workspace = true
 p3-commit.workspace = true
 p3-dft.workspace = true
@@ -33,13 +34,16 @@ p3-baby-bear = { path = "../baby-bear" }
 p3-circuit.workspace = true
 p3-circuit-prover = { workspace = true, features = ["std"] }
 p3-fri.workspace = true
+p3-keccak-air.workspace = true
 p3-koala-bear.workspace = true
+p3-poseidon2-air.workspace = true
 p3-poseidon2-circuit-air.workspace = true
 p3-recursion.workspace = true
 p3-uni-stark.workspace = true
 postcard = { workspace = true, features = ["use-std"] }
 proptest.workspace = true
 rand.workspace = true
+serde_json.workspace = true
 
 [features]
 parallel = ["p3-maybe-rayon/parallel"]
@@ -53,6 +57,10 @@ recursive-parallel = [
 
 [[bench]]
 name = "sumcheck"
+harness = false
+
+[[bench]]
+name = "air_programs"
 harness = false
 
 [lints]

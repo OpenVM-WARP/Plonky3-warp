@@ -147,11 +147,7 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
-        if shape.explicit_len != 0 {
-            return Err(VerifierError::AccumulatorMismatch {
-                field: "explicit instances",
-            });
-        }
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -178,6 +174,8 @@ where
                 field: "mu_fresh count",
             });
         }
+        let fresh_explicit_instances =
+            validate_fresh_explicit_instances(&proof.fresh_explicit_instances, l1, explicit_len)?;
         if proof.fresh_shift_answers.len() != self.params.num_shift_queries
             || proof.fresh_merkle_proofs.len() != self.params.num_shift_queries
         {
@@ -227,6 +225,7 @@ where
         for &mu_i in &proof.mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for inst in prior_instances {
             acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
@@ -250,7 +249,11 @@ where
             .collect();
 
         let mut all_alphas: Vec<Vec<EF>> = (0..l1).map(|_| vec![EF::ZERO; log_n]).collect();
-        let mut all_betas: Vec<Vec<EF>> = fresh_taus.clone();
+        let mut all_betas: Vec<Vec<EF>> = fresh_taus
+            .iter()
+            .zip(fresh_explicit_instances.iter())
+            .map(|(tau, explicit)| fresh_beta(tau, explicit))
+            .collect();
         let mut all_mus: Vec<EF> = proof.mu_fresh.clone();
         let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
         for inst in prior_instances {

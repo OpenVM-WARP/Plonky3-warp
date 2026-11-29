@@ -37,6 +37,7 @@ use p3_whir::pcs::WhirExtensionDeferredProverData;
 use serde::{Deserialize, Serialize};
 
 use super::TerminalRootError;
+use super::chain::TerminalFinalizer;
 use super::root::{RootClaim, RootClaimPoint, RootLinearOpeningProof, TerminalRootSystem};
 use crate::accumulator::{Accumulator, AccumulatorInstance};
 use crate::code::ReedSolomonEncoding;
@@ -252,6 +253,49 @@ where
         let claims = self.claims(instance, r_fin.as_slice(), v);
         self.root
             .verify_claims(challenger, &instance.rt, &claims, &proof.opening)
+    }
+}
+
+impl<'a, F, EF, MT, Challenger, Dft, const DIGEST_ELEMS: usize>
+    TerminalFinalizer<F, EF, MT, Challenger, DIGEST_ELEMS>
+    for BooleanTerminalFinalizer<'a, F, EF, MT, Challenger, Dft, DIGEST_ELEMS>
+where
+    F: TwoAdicField + Ord,
+    EF: ExtensionField<F> + TwoAdicField,
+    MT: Mmcs<F>,
+    MT::Commitment: Clone,
+    Challenger: FieldChallenger<F>
+        + GrindingChallenger<Witness = F>
+        + CanSampleUniformBits<F>
+        + CanObserve<MT::Commitment>,
+    Dft: TwoAdicSubgroupDft<F>,
+{
+    type Pesat = BooleanPesat<F, EF>;
+    type Proof = BooleanTerminalProof<F, EF, MT>;
+
+    fn pesat(&self) -> &Self::Pesat {
+        self.pesat
+    }
+
+    fn prove(
+        &self,
+        challenger: &mut Challenger,
+        accumulator: Accumulator<
+            EF,
+            MT::Commitment,
+            WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+        >,
+    ) -> Result<Self::Proof, TerminalRootError> {
+        Self::prove(self, challenger, accumulator)
+    }
+
+    fn verify(
+        &self,
+        challenger: &mut Challenger,
+        instance: &AccumulatorInstance<EF, MT::Commitment>,
+        proof: &Self::Proof,
+    ) -> Result<(), TerminalRootError> {
+        Self::verify(self, challenger, instance, proof)
     }
 }
 

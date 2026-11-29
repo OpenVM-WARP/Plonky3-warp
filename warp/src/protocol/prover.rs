@@ -182,6 +182,7 @@ where
             challenger,
             &ext_mmcs,
             fresh_witnesses,
+            &[],
             prior_accumulators,
         )
     }
@@ -207,6 +208,7 @@ where
         challenger: &mut Challenger,
         acc_backend: &AccBackend,
         fresh_witnesses: &[Vec<F>],
+        fresh_explicit: &[Vec<F>],
         prior_accumulators: &[Accumulator<EF, AccBackend::Commitment, AccBackend::ProverData>],
     ) -> (
         Accumulator<EF, AccBackend::Commitment, AccBackend::ProverData>,
@@ -228,10 +230,7 @@ where
 
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
-        assert_eq!(
-            shape.explicit_len, 0,
-            "WarpProver::prove cannot supply explicit PESAT instances; use the external committed API"
-        );
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let n = self.code.codeword_len();
@@ -275,11 +274,38 @@ where
             .collect();
         let (rt_0, td_0) = self.mmcs.commit_matrix(fresh_matrix);
 
-        // ---------- 3. Observe rt_0, fresh µ_i, and prior accumulator instances. ----------
+        // Explicit instances x_i (κ > 0): one length-κ vector per fresh witness.
+        let fresh_explicit_instances: Vec<Vec<EF>> = if explicit_len == 0 {
+            assert!(
+                fresh_explicit.iter().all(Vec::is_empty),
+                "explicit instances supplied but the relation has κ = 0"
+            );
+            vec![Vec::new(); l1]
+        } else {
+            assert_eq!(
+                fresh_explicit.len(),
+                l1,
+                "one explicit instance per fresh witness is required when κ > 0"
+            );
+            fresh_explicit
+                .iter()
+                .map(|x| {
+                    assert_eq!(
+                        x.len(),
+                        explicit_len,
+                        "explicit instance length must equal κ"
+                    );
+                    x.iter().map(|&v| EF::from(v)).collect()
+                })
+                .collect()
+        };
+
+        // ---------- 3. Observe rt_0, fresh µ_i, explicit x_i, and prior accumulator instances. ----------
         challenger.observe(rt_0.clone());
         for &mu_i in &mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for acc in prior_accumulators {
             acc_backend.observe_commitment(challenger, &acc.instance.rt);
             for &a in &acc.instance.alpha {
@@ -313,7 +339,7 @@ where
             f_table.push(fresh_codewords[i].iter().map(|&x| EF::from(x)).collect());
             w_table.push(fresh_witnesses[i].iter().map(|&x| EF::from(x)).collect());
             a_table.push(vec![EF::ZERO; log_n]); // α_i = 0
-            b_table.push(fresh_taus[i].clone()); // β_i has only the bundling prefix (κ = 0).
+            b_table.push(fresh_beta(&fresh_taus[i], &fresh_explicit_instances[i]));
         }
         for acc in prior_accumulators {
             assert_eq!(acc.witness.f.len(), n, "prior acc f has wrong length");
@@ -548,6 +574,10 @@ where
             let proof = WarpProof {
                 rt_0,
                 mu_fresh,
+                fresh_explicit_instances: proof_fresh_explicit_instances(
+                    fresh_explicit_instances,
+                    explicit_len,
+                ),
                 twin_constraint_sumcheck: twin_proof,
                 nu_0,
                 eta,
@@ -623,6 +653,10 @@ where
         let proof = WarpProof {
             rt_0,
             mu_fresh,
+            fresh_explicit_instances: proof_fresh_explicit_instances(
+                fresh_explicit_instances,
+                explicit_len,
+            ),
             twin_constraint_sumcheck: twin_proof,
             nu_0,
             eta,

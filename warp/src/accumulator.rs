@@ -87,6 +87,10 @@ pub struct Accumulator<EF, Comm, ProverData> {
 pub struct WarpProof<F, EF, Comm, Proof, AccProof = Proof> {
     pub rt_0: Comm,
     pub mu_fresh: Vec<EF>,
+    /// Explicit public instance `x_i` for each fresh PESAT instance.
+    ///
+    /// Empty for instance-free PESAT relations (`κ = 0`).
+    pub fresh_explicit_instances: Vec<Vec<EF>>,
     pub twin_constraint_sumcheck: SumcheckProof<EF>,
     pub nu_0: EF,
     pub eta: EF,

@@ -55,7 +55,7 @@ pub use protocol::{
     ExternalCommittedCodeword, MmcsExternalOpeningVerifier, WarpDecider, WarpParams, WarpProver,
     WarpVerifier,
 };
-pub use relation::{BooleanPesat, BundledPesat, PesatShape};
+pub use relation::{AirPesat, AirPesatError, BooleanPesat, BundledPesat, PesatShape};
 pub use root::{
     WarpExternalRootClaim, WarpExternalRootProof, WarpExternalRootProofBatched,
     WarpExternalRootReceipt, WarpExternalRootStep, WarpExternalRootStepBatched, WarpRootClaim,
@@ -63,8 +63,10 @@ pub use root::{
     WitnessRootProof,
 };
 pub use terminal::{
-    BooleanTerminalFinalizer, BooleanTerminalProof, RootClaim, RootClaimPoint,
-    RootLinearOpeningProof, TerminalAccumulator, TerminalRootError, TerminalRootSystem,
-    WarpTerminalConfig, WarpTerminalProof, WarpTerminalStep, WarpTerminalSystem,
-    WhirLeafAccumulatorBackend, WhirLeafError, WhirLeafOpening,
+    AirRowReduction, AirTerminalFinalizer, AirTerminalProof, BooleanTerminalFinalizer,
+    BooleanTerminalProof, RootClaim, RootClaimPoint, RootLinearOpeningProof, TerminalAccumulator,
+    TerminalFinalizer, TerminalRootError, TerminalRootSystem, WarpTerminalConfig,
+    WarpTerminalProof, WarpTerminalStep, WarpTerminalSystem, WhirLeafAccumulatorBackend,
+    WhirLeafError, WhirLeafOpening, air_row_reduction_prove, air_row_reduction_verify,
+    next_row_weight_eval,
 };

@@ -24,15 +24,19 @@
 //! The trait is intentionally protocol-agnostic. The Plonky3-native benchmark
 //! path uses [`BooleanPesat`](boolean::BooleanPesat), a direct Boolean relation
 //! with one quadratic constraint per witness coordinate.
+//! [`AirPesat`](air::AirPesat) accumulates the relation "a trace satisfies a
+//! Plonky3 AIR".
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use p3_field::{ExtensionField, Field, batch_multiplicative_inverse};
 
+pub mod air;
 pub mod boolean;
 pub mod claim_6_5;
 
+pub use air::{AirPesat, AirPesatError, RowView, Selectors};
 pub use boolean::BooleanPesat;
 pub use claim_6_5::{Claim65Scratch, eq_dot_q_recursive, poly_lerp_via_linear};
 
