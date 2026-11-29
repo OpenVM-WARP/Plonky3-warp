@@ -59,25 +59,32 @@ impl WarpTerminalConfig {
         Self { params, delta_acc }
     }
 
+    /// Largest query count the helper searches; beyond it a target is
+    /// reported as unreachable.
+    const MAX_SEARCHED_QUERIES: usize = 1 << 24;
+
     /// Smallest `t` with `(1 - delta_acc)^t <= 2^-security_bits`.
     ///
     /// Computed by repeated multiplication with renormalisation by powers of
-    /// two, so it needs no `log2` and cannot underflow.
-    ///
-    /// # Panics
-    ///
-    /// `delta_acc` must lie in `(0, 1)`.
-    pub fn min_shift_queries_for(security_bits: usize, delta_acc: f64) -> usize {
-        assert!(
-            delta_acc > 0.0 && delta_acc < 1.0,
-            "delta_ACC = {delta_acc} must lie in (0, 1)"
-        );
+    /// two, so it needs no `log2` and cannot underflow. Returns `None` when
+    /// `delta_acc` is not in `(0, 1)`, when `1 - delta_acc` rounds to `1.0`,
+    /// or when more than `MAX_SEARCHED_QUERIES` queries would be needed.
+    pub fn checked_min_shift_queries_for(security_bits: usize, delta_acc: f64) -> Option<usize> {
+        if !(delta_acc > 0.0 && delta_acc < 1.0) {
+            return None;
+        }
         let q = 1.0 - delta_acc;
+        if security_bits > 0 && q >= 1.0 {
+            return None;
+        }
         // Invariant: (1 - delta)^t = p * 2^-e with p in [0.5, 1].
         let (mut p, mut e, mut t) = (1.0_f64, 0_usize, 0_usize);
         loop {
             if e >= security_bits || (e + 1 == security_bits && p <= 0.5) {
-                return t;
+                return Some(t);
+            }
+            if t >= Self::MAX_SEARCHED_QUERIES {
+                return None;
             }
             p *= q;
             t += 1;
@@ -88,10 +95,17 @@ impl WarpTerminalConfig {
         }
     }
 
+    /// [`Self::checked_min_shift_queries_for`], saturating to `usize::MAX`
+    /// for invalid or unreachable targets.
+    pub fn min_shift_queries_for(security_bits: usize, delta_acc: f64) -> usize {
+        Self::checked_min_shift_queries_for(security_bits, delta_acc).unwrap_or(usize::MAX)
+    }
+
     /// Whether the configured `t` reaches `security_bits` of shift-query
     /// soundness at proximity bound `delta_ACC`.
     pub fn shift_query_bits_at_least(&self, security_bits: usize) -> bool {
-        self.params.num_shift_queries >= Self::min_shift_queries_for(security_bits, self.delta_acc)
+        Self::checked_min_shift_queries_for(security_bits, self.delta_acc)
+            .is_some_and(|min| self.params.num_shift_queries >= min)
     }
 }
 

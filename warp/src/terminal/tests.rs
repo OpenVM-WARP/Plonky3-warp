@@ -527,6 +527,36 @@ fn min_shift_queries_matches_hand_computed_table() {
     assert!(!cfg.shift_query_bits_at_least(3));
 }
 
+#[test]
+fn shift_query_helper_handles_invalid_and_unrepresentable_deltas() {
+    let params = WarpParams::new(1, 6);
+    for delta in [
+        f64::NAN,
+        -0.1,
+        0.0,
+        1.0,
+        2.0,
+        f64::INFINITY,
+        f64::EPSILON / 8.0,
+        1e-300,
+    ] {
+        let cfg = WarpTerminalConfig {
+            params,
+            delta_acc: delta,
+        };
+        assert_eq!(
+            WarpTerminalConfig::checked_min_shift_queries_for(8, delta),
+            None,
+            "delta {delta}"
+        );
+        assert_eq!(
+            WarpTerminalConfig::min_shift_queries_for(8, delta),
+            usize::MAX
+        );
+        assert!(!cfg.shift_query_bits_at_least(8), "delta {delta}");
+    }
+}
+
 /// How the test-local finalizer prover treats round polynomials.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sumcheck {
