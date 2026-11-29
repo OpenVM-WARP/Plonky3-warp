@@ -32,14 +32,18 @@ use p3_warp::relation::air::PesatAir;
 use p3_warp::relation::{AirPesat, BundledPesat};
 use p3_warp::sumcheck::SumcheckProof;
 use p3_warp::terminal::{
-    AirRowReduction, AirTerminalFinalizer, AirTerminalProof, RootLinearOpeningProof,
-    TerminalRootError, TerminalRootSystem, WarpTerminalConfig, WarpTerminalProof,
-    WarpTerminalSystem, air_row_reduction_prove, air_row_reduction_verify, message_claim_residual,
-    message_claim_weights, prove_claim_reduction, verify_claim_reduction,
+    AirRowReduction, AirTerminalFinalizer, AirTerminalProof, TerminalRootError, TerminalRootSystem,
+    WarpTerminalConfig, WarpTerminalProof, WarpTerminalSystem, air_row_reduction_prove,
+    air_row_reduction_verify, message_claim_residual, message_claim_weights, prove_claim_reduction,
+    verify_claim_reduction,
 };
 use p3_warp::{AccumulatorInstance, ReedSolomonCode, WarpParams};
-use p3_whir::parameters::{FoldingFactor, ProtocolParameters, SecurityAssumption, SumcheckStrategy};
+use p3_whir::parameters::{
+    FoldingFactor, ProtocolParameters, SecurityAssumption, SumcheckStrategy,
+};
 use p3_whir::pcs::WhirPcs;
+use p3_whir::pcs::proof::WhirProof;
+use p3_whir::sumcheck::SumcheckData;
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use serde::Serialize;
@@ -68,7 +72,6 @@ type Warp<'a, A> =
     WarpTerminalSystem<'a, F, EF, Tree, Challenger, Dft, DIGEST_ELEMS, Finalizer<'a, A>>;
 type ChainProof = WarpTerminalProof<F, EF, Tree, AirTerminalProof<F, EF, Tree>>;
 type Instance = AccumulatorInstance<EF, Commitment>;
-type Opening = RootLinearOpeningProof<F, EF, Tree>;
 type PoseidonAir = Poseidon2Air<F, GenericPoseidon2LinearLayersKoalaBear, 16, 3, 0, 4, 20>;
 
 struct BooleanAir;
@@ -134,13 +137,23 @@ struct IndependentProof {
     opening: Opening,
 }
 
+// The independent lane has only message claims and keeps its original wire shape.
+#[derive(Serialize)]
+struct Opening {
+    sumcheck: SumcheckData<F, EF>,
+    residual_eval: EF,
+    whir: WhirProof<F, EF, Tree>,
+}
+
 fn bind_statement<A: PesatAir<F, EF>>(
     ch: &mut Challenger,
     pesat: &AirPesat<F, EF, A>,
     public: &[F],
 ) -> Result<(), TerminalRootError> {
     if public.len() != pesat.num_public_values() {
-        return Err(TerminalRootError::ExplicitInstances("AIR public-value count"));
+        return Err(TerminalRootError::ExplicitInstances(
+            "AIR public-value count",
+        ));
     }
     let tag = b"p3-warp/bench/independent-whir-air/v1";
     ch.observe(F::from_usize(tag.len()));
@@ -310,8 +323,7 @@ fn verify_independent<A: PesatAir<F, EF>>(
         sumcheck,
         *residual_eval,
         |p, r| {
-            message_claim_residual(p, r)
-                .ok_or(TerminalRootError::Shape("expected a message claim"))
+            message_claim_residual(p, r).ok_or(TerminalRootError::Shape("expected a message claim"))
         },
     )?;
     let reduce = start.elapsed();
@@ -414,7 +426,8 @@ fn verify_warp<A: PesatAir<F, EF>>(
     let replay = start.elapsed();
 
     let start = Instant::now();
-    warp.finalizer().verify(&mut base.clone(), &replayed, &proof.terminal)?;
+    warp.finalizer()
+        .verify(&mut base.clone(), &replayed, &proof.terminal)?;
     if &replayed != instance {
         return Err(TerminalRootError::Shape(
             "terminal instance does not match step replay",
@@ -433,17 +446,24 @@ fn check_inputs<A: PesatAir<F, EF>>(
     program: &str,
     bad_column: usize,
 ) {
-    let (independent, _) =
-        prove_independent(pcs, pesat, &batch.witnesses[0], &batch.public[0], Claim::Satisfied)
-            .expect("honest independent prover");
+    let (independent, _) = prove_independent(
+        pcs,
+        pesat,
+        &batch.witnesses[0],
+        &batch.public[0],
+        Claim::Satisfied,
+    )
+    .expect("honest independent prover");
     verify_independent(pcs, pesat, &batch.public[0], &independent)
         .expect("honest independent proof");
     let mut expected = [batch.public.clone()];
     let witnesses = std::slice::from_ref(&batch.witnesses);
-    let (instance, chain) = warp.prove(&challenger(), witnesses, &expected)
+    let (instance, chain) = warp
+        .prove(&challenger(), witnesses, &expected)
         .expect("honest WARP prover");
     assert_eq!(
-        warp.verify(&challenger(), &chain, &expected).expect("honest WARP proof"),
+        warp.verify(&challenger(), &chain, &expected)
+            .expect("honest WARP proof"),
         instance,
     );
     if program == "fibonacci" {
@@ -466,10 +486,19 @@ fn check_inputs<A: PesatAir<F, EF>>(
     // Row 1 of the selected column is on an actual constraint in each AIR.
     let cell = bad_column * pesat.height() + 1;
     let saved = batch.witnesses[0][cell];
-    batch.witnesses[0][cell] = if program == "boolean" { F::TWO } else { saved + F::ONE };
-    let (forged, _) =
-        prove_independent(pcs, pesat, &batch.witnesses[0], &batch.public[0], Claim::ActualSum)
-            .expect("independent prover running on the actual nonzero sum");
+    batch.witnesses[0][cell] = if program == "boolean" {
+        F::TWO
+    } else {
+        saved + F::ONE
+    };
+    let (forged, _) = prove_independent(
+        pcs,
+        pesat,
+        &batch.witnesses[0],
+        &batch.public[0],
+        Claim::ActualSum,
+    )
+    .expect("independent prover running on the actual nonzero sum");
     assert!(
         matches!(
             verify_independent(pcs, pesat, &batch.public[0], &forged),
@@ -479,7 +508,8 @@ fn check_inputs<A: PesatAir<F, EF>>(
     );
     drop(forged);
     let witnesses = std::slice::from_ref(&batch.witnesses);
-    let (_, forged) = warp.prove(&challenger(), witnesses, &expected)
+    let (_, forged) = warp
+        .prove(&challenger(), witnesses, &expected)
         .expect("WARP prover still emits an accumulation proof for the corrupted trace");
     assert!(
         matches!(
@@ -537,7 +567,9 @@ fn peak_rss_kib() -> Option<usize> {
 }
 
 fn serialized_bytes<T: Serialize>(proof: &T) -> usize {
-    postcard::to_stdvec(proof).expect("serialize benchmark proof").len()
+    postcard::to_stdvec(proof)
+        .expect("serialize benchmark proof")
+        .len()
 }
 
 struct Settings {
@@ -590,7 +622,15 @@ fn benchmark<A: PesatAir<F, EF>>(
         Dft::default(),
     );
     let config = warp_config(&pcs, settings.security);
-    let finalizer = AirTerminalFinalizer::new(TerminalRootSystem::new(&pcs, &code), &pesat);
+    let mle_delegation = match env::var("P3_WARP_MLE_DELEGATION").as_deref() {
+        Ok("0") => false,
+        Ok("1") | Err(env::VarError::NotPresent) => true,
+        _ => panic!("P3_WARP_MLE_DELEGATION must be 0 or 1"),
+    };
+    let finalizer = AirTerminalFinalizer::new(
+        TerminalRootSystem::new(&pcs, &code).with_mle_delegation(mle_delegation),
+        &pesat,
+    );
     let warp = WarpTerminalSystem::with_finalizer(&mmcs, &pcs, &code, finalizer, config);
     let arity = settings.arity;
     let mut checked = false;
@@ -617,7 +657,11 @@ fn benchmark<A: PesatAir<F, EF>>(
                 let seed = INPUT_SEED ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(1);
                 let mut rng = SmallRng::seed_from_u64(seed);
                 let (trace, x) = make_trace(pesat.height(), &mut rng);
-                witnesses.push(pesat.witness_from_trace(&trace).expect("generated trace shape"));
+                witnesses.push(
+                    pesat
+                        .witness_from_trace(&trace)
+                        .expect("generated trace shape"),
+                );
                 public.push(x);
                 index += 1;
             }
@@ -672,7 +716,8 @@ fn benchmark<A: PesatAir<F, EF>>(
                         independent_times.verify.push((start.elapsed(), phases));
                     }
                 } else {
-                    let phases = verify_warp(&warp, &chain, &expected).expect("verify WARP AIR chain");
+                    let phases =
+                        verify_warp(&warp, &chain, &expected).expect("verify WARP AIR chain");
                     if measured {
                         warp_times.verify.push((start.elapsed(), phases));
                     }
@@ -702,6 +747,7 @@ fn benchmark<A: PesatAir<F, EF>>(
         warp_row["lane"] = json!("warp_terminal_air");
         warp_row["proof_bytes"] = json!(serialized_bytes(&chain));
         warp_row["terminal_root_proof_bytes"] = json!(serialized_bytes(&chain.1.terminal.opening));
+        warp_row["mle_delegation"] = json!(mle_delegation);
         warp_row["steps"] = json!(step_count);
         warp_row["arity"] = json!(arity);
         warp_row["s"] = json!(config.params.num_ood);
@@ -714,7 +760,8 @@ fn benchmark<A: PesatAir<F, EF>>(
 
 fn usize_env(name: &str, default: usize) -> usize {
     env::var(name).map_or(default, |v| {
-        v.parse().unwrap_or_else(|_| panic!("{name} must be an unsigned integer"))
+        v.parse()
+            .unwrap_or_else(|_| panic!("{name} must be an unsigned integer"))
     })
 }
 
@@ -722,7 +769,9 @@ fn main() -> io::Result<()> {
     let programs = env::var("P3_AIR_BENCH_PROGRAMS").unwrap_or_else(|_| PROGRAMS.into());
     let selected: Vec<_> = programs.split(',').map(str::trim).collect();
     assert!(
-        selected.iter().all(|name| PROGRAMS.split(',').any(|p| p == *name)),
+        selected
+            .iter()
+            .all(|name| PROGRAMS.split(',').any(|p| p == *name)),
         "unknown program in P3_AIR_BENCH_PROGRAMS",
     );
     let heights = env::var("P3_AIR_BENCH_HEIGHTS").unwrap_or_else(|_| HEIGHTS.into());
@@ -731,7 +780,11 @@ fn main() -> io::Result<()> {
         arity: usize_env("P3_WARP_ARITY", 8),
         counts: counts
             .split(',')
-            .map(|n| n.trim().parse().expect("P3_AIR_BENCH_N: comma-separated instance counts"))
+            .map(|n| {
+                n.trim()
+                    .parse()
+                    .expect("P3_AIR_BENCH_N: comma-separated instance counts")
+            })
             .collect(),
         security: usize_env("P3_WHIR_SECURITY_LEVEL", 32),
         iterations: usize_env("P3_AIR_BENCH_ITERS", 5),
@@ -742,8 +795,14 @@ fn main() -> io::Result<()> {
         settings.arity >= 2 && settings.arity.is_power_of_two(),
         "P3_WARP_ARITY must be a power of two >= 2",
     );
-    assert!(settings.security > 0, "WHIR security level must be positive");
-    assert!(settings.iterations > 0, "benchmark samples must be positive");
+    assert!(
+        settings.security > 0,
+        "WHIR security level must be positive"
+    );
+    assert!(
+        settings.iterations > 0,
+        "benchmark samples must be positive"
+    );
     if let Some(path) = env::var_os("P3_AIR_BENCH_JSON").filter(|p| !p.is_empty()) {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path);
         if let Some(parent) = path.parent() {
@@ -753,7 +812,8 @@ fn main() -> io::Result<()> {
     }
 
     for point in heights.split(',').map(str::trim) {
-        let (program, h) = point.split_once(':')
+        let (program, h) = point
+            .split_once(':')
             .expect("P3_AIR_BENCH_HEIGHTS: expected program:log_height pairs");
         assert!(
             PROGRAMS.split(',').any(|p| p == program),
@@ -762,19 +822,36 @@ fn main() -> io::Result<()> {
         if !selected.contains(&program) {
             continue;
         }
-        let h: usize = h.parse().expect("P3_AIR_BENCH_HEIGHTS: log_height must be an unsigned integer");
-        assert!(h < F::TWO_ADICITY, "{program}:{h}: trace height exceeds PCS domain");
+        let h: usize = h
+            .parse()
+            .expect("P3_AIR_BENCH_HEIGHTS: log_height must be an unsigned integer");
+        assert!(
+            h < F::TWO_ADICITY,
+            "{program}:{h}: trace height exceeds PCS domain"
+        );
         match program {
             "boolean" => benchmark(&mut settings, program, h, BooleanAir, 0, |rows, rng| {
-                let values = (0..rows).map(|_| F::from_u32(rng.random::<u32>() & 1)).collect();
+                let values = (0..rows)
+                    .map(|_| F::from_u32(rng.random::<u32>() & 1))
+                    .collect();
                 (RowMajorMatrix::new(values, 1), vec![])
             })?,
-            "fibonacci" => benchmark(&mut settings, program, h, FibonacciAir {}, 0, |rows, rng| {
-                let (a, b) = (u64::from(rng.random::<u32>()), u64::from(rng.random::<u32>()));
-                let trace = fibonacci_trace::<F>(a, b, rows);
-                let x = trace.values[2 * rows - 1];
-                (trace, vec![F::from_u64(a), F::from_u64(b), x])
-            })?,
+            "fibonacci" => benchmark(
+                &mut settings,
+                program,
+                h,
+                FibonacciAir {},
+                0,
+                |rows, rng| {
+                    let (a, b) = (
+                        u64::from(rng.random::<u32>()),
+                        u64::from(rng.random::<u32>()),
+                    );
+                    let trace = fibonacci_trace::<F>(a, b, rows);
+                    let x = trace.values[2 * rows - 1];
+                    (trace, vec![F::from_u64(a), F::from_u64(b), x])
+                },
+            )?,
             "poseidon2" => {
                 let constants = RoundConstants::new(
                     KOALABEAR_POSEIDON2_RC_16_EXTERNAL_INITIAL,
@@ -787,7 +864,13 @@ fn main() -> io::Result<()> {
                         .map(|_| std::array::from_fn(|_| F::from_u64(rng.random::<u64>())))
                         .collect();
                     let trace = p3_poseidon2_air::generate_trace_rows::<
-                        F, GenericPoseidon2LinearLayersKoalaBear, 16, 3, 0, 4, 20,
+                        F,
+                        GenericPoseidon2LinearLayersKoalaBear,
+                        16,
+                        3,
+                        0,
+                        4,
+                        20,
                     >(inputs, &constants, 0);
                     (trace, vec![])
                 })?;

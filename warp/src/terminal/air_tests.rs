@@ -210,8 +210,17 @@ fn air_fixture<A: PesatAir<F, EF>>(
 }
 
 fn air_system<A: PesatAir<F, EF>>(fx: &AirFixture<A>) -> AirSystem<'_, A> {
-    let finalizer =
-        AirTerminalFinalizer::new(TerminalRootSystem::new(&fx.pcs, &fx.code), &fx.pesat);
+    air_system_with_delegation(fx, true)
+}
+
+fn air_system_with_delegation<A: PesatAir<F, EF>>(
+    fx: &AirFixture<A>,
+    enabled: bool,
+) -> AirSystem<'_, A> {
+    let finalizer = AirTerminalFinalizer::new(
+        TerminalRootSystem::new(&fx.pcs, &fx.code).with_mle_delegation(enabled),
+        &fx.pesat,
+    );
     WarpTerminalSystem::with_finalizer(
         &fx.mmcs,
         &fx.pcs,
@@ -411,19 +420,26 @@ fn fibonacci_chain_of_two_steps_verifies_and_agrees_with_decider() {
     assert_eq!(verified, instance);
 
     // Prove-and-verify through the chain API; the proof serializes.
-    let (instance_2, proof_2) = sys
-        .prove(&challenger(), &inputs.witnesses, &inputs.explicit)
-        .expect("chain proves");
-    assert!(
-        !postcard::to_allocvec(&proof_2)
-            .expect("serialize")
-            .is_empty()
-    );
-    assert_eq!(
-        sys.verify(&challenger(), &proof_2, &inputs.explicit)
-            .expect("chain verifies"),
-        instance_2
-    );
+    for enabled in [true, false] {
+        let sys = air_system_with_delegation(&fx, enabled);
+        let (instance_2, proof_2) = sys
+            .prove(&challenger(), &inputs.witnesses, &inputs.explicit)
+            .expect("chain proves");
+        assert_eq!(
+            proof_2.terminal.opening.mle_delegations.len(),
+            usize::from(enabled)
+        );
+        assert!(
+            !postcard::to_allocvec(&proof_2)
+                .expect("serialize")
+                .is_empty()
+        );
+        assert_eq!(
+            sys.verify(&challenger(), &proof_2, &inputs.explicit)
+                .expect("chain verifies"),
+            instance_2
+        );
+    }
 }
 
 #[test]

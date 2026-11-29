@@ -6,6 +6,8 @@
 //! 1. batches them with a challenge `gamma` into `<wt, P> = target`,
 //! 2. runs an `m`-round degree-two sumcheck for `sum_b wt(b) P(b)`, ending at
 //!    a point `r` with claimed value `V`,
+//!    If enabled, bind each delegated codeword-MLE residual coefficient and
+//!    run its sumcheck now, in claim order and before sending `y`.
 //! 3. sends the residual answer `y = MLE(P)(r)` and checks `Theta * y = V`
 //!    with `Theta = MLE(wt)(r)`,
 //! 4. has WHIR prove `MLE(P)(r) = y` against the accumulator root.
@@ -36,6 +38,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::TerminalRootError;
+use super::mle_delegation::{MleWeightDelegation, prove_mle_weight, verify_mle_weight};
 use crate::code::ReedSolomonCode;
 
 /// Point of a linear claim on the terminal accumulator oracle.
@@ -122,6 +125,8 @@ pub struct RootLinearOpeningProof<F: Send + Sync + Clone, EF, MT: Mmcs<F>> {
     pub residual_eval: EF,
     /// WHIR proof of `MLE(P)(r) = y` against the accumulator root.
     pub whir: WhirProof<F, EF, MT>,
+    /// Codeword-MLE residual coefficients and their sumchecks, in claim order.
+    pub mle_delegations: Vec<MleWeightDelegation<EF>>,
 }
 
 /// Weights `eq(point, .)` of a message-MLE claim.
@@ -265,6 +270,32 @@ where
     Challenger: FieldChallenger<F> + GrindingChallenger<Witness = F>,
     W: Fn(&RootClaimPoint<EF>) -> Result<Vec<EF>, TerminalRootError>,
 {
+    let (sumcheck, point, residual_eval) = prove_claim_reduction_inner(
+        challenger,
+        table,
+        claims,
+        log_codeword_len,
+        weights_of,
+        enforce_claims,
+    )?;
+    challenger.observe_algebra_element(residual_eval);
+    Ok((sumcheck, point, residual_eval))
+}
+
+fn prove_claim_reduction_inner<F, EF, Challenger, W>(
+    challenger: &mut Challenger,
+    table: &[EF],
+    claims: &[RootClaim<EF>],
+    log_codeword_len: Option<usize>,
+    weights_of: W,
+    enforce_claims: bool,
+) -> Result<(SumcheckData<F, EF>, Vec<EF>, EF), TerminalRootError>
+where
+    F: TwoAdicField,
+    EF: ExtensionField<F> + TwoAdicField,
+    Challenger: FieldChallenger<F> + GrindingChallenger<Witness = F>,
+    W: Fn(&RootClaimPoint<EF>) -> Result<Vec<EF>, TerminalRootError>,
+{
     if !table.len().is_power_of_two() {
         return Err(TerminalRootError::Shape("message table length"));
     }
@@ -313,7 +344,6 @@ where
 
     let residual_eval = evals.as_slice()[0];
     debug_assert!(!enforce_claims || weights.as_slice()[0] * residual_eval == claimed_sum);
-    challenger.observe_algebra_element(residual_eval);
     Ok((sumcheck, point, residual_eval))
 }
 
@@ -338,6 +368,32 @@ where
     Challenger: FieldChallenger<F> + GrindingChallenger<Witness = F>,
     R: Fn(&RootClaimPoint<EF>, &Point<EF>) -> Result<EF, TerminalRootError>,
 {
+    verify_claim_reduction_inner(
+        challenger,
+        claims,
+        log_codeword_len,
+        num_vars,
+        sumcheck,
+        residual_eval,
+        |_, claim, r| residual_coefficient(claim, r),
+    )
+}
+
+fn verify_claim_reduction_inner<F, EF, Challenger, R>(
+    challenger: &mut Challenger,
+    claims: &[RootClaim<EF>],
+    log_codeword_len: Option<usize>,
+    num_vars: usize,
+    sumcheck: &SumcheckData<F, EF>,
+    residual_eval: EF,
+    mut residual_coefficient: R,
+) -> Result<Point<EF>, TerminalRootError>
+where
+    F: TwoAdicField,
+    EF: ExtensionField<F> + TwoAdicField,
+    Challenger: FieldChallenger<F> + GrindingChallenger<Witness = F>,
+    R: FnMut(&mut Challenger, &RootClaimPoint<EF>, &Point<EF>) -> Result<EF, TerminalRootError>,
+{
     check_claim_shapes(claims, log_codeword_len, num_vars)?;
     let gamma = observe_claims_and_sample::<F, EF, _>(challenger, claims);
 
@@ -349,14 +405,14 @@ where
     }
 
     let point = sumcheck.verify_rounds(challenger, &mut claimed_sum, num_vars, 0)?;
-    challenger.observe_algebra_element(residual_eval);
 
     let mut theta = EF::ZERO;
     let mut scale = EF::ONE;
     for claim in claims {
-        theta += scale * residual_coefficient(&claim.point, &point)?;
+        theta += scale * residual_coefficient(challenger, &claim.point, &point)?;
         scale *= gamma;
     }
+    challenger.observe_algebra_element(residual_eval);
     if theta * residual_eval != claimed_sum {
         return Err(TerminalRootError::Residual);
     }
@@ -375,6 +431,7 @@ where
     pcs: &'a WhirPcs<EF, F, MT, Challenger, Dft, DIGEST_ELEMS>,
     code: &'a ReedSolomonCode<F, Dft>,
     log_fold: usize,
+    mle_delegation: bool,
 }
 
 impl<'a, F, EF, MT, Challenger, Dft, const DIGEST_ELEMS: usize> Clone
@@ -448,7 +505,21 @@ where
             pcs,
             code,
             log_fold,
+            mle_delegation: code.whir_log_fold().is_some(),
         }
+    }
+
+    /// Enable codeword-MLE delegation (the default for WHIR Boolean layout).
+    ///
+    /// Other code layouts always keep it disabled.
+    pub const fn with_mle_delegation(mut self, enabled: bool) -> Self {
+        self.mle_delegation = enabled && self.code.whir_log_fold().is_some();
+        self
+    }
+
+    /// Whether this root prover/verifier delegates codeword-MLE coefficients.
+    pub const fn mle_delegation_enabled(&self) -> bool {
+        self.mle_delegation
     }
 
     /// The WHIR instance.
@@ -534,7 +605,7 @@ where
         enforce_claims: bool,
     ) -> Result<RootLinearOpeningProof<F, EF, MT>, TerminalRootError> {
         let table = self.pcs.extension_message(&prover_data);
-        let (sumcheck, point, residual_eval) = prove_claim_reduction::<F, EF, _, _>(
+        let (sumcheck, point, residual_eval) = prove_claim_reduction_inner::<F, EF, _, _>(
             challenger,
             table,
             claims,
@@ -542,6 +613,16 @@ where
             |claim| Ok(self.claim_weights(claim)),
             enforce_claims,
         )?;
+        let mut mle_delegations = Vec::new();
+        if self.mle_delegation {
+            for claim in claims {
+                if let RootClaimPoint::Mle(alpha) = &claim.point {
+                    let (theta, proof) = prove_mle_weight(self.code, alpha, &point, challenger)?;
+                    mle_delegations.push(MleWeightDelegation { theta, proof });
+                }
+            }
+        }
+        challenger.observe_algebra_element(residual_eval);
 
         let whir = self.pcs.open_grouped_batched_deferred(
             vec![WhirBatchedDeferredProverOracle::Extension {
@@ -557,6 +638,7 @@ where
             sumcheck,
             residual_eval,
             whir,
+            mle_delegations,
         })
     }
 
@@ -571,14 +653,44 @@ where
         claims: &[RootClaim<EF>],
         proof: &RootLinearOpeningProof<F, EF, MT>,
     ) -> Result<(), TerminalRootError> {
-        let point = verify_claim_reduction::<F, EF, _, _>(
+        let expected = if self.mle_delegation {
+            claims
+                .iter()
+                .filter(|claim| matches!(claim.point, RootClaimPoint::Mle(_)))
+                .count()
+        } else {
+            0
+        };
+        if proof.mle_delegations.len() != expected {
+            return Err(TerminalRootError::Shape("codeword-MLE delegation count"));
+        }
+        let mut mle_delegations = proof.mle_delegations.iter();
+        let point = verify_claim_reduction_inner::<F, EF, _, _>(
             challenger,
             claims,
             Some(self.code.log_codeword_len()),
             self.code.log_msg_len(),
             &proof.sumcheck,
             proof.residual_eval,
-            |claim, r| Ok(self.residual_coefficient(claim, r)),
+            |challenger, claim, r| {
+                if let RootClaimPoint::Mle(alpha) = claim
+                    && self.mle_delegation
+                {
+                    let delegation = mle_delegations
+                        .next()
+                        .ok_or(TerminalRootError::Shape("missing codeword-MLE delegation"))?;
+                    verify_mle_weight(
+                        self.code,
+                        alpha,
+                        r.as_slice(),
+                        delegation.theta,
+                        &delegation.proof,
+                        challenger,
+                    )?;
+                    return Ok(delegation.theta);
+                }
+                Ok(self.residual_coefficient(claim, r))
+            },
         )?;
 
         self.pcs.verify_batched_deferred(

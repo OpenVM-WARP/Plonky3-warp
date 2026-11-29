@@ -19,6 +19,7 @@
 //!    each. Sample `ξ`, run `log n` rounds of degree-2 sumcheck on
 //!    `eq*(X) · f̂(X) = σ⁽²⁾`.
 
+use alloc::borrow::Cow;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -36,6 +37,11 @@ use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
 use tracing::instrument;
 
+use super::{
+    AccumulatorBatchOpeningBackend, AccumulatorCommitmentBackend,
+    ExternalCodewordBatchOpeningProver, ExternalCodewordOpeningProver, ExternalCommitmentObserver,
+    ExternalCommittedCodeword, WarpParams,
+};
 use crate::accumulator::{
     Accumulator, AccumulatorInstance, AccumulatorWitness, WarpProof, WarpProofCommitted,
     WarpProofExternal, WarpProofExternalBatched,
@@ -48,13 +54,6 @@ use crate::relation::claim_6_5::{
 use crate::relation::{BundledPesat, Claim65Scratch};
 use crate::sumcheck::{SumcheckProof, observe_and_sample};
 use crate::transcript::{bind_step, sample_indices};
-
-use super::WarpParams;
-use super::{
-    AccumulatorBatchOpeningBackend, AccumulatorCommitmentBackend,
-    ExternalCodewordBatchOpeningProver, ExternalCodewordOpeningProver, ExternalCommitmentObserver,
-    ExternalCommittedCodeword,
-};
 
 /// Match WHIR's sumcheck split threshold: below this, Rayon overhead usually
 /// dominates; above it, large linear folds benefit from parallel lanes.
@@ -264,14 +263,6 @@ where
         // mu_i = f_hat_i(0^{log_codeword_len}) = f_i[0].
         let mu_fresh: Vec<EF> = (0..l1).map(|i| EF::from(fresh_matrix.values[i])).collect();
 
-        // Keep per-codeword columns for the twin-constraint folding tables.
-        let fresh_codewords: Vec<Vec<F>> = (0..l1)
-            .map(|i| {
-                (0..n)
-                    .map(|k_idx| fresh_matrix.values[k_idx * l1 + i])
-                    .collect()
-            })
-            .collect();
         let (rt_0, td_0) = self.mmcs.commit_matrix(fresh_matrix);
 
         // Explicit instances x_i (κ > 0): one length-κ vector per fresh witness.
@@ -330,14 +321,22 @@ where
             })
             .collect();
 
-        // ---------- 5. Build the F̂, ŵ, Â, B̂ tables, lifting fresh F → EF. ----------
-        let mut f_table: Vec<Vec<EF>> = Vec::with_capacity(l);
-        let mut w_table: Vec<Vec<EF>> = Vec::with_capacity(l);
+        // Keep the initial witness and committed codeword tables in their
+        // native alphabets. Both first-round constraints and the first fold
+        // can work directly from base-field inputs.
+        let fresh_matrices = self.mmcs.get_matrices(&td_0);
+        let fresh_values = &fresh_matrices[0].values;
+        let prior_f: Vec<_> = prior_accumulators
+            .iter()
+            .map(|acc| acc.witness.f.as_slice())
+            .collect();
+        let prior_w: Vec<_> = prior_accumulators
+            .iter()
+            .map(|acc| acc.witness.w.as_slice())
+            .collect();
         let mut a_table: Vec<Vec<EF>> = Vec::with_capacity(l);
         let mut b_table: Vec<Vec<EF>> = Vec::with_capacity(l);
         for i in 0..l1 {
-            f_table.push(fresh_codewords[i].iter().map(|&x| EF::from(x)).collect());
-            w_table.push(fresh_witnesses[i].iter().map(|&x| EF::from(x)).collect());
             a_table.push(vec![EF::ZERO; log_n]); // α_i = 0
             b_table.push(fresh_beta(&fresh_taus[i], &fresh_explicit_instances[i]));
         }
@@ -346,8 +345,6 @@ where
             assert_eq!(acc.witness.w.len(), k, "prior acc w has wrong length");
             assert_eq!(acc.instance.alpha.len(), log_n, "prior α length");
             assert_eq!(acc.instance.beta.len(), beta_len, "prior β length");
-            f_table.push(acc.witness.f.clone());
-            w_table.push(acc.witness.w.clone());
             a_table.push(acc.instance.alpha.clone());
             b_table.push(acc.instance.beta.clone());
         }
@@ -358,50 +355,139 @@ where
             .map(|_| challenger.sample_algebra_element())
             .collect();
 
-        // Initial sum σ⁽¹⁾ = Σ_i eq(τ_selector, i) · (µ_i + ω · η_i).
-        let mut all_mus: Vec<EF> = mu_fresh.clone();
-        let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
-        for acc in prior_accumulators {
-            all_mus.push(acc.instance.mu);
-            all_etas.push(acc.instance.eta);
-        }
-        let tau_eq_table = Poly::<EF>::new_from_point(&tau, EF::ONE);
-        let mut current_eq: Vec<EF> = tau_eq_table.as_slice().to_vec();
-        let _sigma_1: EF = (0..l)
-            .map(|i| current_eq[i] * (all_mus[i] + omega * all_etas[i]))
-            .sum();
+        let mut current_eq = Poly::new_from_point(&tau, EF::ONE).into_evals();
 
         // ---------- 7. §6.3 twin-constraint sumcheck. ----------
         let d1 = self.twin_round_poly_degree(log_n, log_constraints, shape.max_degree);
         let mut twin_proof = SumcheckProof::<EF>::new();
         let mut gamma = Vec::with_capacity(log_l);
-        for _ in 0..log_l {
-            let coeffs = self.compute_twin_round_coeffs(
+        let half = l / 2;
+        let fresh_only = l2 == 0;
+        let coeffs = twin_round_coeffs::<F, EF>(d1, half, n, |i, scratch| {
+            let hi = i + half;
+            if hi < l1 {
+                scratch.codeword_coeffs.clear();
+                scratch
+                    .codeword_coeffs
+                    .extend_from_slice(&[mu_fresh[i], mu_fresh[hi] - mu_fresh[i]]);
+                self.pesat.bundled_round_poly_base_into(
+                    &b_table[i],
+                    &b_table[hi],
+                    &fresh_witnesses[i],
+                    &fresh_witnesses[hi],
+                    &mut scratch.constraint_coeffs,
+                    &mut scratch.constraint,
+                );
+            } else {
+                let codeword = |j: usize| -> Cow<'_, [EF]> {
+                    if j < l1 {
+                        Cow::Owned(
+                            fresh_values
+                                .chunks_exact(l1)
+                                .map(|row| EF::from(row[j]))
+                                .collect(),
+                        )
+                    } else {
+                        Cow::Borrowed(prior_f[j - l1])
+                    }
+                };
+                let witness = |j: usize| -> Cow<'_, [EF]> {
+                    if j < l1 {
+                        Cow::Owned(fresh_witnesses[j].iter().copied().map(EF::from).collect())
+                    } else {
+                        Cow::Borrowed(prior_w[j - l1])
+                    }
+                };
+                codeword_claim_6_5_coeffs_into::<F, EF>(
+                    &codeword(i),
+                    &codeword(hi),
+                    &a_table[i],
+                    &a_table[hi],
+                    &mut scratch.codeword_coeffs,
+                    &mut scratch.codeword,
+                );
+                self.pesat.bundled_round_poly_into(
+                    &b_table[i],
+                    &b_table[hi],
+                    &witness(i),
+                    &witness(hi),
+                    &mut scratch.constraint_coeffs,
+                    &mut scratch.constraint,
+                );
+            }
+            add_twin_coeffs_to_acc(
                 d1,
-                &f_table,
-                &w_table,
-                &a_table,
-                &b_table,
-                &current_eq,
+                current_eq[i],
+                current_eq[hi],
+                &scratch.codeword_coeffs,
+                &scratch.constraint_coeffs,
                 omega,
-                log_constraints,
+                &mut scratch.acc,
             );
+        });
+        let g = observe_and_sample::<F, EF, _>(&mut twin_proof, challenger, coeffs);
+        gamma.push(g);
+        let mut w_table = fold_initial_witnesses::<F, EF>(fresh_witnesses, &prior_w, g);
+        let mut f_table = if fresh_only {
+            Vec::new()
+        } else {
+            fold_initial_codewords::<F, EF>(fresh_values, l1, &prior_f, n, g)
+        };
+        let mut f_first_table = if fresh_only {
+            fold_eq(mu_fresh.clone(), g)
+        } else {
+            Vec::new()
+        };
+        a_table = fold_table(a_table, g);
+        b_table = fold_table(b_table, g);
+        current_eq = fold_eq(current_eq, g);
+        for _ in 1..log_l {
+            let coeffs = if fresh_only {
+                self.compute_fresh_only_twin_round_coeffs(
+                    d1,
+                    &f_first_table,
+                    &w_table,
+                    &b_table,
+                    &current_eq,
+                    omega,
+                )
+            } else {
+                self.compute_twin_round_coeffs(
+                    d1,
+                    &f_table,
+                    &w_table,
+                    &a_table,
+                    &b_table,
+                    &current_eq,
+                    omega,
+                )
+            };
             let g = observe_and_sample::<F, EF, _>(&mut twin_proof, challenger, coeffs);
             gamma.push(g);
-            // Fold all tables and current_eq at γ.
-            f_table = fold_table(f_table, g);
+            if fresh_only {
+                f_first_table = fold_eq(f_first_table, g);
+            } else {
+                f_table = fold_table(f_table, g);
+            }
             w_table = fold_table(w_table, g);
             a_table = fold_table(a_table, g);
             b_table = fold_table(b_table, g);
             current_eq = fold_eq(current_eq, g);
         }
-        debug_assert_eq!(f_table.len(), 1);
 
-        // ---------- 8. Extract merged codeword, witness, and final claims. ----------
-        let f_merged = f_table
-            .into_iter()
-            .next()
-            .expect("twin-constraint folding must leave one merged codeword");
+        // When every alpha is zero, only the first codeword symbol participates
+        // in the twin sumcheck. Fold the committed base-field matrix in one pass
+        // with the final gamma weights, without transposing or lifting it.
+        let f_merged = if fresh_only {
+            let gamma_eq = Poly::<EF>::new_from_point(&gamma, EF::ONE);
+            let merged = merge_fresh_codewords::<F, EF>(fresh_values, gamma_eq.as_slice());
+            debug_assert_eq!(merged[0], f_first_table[0]);
+            merged
+        } else {
+            f_table
+                .pop()
+                .expect("twin-constraint folding must leave one merged codeword")
+        };
         let w_merged = w_table
             .into_iter()
             .next()
@@ -415,15 +501,22 @@ where
             .next()
             .expect("twin-constraint folding must leave one merged beta point");
 
-        let f_poly = Poly::<EF>::new(f_merged.clone());
-        let zeta_0_pt = Point::<EF>::new(zeta_0.clone());
-        let nu_0: EF = f_poly.eval_ext::<F>(&zeta_0_pt);
+        let nu_0 = if fresh_only {
+            f_merged[0]
+        } else {
+            Poly::eval_ext_slice::<F>(&f_merged, &Point::new(zeta_0.clone()))
+        };
 
         let beta_tau = &beta_final[..log_constraints];
         let beta_x = &beta_final[log_constraints..];
-        let mut z_for_eta = Vec::with_capacity(beta_x.len() + w_merged.len());
-        z_for_eta.extend_from_slice(beta_x);
-        z_for_eta.extend_from_slice(&w_merged);
+        let z_for_eta = if beta_x.is_empty() {
+            Cow::Borrowed(w_merged.as_slice())
+        } else {
+            let mut z = Vec::with_capacity(beta_x.len() + w_merged.len());
+            z.extend_from_slice(beta_x);
+            z.extend_from_slice(&w_merged);
+            Cow::Owned(z)
+        };
         let beta_tau_eq = Poly::<EF>::new_from_point(beta_tau, EF::ONE);
         let eta = self
             .pesat
@@ -441,30 +534,35 @@ where
         // ---------- 10. §7.2 OOD samples + answers. ----------
         let s = self.params.num_ood;
         let t = self.params.num_shift_queries;
-        let mut zetas: Vec<Vec<EF>> = Vec::with_capacity(1 + s + t);
-        let mut nus: Vec<EF> = Vec::with_capacity(1 + s + t);
-        zetas.push(zeta_0.clone());
-        nus.push(nu_0);
+        let mut zetas: Vec<Vec<EF>> = Vec::with_capacity(1 + s);
+        zetas.push(zeta_0);
 
         // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
         // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
         // would let a prover grind each out-of-domain round separately, so the
         // out-of-domain term would degrade from ε^s to about ε per round.
-        let mut nu_ood = Vec::with_capacity(s);
         for _ in 0..s {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
             zetas.push(zeta_k);
         }
-        for zeta_k in &zetas[1..] {
-            let zeta_k_pt = Point::<EF>::new(zeta_k.clone());
-            let nu_k: EF = f_poly.eval_ext::<F>(&zeta_k_pt);
-            nu_ood.push(nu_k);
-        }
+        let pack_w = F::Packing::WIDTH;
+        let mut f_packed = if n >= pack_w * 2 && n.is_multiple_of(pack_w) {
+            pack_ef_slice::<F, EF>(&f_merged)
+        } else {
+            Vec::new()
+        };
+        let nu_ood = if f_packed.is_empty() {
+            zetas[1..]
+                .iter()
+                .map(|point| Poly::eval_ext_slice::<F>(&f_merged, &Point::new(point.clone())))
+                .collect()
+        } else {
+            packed_codeword_evals::<F, EF>(&f_packed, &zetas[1..], log_n)
+        };
         for &nu_k in &nu_ood {
             challenger.observe_algebra_element(nu_k);
-            nus.push(nu_k);
         }
 
         // ---------- 11. §7.2 shift queries (Boolean ζ_k from binary(x_k)). ----------
@@ -496,25 +594,6 @@ where
             acc_merkle_proofs.push(proofs_for_acc);
         }
 
-        // Compute ν_{s+k} = Σ_i eq(γ, i) · f_i(x_k) using the opened values.
-        let gamma_eq = Poly::<EF>::new_from_point(&gamma, EF::ONE);
-        let gamma_eq_slice = gamma_eq.as_slice();
-        for (k_idx, &x_k) in shift_indices.iter().enumerate() {
-            // Sum contributions from fresh codewords, then prior accumulators.
-            let mut nu_sk = EF::ZERO;
-            for i in 0..l1 {
-                nu_sk += gamma_eq_slice[i] * EF::from(fresh_shift_answers[k_idx][i]);
-            }
-            for j in 0..l2 {
-                // Prior acc's merged f at this position is acc_shift_answers[j][k_idx][0].
-                nu_sk += gamma_eq_slice[l1 + j] * acc_shift_answers[j][k_idx][0];
-            }
-            // Also build the corresponding ζ_{s+k} = binary(x_k) ∈ {0,1}^{log n}.
-            let zeta_sk = boolean_point::<EF>(x_k, log_n);
-            zetas.push(zeta_sk);
-            nus.push(nu_sk);
-        }
-
         // ---------- 12. §8.2 multilinear constraint batching sumcheck. ----------
         let xi: Vec<EF> = (0..self.params.log_r())
             .map(|_| challenger.sample_algebra_element())
@@ -522,15 +601,14 @@ where
         // Truncate xi_eq to the first r entries (xi_eq table has length 2^log_r ≥ r).
         let xi_eq_full = Poly::<EF>::new_from_point(&xi, EF::ONE);
         let r = self.params.r();
-        let xi_eq: Vec<EF> = xi_eq_full.as_slice()[..r].to_vec();
+        let xi_eq = &xi_eq_full.as_slice()[..r];
 
         // Build eq*(X) over {0,1}^{log n}: Σ_{j ∈ [r]} ξ_j · eq(ζ_j, X).
         // This is exactly the WARP §8.2 batching polynomial. Use Plonky3's
         // batched equality kernel instead of materializing one equality table
         // per ζ_j.
-        let eq_star = weighted_eq_poly::<F, EF>(&zetas[..r], &xi_eq, log_n);
-        // σ⁽²⁾ = Σ_j ξ_j · ν_j.
-        let sigma_2: EF = (0..r).map(|j| xi_eq[j] * nus[j]).sum();
+        let eq_star =
+            eq_poly_with_shifts::<F, EF>(&zetas, fresh_only, &shift_indices, xi_eq, log_n);
 
         // Run a degree-2 sumcheck on f̂(a) · eq*(a). Both sides are EF Polys.
         //
@@ -541,91 +619,27 @@ where
         // `ProductPolynomial::transition` pattern.
         let mut batching_proof = SumcheckProof::<EF>::new();
         let mut alpha_challenges = Vec::with_capacity(log_n);
-        let pack_w = F::Packing::WIDTH;
 
-        // Bail to scalar for tiny `n` where packing has more overhead than benefit.
-        if f_poly.num_evals() < pack_w * 2 || f_poly.num_evals() % pack_w != 0 {
-            let mut f_remaining = f_poly.clone();
-            let mut eq_star_remaining = eq_star;
-            for _ in 0..log_n {
-                let evals = degree2_round_evals(&f_remaining, &eq_star_remaining);
+        let (mut f_remaining, mut eq_star_remaining, scalar_rounds) = if f_packed.is_empty() {
+            (Poly::new(f_merged.clone()), eq_star, log_n)
+        } else {
+            let log_pack = pack_w.ilog2() as usize;
+            let mut eq_packed = pack_ef_slice::<F, EF>(eq_star.as_slice());
+            for _ in 0..log_n - log_pack {
+                let evals = degree2_round_evals_packed::<F, EF>(&f_packed, &eq_packed);
                 let coeffs = degree2_coeffs_from_evals(evals);
                 let alpha = observe_and_sample::<F, EF, _>(&mut batching_proof, challenger, coeffs);
                 alpha_challenges.push(alpha);
-                f_remaining.fix_prefix_var_mut(alpha);
-                eq_star_remaining.fix_prefix_var_mut(alpha);
+                fold_packed_in_place::<F, EF>(&mut f_packed, alpha);
+                fold_packed_in_place::<F, EF>(&mut eq_packed, alpha);
             }
-            debug_assert_eq!(f_remaining.num_evals(), 1);
-            let mu_final = f_remaining.as_slice()[0];
-            challenger.observe_algebra_element(mu_final);
-            // Build acc + proof below.
-            let acc_instance = AccumulatorInstance {
-                rt: rt_merged.clone(),
-                alpha: alpha_challenges,
-                mu: mu_final,
-                beta: beta_final,
-                eta,
-            };
-            let acc_witness = AccumulatorWitness {
-                td: td_merged,
-                f: f_merged,
-                w: w_merged,
-            };
-            let proof = WarpProof {
-                rt_0,
-                mu_fresh,
-                fresh_explicit_instances: proof_fresh_explicit_instances(
-                    fresh_explicit_instances,
-                    explicit_len,
-                ),
-                twin_constraint_sumcheck: twin_proof,
-                nu_0,
-                eta,
-                nu_ood,
-                batching_sumcheck: batching_proof,
-                mu_final,
-                fresh_shift_answers,
-                fresh_merkle_proofs,
-                acc_shift_answers,
-                acc_merkle_proofs,
-            };
-            let _ = (sigma_2, _sigma_1);
-            let _ = nus;
-            return (
-                Accumulator {
-                    instance: acc_instance,
-                    witness: acc_witness,
-                },
-                proof,
-            );
-        }
+            // Unpack the remaining block for the lane-local rounds.
+            debug_assert_eq!(f_packed.len(), 1);
+            let unpack = |value| Poly::new(EF::ExtensionPacking::to_ext_iter([value]).collect());
+            (unpack(f_packed[0]), unpack(eq_packed[0]), log_pack)
+        };
 
-        // Packed path: pack both polys, run packed rounds, then transition.
-        let log_pack = pack_w.trailing_zeros() as usize;
-        let n_packed_rounds = log_n.saturating_sub(log_pack);
-        let mut f_packed: Vec<EF::ExtensionPacking> = pack_ef_slice::<F, EF>(f_poly.as_slice());
-        let mut eq_packed: Vec<EF::ExtensionPacking> = pack_ef_slice::<F, EF>(eq_star.as_slice());
-
-        for _ in 0..n_packed_rounds {
-            let evals = degree2_round_evals_packed::<F, EF>(&f_packed, &eq_packed);
-            let coeffs = degree2_coeffs_from_evals(evals);
-            let alpha = observe_and_sample::<F, EF, _>(&mut batching_proof, challenger, coeffs);
-            alpha_challenges.push(alpha);
-            fold_packed_in_place::<F, EF>(&mut f_packed, alpha);
-            fold_packed_in_place::<F, EF>(&mut eq_packed, alpha);
-        }
-
-        // Transition: unpack the single remaining packed element into `pack_w`
-        // scalar `EF` values. Continue scalar rounds.
-        debug_assert_eq!(f_packed.len(), 1);
-        let f_scalar: Vec<EF> =
-            EF::ExtensionPacking::to_ext_iter(f_packed.iter().copied()).collect();
-        let eq_scalar: Vec<EF> =
-            EF::ExtensionPacking::to_ext_iter(eq_packed.iter().copied()).collect();
-        let mut f_remaining = Poly::<EF>::new(f_scalar);
-        let mut eq_star_remaining = Poly::<EF>::new(eq_scalar);
-
-        for _ in 0..log_pack {
+        for _ in 0..scalar_rounds {
             let evals = degree2_round_evals(&f_remaining, &eq_star_remaining);
             let coeffs = degree2_coeffs_from_evals(evals);
             let alpha = observe_and_sample::<F, EF, _>(&mut batching_proof, challenger, coeffs);
@@ -668,9 +682,6 @@ where
             acc_shift_answers,
             acc_merkle_proofs,
         };
-        // Suppress unused warnings for derivation-only state.
-        let _ = (sigma_2, _sigma_1);
-        let _ = nus;
 
         (
             Accumulator {
@@ -984,7 +995,6 @@ where
                 &b_table,
                 &current_eq,
                 omega,
-                log_constraints,
             );
             let g = observe_and_sample::<F, EF, _>(&mut twin_proof, challenger, coeffs);
             gamma.push(g);
@@ -1468,7 +1478,6 @@ where
                     &b_table,
                     &current_eq,
                     omega,
-                    log_constraints,
                 )
             };
             let g = observe_and_sample::<F, EF, _>(&mut twin_proof, challenger, coeffs);
@@ -1805,77 +1814,16 @@ where
         b_table: &[Vec<EF>],
         eq_table: &[EF],
         omega: EF,
-        _log_constraints: usize,
     ) -> Vec<EF> {
         let half = f_table.len() / 2;
         let n = f_table[0].len();
 
-        // Reduce the per-i local round-poly contributions into a single
-        // round polynomial via element-wise sum. The fold accumulator owns
-        // reusable Claim 6.5 work tables, so the hot path accumulates the
-        // codeword and constraint contributions directly into `acc` instead
-        // of allocating one round-polynomial Vec per paired row.
-        //
-        // Mirrors Plonky3 WHIR's `par_fold_reduce` pattern
-        // (`whir/src/sumcheck/strategy.rs:55-64`): parallel above the
-        // scalar-overhead threshold, sequential below.
-        //
-        // We parallelise across `i` (the bundling axis) instead of within a
-        // single `i`'s inner work — each `i` is a coarse-grained task with
-        // O(n + M_pesat·d) work, comfortably above the rayon split-overhead
-        // floor.
-        // PAR_THRESHOLD chosen analogously to whir (`PAR_THRESHOLD = 1 << 14`):
-        // each `i` does roughly
-        // `(log_codeword_len + 2) · (n / W) + M_pesat · d` field ops; we go
-        // parallel once `half · per_i_work` clears ~2^14 effective ops.
-        if half >= 2 && n >= 1024 {
-            (0..half)
-                .into_par_iter()
-                .par_fold_reduce(
-                    || TwinRoundScratch::<F, EF>::new(d1),
-                    |mut scratch, i| {
-                        add_twin_round_contribution::<F, EF, Pesat>(
-                            self.pesat,
-                            d1,
-                            i,
-                            half,
-                            f_table,
-                            w_table,
-                            a_table,
-                            b_table,
-                            eq_table,
-                            omega,
-                            &mut scratch,
-                        );
-                        scratch
-                    },
-                    |mut a, b| {
-                        for (lhs, rhs) in a.acc.iter_mut().zip(b.acc.into_iter()) {
-                            *lhs += rhs;
-                        }
-                        a
-                    },
-                )
-                .acc
-        } else {
-            let mut scratch = TwinRoundScratch::<F, EF>::new(d1);
-            for i in 0..half {
-                add_twin_round_contribution::<F, EF, Pesat>(
-                    self.pesat,
-                    d1,
-                    i,
-                    half,
-                    f_table,
-                    w_table,
-                    a_table,
-                    b_table,
-                    eq_table,
-                    omega,
-                    &mut scratch,
-                );
-            }
-            scratch.acc
-        }
+        twin_round_coeffs::<F, EF>(d1, half, n, |i, scratch| {
+            add_twin_round_contribution::<F, EF, Pesat>(
+                self.pesat, d1, i, half, f_table, w_table, a_table, b_table, eq_table, omega,
+                scratch,
+            );
+        })
     }
 
     /// Fresh-only twin-constraint round polynomial.
@@ -1899,52 +1847,20 @@ where
         let half = f_first_table.len() / 2;
         let n = w_table[0].len();
 
-        if half >= 2 && n >= 1024 {
-            (0..half)
-                .into_par_iter()
-                .par_fold_reduce(
-                    || TwinRoundScratch::<F, EF>::new(d1),
-                    |mut scratch, i| {
-                        add_fresh_only_twin_round_contribution::<F, EF, Pesat>(
-                            self.pesat,
-                            d1,
-                            i,
-                            half,
-                            f_first_table,
-                            w_table,
-                            b_table,
-                            eq_table,
-                            omega,
-                            &mut scratch,
-                        );
-                        scratch
-                    },
-                    |mut a, b| {
-                        for (lhs, rhs) in a.acc.iter_mut().zip(b.acc.into_iter()) {
-                            *lhs += rhs;
-                        }
-                        a
-                    },
-                )
-                .acc
-        } else {
-            let mut scratch = TwinRoundScratch::<F, EF>::new(d1);
-            for i in 0..half {
-                add_fresh_only_twin_round_contribution::<F, EF, Pesat>(
-                    self.pesat,
-                    d1,
-                    i,
-                    half,
-                    f_first_table,
-                    w_table,
-                    b_table,
-                    eq_table,
-                    omega,
-                    &mut scratch,
-                );
-            }
-            scratch.acc
-        }
+        twin_round_coeffs::<F, EF>(d1, half, n, |i, scratch| {
+            add_fresh_only_twin_round_contribution::<F, EF, Pesat>(
+                self.pesat,
+                d1,
+                i,
+                half,
+                f_first_table,
+                w_table,
+                b_table,
+                eq_table,
+                omega,
+                scratch,
+            );
+        })
     }
 }
 
@@ -2237,21 +2153,31 @@ fn codeword_claim_6_5_coeffs_packed_prefix_into<F, EF>(
 
     let mut width = 2;
     let mut len = f_lo.len() / pack_w;
-    scratch.packed_current.clear();
-    scratch.lane_buf.clear();
-    scratch.lane_buf.resize(pack_w, EF::ZERO);
-    for (lo_chunk, hi_chunk) in f_lo.chunks_exact(pack_w).zip(f_hi.chunks_exact(pack_w)) {
+    scratch
+        .packed_current
+        .resize(2 * len, EF::ExtensionPacking::ZERO);
+    let fill = |dst: &mut [EF::ExtensionPacking], lo: &[EF], hi: &[EF]| {
+        for ((dst, lo), hi) in dst
+            .chunks_exact_mut(2)
+            .zip(lo.chunks_exact(pack_w))
+            .zip(hi.chunks_exact(pack_w))
+        {
+            let lo = EF::ExtensionPacking::from_ext_slice(lo);
+            dst[0] = lo;
+            dst[1] = EF::ExtensionPacking::from_ext_slice(hi) - lo;
+        }
+    };
+    if f_lo.len() > PAR_THRESHOLD {
         scratch
             .packed_current
-            .push(<EF::ExtensionPacking as PackedFieldExtension<F, EF>>::from_ext_slice(lo_chunk));
-        for lane in 0..pack_w {
-            scratch.lane_buf[lane] = hi_chunk[lane] - lo_chunk[lane];
-        }
-        scratch.packed_current.push(
-            <EF::ExtensionPacking as PackedFieldExtension<F, EF>>::from_ext_slice(
-                &scratch.lane_buf,
-            ),
-        );
+            .par_chunks_mut(512)
+            .zip(
+                f_lo.par_chunks(256 * pack_w)
+                    .zip(f_hi.par_chunks(256 * pack_w)),
+            )
+            .for_each(|(dst, (lo, hi))| fill(dst, lo, hi));
+    } else {
+        fill(&mut scratch.packed_current, f_lo, f_hi);
     }
 
     for (&c0, &c_at_one) in a_lo.iter().zip(a_hi).take(packed_rounds) {
@@ -2260,7 +2186,6 @@ fn codeword_claim_6_5_coeffs_packed_prefix_into<F, EF>(
         let c1_packed = packed_ext_scalar_with_scratch::<F, EF>(c1, &mut scratch.broadcast_buf);
         let next_len = len / 2;
         let next_width = width + 1;
-        scratch.packed_next.clear();
         scratch
             .packed_next
             .resize(next_len * next_width, EF::ExtensionPacking::ZERO);
@@ -2331,27 +2256,38 @@ where
     debug_assert_eq!(f.len(), eq_star.len());
     debug_assert!(f.len() >= 2);
     let half = f.len() / 2;
-    let f_lo = &f[..half];
-    let f_hi = &f[half..];
-    let eq_lo = &eq_star[..half];
-    let eq_hi = &eq_star[half..];
-
-    let mut h_0 = EF::ExtensionPacking::ZERO;
-    let mut h_1 = EF::ExtensionPacking::ZERO;
-    let mut h_2 = EF::ExtensionPacking::ZERO;
-    for i in 0..half {
-        h_0 += f_lo[i] * eq_lo[i];
-        h_1 += f_hi[i] * eq_hi[i];
-        let f_two = f_hi[i].double() - f_lo[i];
-        let eq_two = eq_hi[i].double() - eq_lo[i];
-        h_2 += f_two * eq_two;
-    }
-
-    [
-        EF::ExtensionPacking::to_ext_iter([h_0]).sum(),
-        EF::ExtensionPacking::to_ext_iter([h_1]).sum(),
-        EF::ExtensionPacking::to_ext_iter([h_2]).sum(),
-    ]
+    let reduce_chunk = |f_lo: &[EF::ExtensionPacking],
+                        f_hi: &[EF::ExtensionPacking],
+                        eq_lo: &[EF::ExtensionPacking],
+                        eq_hi: &[EF::ExtensionPacking]| {
+        let mut acc = [EF::ExtensionPacking::ZERO; 3];
+        for (((&f_lo, &f_hi), &eq_lo), &eq_hi) in f_lo.iter().zip(f_hi).zip(eq_lo).zip(eq_hi) {
+            acc[0] += f_lo * eq_lo;
+            acc[1] += f_hi * eq_hi;
+            acc[2] += (f_hi.double() - f_lo) * (eq_hi.double() - eq_lo);
+        }
+        acc
+    };
+    let (f_lo, f_hi) = f.split_at(half);
+    let (eq_lo, eq_hi) = eq_star.split_at(half);
+    let packed = if half > 4096 {
+        let add = |a: [EF::ExtensionPacking; 3], b: [EF::ExtensionPacking; 3]| {
+            core::array::from_fn(|i| a[i] + b[i])
+        };
+        f_lo.par_chunks(512)
+            .zip(f_hi.par_chunks(512))
+            .zip(eq_lo.par_chunks(512).zip(eq_hi.par_chunks(512)))
+            .par_fold_reduce(
+                || [EF::ExtensionPacking::ZERO; 3],
+                |acc, ((f_lo, f_hi), (eq_lo, eq_hi))| {
+                    add(acc, reduce_chunk(f_lo, f_hi, eq_lo, eq_hi))
+                },
+                add,
+            )
+    } else {
+        reduce_chunk(f_lo, f_hi, eq_lo, eq_hi)
+    };
+    packed.map(|x| EF::ExtensionPacking::to_ext_iter([x]).sum())
 }
 
 #[inline]
@@ -2380,10 +2316,18 @@ where
     // Broadcast scalar α into every SIMD lane without allocating a temporary
     // lane vector. `PackedFieldExtension` is an algebra over `EF`.
     let alpha_packed: EF::ExtensionPacking = alpha.into();
-    for i in 0..half {
-        let lo = table[i];
-        let hi = table[i + half];
-        table[i] = lo + alpha_packed * (hi - lo);
+    let (lo, hi) = table.split_at_mut(half);
+    let fold_chunk = |lo: &mut [EF::ExtensionPacking], hi: &[EF::ExtensionPacking]| {
+        for (lo, &hi) in lo.iter_mut().zip(hi) {
+            *lo += alpha_packed * (hi - *lo);
+        }
+    };
+    if half > 4096 {
+        lo.par_chunks_mut(512)
+            .zip(hi.par_chunks(512))
+            .for_each(|(lo, hi)| fold_chunk(lo, hi));
+    } else {
+        fold_chunk(lo, hi);
     }
     table.truncate(half);
 }
@@ -2411,10 +2355,12 @@ where
         slice.len() % w == 0,
         "slice length must be multiple of WIDTH"
     );
-    slice
-        .chunks_exact(w)
-        .map(<EF::ExtensionPacking as PackedFieldExtension<F, EF>>::from_ext_slice)
-        .collect()
+    let pack = EF::ExtensionPacking::from_ext_slice;
+    if slice.len() > PAR_THRESHOLD {
+        slice.par_chunks_exact(w).map(pack).collect()
+    } else {
+        slice.chunks_exact(w).map(pack).collect()
+    }
 }
 
 /// Type alias for the `ExtensionMmcs` prover-data over an `EF` codeword
@@ -2438,12 +2384,146 @@ mod tests {
     use p3_baby_bear::BabyBear;
     use p3_field::PrimeCharacteristicRing;
     use p3_field::extension::BinomialExtensionField;
+    use rand::rngs::SmallRng;
+    use rand::{RngExt, SeedableRng};
 
     use super::*;
     use crate::relation::{BooleanPesat, lagrange_interpolate_int_points};
 
     type TestF = BabyBear;
     type TestEF = BinomialExtensionField<TestF, 4>;
+
+    #[test]
+    fn batched_codeword_evaluations_match_individual_mles() {
+        let mut rng = SmallRng::seed_from_u64(0x4580);
+        let log_lanes = <TestF as Field>::Packing::WIDTH.ilog2() as usize;
+        for (log_n, count) in [(log_lanes + 1, 1), (log_lanes + 5, 52), (log_lanes + 13, 5)] {
+            let values = Poly::<TestEF>::rand(&mut rng, log_n);
+            let points = (0..count)
+                .map(|_| (0..log_n).map(|_| rng.random::<TestEF>()).collect())
+                .collect::<Vec<Vec<_>>>();
+            let packed = pack_ef_slice::<TestF, TestEF>(values.as_slice());
+            let expected = points
+                .iter()
+                .map(|point| values.eval_ext::<TestF>(&Point::new(point.clone())))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                packed_codeword_evals::<TestF, TestEF>(&packed, &points, log_n),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn sparse_shift_weights_match_dense_batch() {
+        let mut rng = SmallRng::seed_from_u64(0x4581);
+        let log_n = 6;
+        let shifts = [1, 0, 1, 37, 63];
+        for (starts_with_zero, count) in [(true, 1), (true, 4), (false, 4)] {
+            let mut points = (0..count)
+                .map(|_| {
+                    (0..log_n)
+                        .map(|_| rng.random::<TestEF>())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            if starts_with_zero {
+                points[0].fill(TestEF::ZERO);
+            }
+            let weights = (0..points.len() + shifts.len())
+                .map(|_| rng.random::<TestEF>())
+                .collect::<Vec<_>>();
+            let actual = eq_poly_with_shifts::<TestF, TestEF>(
+                &points,
+                starts_with_zero,
+                &shifts,
+                &weights,
+                log_n,
+            );
+            points.extend(shifts.map(|index| boolean_point(index, log_n)));
+            assert_eq!(
+                actual,
+                weighted_eq_poly::<TestF, TestEF>(&points, &weights, log_n)
+            );
+        }
+    }
+
+    #[test]
+    fn initial_field_aware_folds_match_lifted_folds() {
+        let mut rng = SmallRng::seed_from_u64(0x4582);
+        let lanes = <TestF as Field>::Packing::WIDTH;
+        let challenge = rng.random::<TestEF>();
+        // Exercise both scalar and packed base-field folds and all pair types.
+        for (width, fresh_count) in [(4, 0), (16, 1), (16, 3), (PAR_THRESHOLD + lanes, 4)] {
+            let fresh = (0..fresh_count)
+                .map(|_| {
+                    (0..width)
+                        .map(|_| rng.random::<TestF>())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            let prior = (fresh_count..4)
+                .map(|_| {
+                    (0..width)
+                        .map(|_| rng.random::<TestEF>())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            let prior_refs = prior.iter().map(Vec::as_slice).collect::<Vec<_>>();
+            let original = fresh
+                .iter()
+                .map(|row| row.iter().copied().map(TestEF::from).collect())
+                .chain(prior.iter().cloned())
+                .collect();
+            let expected = fold_table(original, challenge);
+            assert_eq!(
+                fold_initial_witnesses::<TestF, TestEF>(&fresh, &prior_refs, challenge),
+                expected
+            );
+            let matrix = (0..width)
+                .flat_map(|i| fresh.iter().map(move |col| col[i]))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                fold_initial_codewords::<TestF, TestEF>(
+                    &matrix,
+                    fresh_count,
+                    &prior_refs,
+                    width,
+                    challenge
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn fused_fresh_codeword_merge_matches_iterated_folds() {
+        let mut rng = SmallRng::seed_from_u64(0x4583);
+        let lanes = <TestF as Field>::Packing::WIDTH;
+        for arity in [2, 2 * lanes] {
+            let codewords = (0..arity)
+                .map(|_| (0..16).map(|_| rng.random::<TestF>()).collect::<Vec<_>>())
+                .collect::<Vec<_>>();
+            let matrix = (0..16)
+                .flat_map(|i| codewords.iter().map(move |col| col[i]))
+                .collect::<Vec<_>>();
+            let mut table = codewords
+                .into_iter()
+                .map(|col| col.into_iter().map(TestEF::from).collect())
+                .collect();
+            let gamma = (0..arity.ilog2())
+                .map(|_| rng.random::<TestEF>())
+                .collect::<Vec<_>>();
+            for &challenge in &gamma {
+                table = fold_table(table, challenge);
+            }
+            let weights = Poly::new_from_point(&gamma, TestEF::ONE);
+            assert_eq!(
+                merge_fresh_codewords::<TestF, TestEF>(&matrix, weights.as_slice()),
+                table[0]
+            );
+        }
+    }
 
     fn codeword_claim_reference(
         f_lo: &[TestEF],
@@ -2677,6 +2757,153 @@ where
     }
 }
 
+fn twin_round_coeffs<F, EF>(
+    degree: usize,
+    half: usize,
+    table_width: usize,
+    add: impl Fn(usize, &mut TwinRoundScratch<F, EF>) + Sync,
+) -> Vec<EF>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+{
+    if half >= 2 && table_width >= 1024 {
+        (0..half)
+            .into_par_iter()
+            .par_fold_reduce(
+                || TwinRoundScratch::new(degree),
+                |mut scratch, i| {
+                    add(i, &mut scratch);
+                    scratch
+                },
+                |mut a, b| {
+                    for (lhs, rhs) in a.acc.iter_mut().zip(b.acc) {
+                        *lhs += rhs;
+                    }
+                    a
+                },
+            )
+            .acc
+    } else {
+        let mut scratch = TwinRoundScratch::new(degree);
+        for i in 0..half {
+            add(i, &mut scratch);
+        }
+        scratch.acc
+    }
+}
+
+fn fold_initial_witnesses<F: Field, EF: ExtensionField<F>>(
+    fresh: &[Vec<F>],
+    prior: &[&[EF]],
+    gamma: EF,
+) -> Vec<Vec<EF>> {
+    let half = (fresh.len() + prior.len()) / 2;
+    let fold = |i: usize| {
+        let hi = i + half;
+        match (fresh.get(i), fresh.get(hi)) {
+            (Some(lo), Some(hi)) => fold_base_pair::<F, EF>(lo, hi, gamma),
+            (Some(lo), None) => {
+                let hi = prior[hi - fresh.len()];
+                let f = |(&lo, &hi): (&F, &EF)| lerp(EF::from(lo), hi, gamma);
+                if lo.len() > PAR_THRESHOLD {
+                    lo.par_iter().zip(hi.par_iter()).map(f).collect()
+                } else {
+                    lo.iter().zip(hi).map(f).collect()
+                }
+            }
+            (None, _) => {
+                let mut lo = prior[i - fresh.len()].to_vec();
+                lerp_vec_in_place(&mut lo, prior[hi - fresh.len()], gamma);
+                lo
+            }
+        }
+    };
+    (0..half).into_par_iter().map(fold).collect()
+}
+
+fn fold_base_pair<F: Field, EF: ExtensionField<F>>(lo: &[F], hi: &[F], gamma: EF) -> Vec<EF> {
+    let lanes = F::Packing::WIDTH;
+    if lo.len() <= PAR_THRESHOLD || !lo.len().is_multiple_of(lanes) {
+        return lo
+            .iter()
+            .zip(hi)
+            .map(|(&lo, &hi)| EF::from(lo) + gamma * (hi - lo))
+            .collect();
+    }
+    let gamma_packed = EF::ExtensionPacking::from(gamma);
+    let mut out = EF::zero_vec(lo.len());
+    out.par_chunks_mut(lanes * 256)
+        .zip(lo.par_chunks(lanes * 256).zip(hi.par_chunks(lanes * 256)))
+        .for_each(|(out, (lo, hi))| {
+            for ((out, lo), hi) in out
+                .chunks_exact_mut(lanes)
+                .zip(F::Packing::pack_slice(lo))
+                .zip(F::Packing::pack_slice(hi))
+            {
+                (gamma_packed * (*hi - *lo) + *lo).to_ext_slice(out);
+            }
+        });
+    out
+}
+
+fn fold_initial_codewords<F: Field, EF: ExtensionField<F>>(
+    matrix: &[F],
+    fresh: usize,
+    prior: &[&[EF]],
+    n: usize,
+    gamma: EF,
+) -> Vec<Vec<EF>> {
+    let half = (fresh + prior.len()) / 2;
+    (0..half)
+        .into_par_iter()
+        .map(|i| {
+            let hi = i + half;
+            let fold = |row: usize| {
+                if hi < fresh {
+                    let lo = matrix[row * fresh + i];
+                    let hi = matrix[row * fresh + hi];
+                    EF::from(lo) + gamma * (hi - lo)
+                } else {
+                    let lo = if i < fresh {
+                        EF::from(matrix[row * fresh + i])
+                    } else {
+                        prior[i - fresh][row]
+                    };
+                    lerp(lo, prior[hi - fresh][row], gamma)
+                }
+            };
+            if n > PAR_THRESHOLD {
+                (0..n).into_par_iter().map(fold).collect()
+            } else {
+                (0..n).map(fold).collect()
+            }
+        })
+        .collect()
+}
+
+fn merge_fresh_codewords<F: Field, EF: ExtensionField<F>>(matrix: &[F], weights: &[EF]) -> Vec<EF> {
+    let lanes = F::Packing::WIDTH;
+    if weights.len() < lanes || !weights.len().is_multiple_of(lanes) {
+        return matrix
+            .par_chunks_exact(weights.len())
+            .map(|row| EF::batched_linear_combination(weights, row))
+            .collect();
+    }
+    let weights_packed = pack_ef_slice::<F, EF>(weights);
+    matrix
+        .par_chunks_exact(weights.len())
+        .map(|row| {
+            let acc = F::Packing::pack_slice(row)
+                .iter()
+                .zip(&weights_packed)
+                .map(|(&val, &weight)| weight * val)
+                .sum::<EF::ExtensionPacking>();
+            EF::ExtensionPacking::to_ext_iter([acc]).sum()
+        })
+        .collect()
+}
+
 /// Fold fresh base-field codewords into the final extension-field accumulator
 /// row using the already sampled twin-sumcheck challenges.
 ///
@@ -2787,6 +3014,93 @@ where
         scalars,
     );
     Poly::new(values)
+}
+
+/// Add Boolean shift-point equalities as sparse updates instead of expanding
+/// them in the batched equality kernel. Repeated shift indices add normally.
+fn eq_poly_with_shifts<F: Field, EF: ExtensionField<F>>(
+    dense_points: &[Vec<EF>],
+    starts_with_zero: bool,
+    shifts: &[usize],
+    weights: &[EF],
+    log_n: usize,
+) -> Poly<EF> {
+    let (dense_weights, shift_weights) = weights.split_at(dense_points.len());
+    let skip = usize::from(starts_with_zero);
+    let mut eq = if dense_points.len() == skip {
+        Poly::zero(log_n)
+    } else {
+        weighted_eq_poly::<F, EF>(&dense_points[skip..], &dense_weights[skip..], log_n)
+    };
+    let table = eq.as_mut_slice();
+    if starts_with_zero {
+        table[0] += dense_weights[0];
+    }
+    for (&index, &weight) in shifts.iter().zip(shift_weights) {
+        table[index] += weight;
+    }
+    eq
+}
+
+/// Traverse the packed codeword by contiguous prefix blocks, evaluating all
+/// points while each block is resident in cache. Factor each point's equality
+/// table into a short packed suffix and one scalar weight per prefix block.
+fn packed_codeword_evals<F: Field, EF: ExtensionField<F>>(
+    codeword: &[EF::ExtensionPacking],
+    points: &[Vec<EF>],
+    log_n: usize,
+) -> Vec<EF> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let log_pack = F::Packing::WIDTH.ilog2() as usize;
+    let log_suffix = (log_n - log_pack).div_ceil(2).min(6);
+    let suffix_len = 1 << log_suffix;
+    let tables: Vec<_> = points
+        .par_iter()
+        .map(|point| {
+            let (prefix, suffix) = point.split_at(log_n - log_pack - log_suffix);
+            let prefix = Poly::new_from_point(prefix, EF::ONE);
+            let suffix = Poly::new_packed_from_point::<F, EF>(suffix, EF::ONE);
+            (prefix, suffix)
+        })
+        .collect();
+    let eval_chunk = |first: usize, rows: &[EF::ExtensionPacking], values: &mut [EF]| {
+        for (offset, row) in rows.chunks_exact(suffix_len).enumerate() {
+            for (value, (prefix, suffix)) in values.iter_mut().zip(&tables) {
+                let dot = row
+                    .iter()
+                    .zip(suffix.as_slice())
+                    .map(|(&a, &b)| a * b)
+                    .sum::<EF::ExtensionPacking>();
+                *value += prefix.as_slice()[first + offset]
+                    * EF::ExtensionPacking::to_ext_iter([dot]).sum::<EF>();
+            }
+        }
+    };
+    if codeword.len() <= 4096 {
+        let mut values = EF::zero_vec(points.len());
+        eval_chunk(0, codeword, &mut values);
+        values
+    } else {
+        const PREFIX_ROWS_PER_JOB: usize = 16;
+        codeword
+            .par_chunks(suffix_len * PREFIX_ROWS_PER_JOB)
+            .enumerate()
+            .par_fold_reduce(
+                || EF::zero_vec(points.len()),
+                |mut values, (i, rows)| {
+                    eval_chunk(i * PREFIX_ROWS_PER_JOB, rows, &mut values);
+                    values
+                },
+                |mut a, b| {
+                    for (a, b) in a.iter_mut().zip(b) {
+                        *a += b;
+                    }
+                    a
+                },
+            )
+    }
 }
 
 /// Build a Boolean point `binary(x) ∈ {0,1}^{log n}` for a shift query.

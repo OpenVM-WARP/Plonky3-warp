@@ -35,6 +35,7 @@
 //! every shift query authenticated by a Merkle path, and one terminal WHIR proof
 //! decides the final accumulator. The code is WHIR's own encoding by default;
 //! `P3_WARP_RS_LAYOUT=systematic` selects the paper's systematic variant, and
+//! `P3_WARP_MLE_DELEGATION=0` disables codeword-MLE delegation (on by default).
 //! `P3_WHIR_SECURITY_LEVEL`, `P3_WARP_SHIFT_QUERIES`, `P3_WARP_OOD` set the shift-query and
 //! out-of-domain counts.
 //!
@@ -128,8 +129,8 @@ use p3_symmetric::{MerkleCap, PaddingFreeSponge, Permutation, TruncatedPermutati
 use p3_warp::sumcheck::{SumcheckProof, verify_sumcheck};
 use p3_warp::terminal::boolean_sumcheck;
 use p3_warp::{
-    AccumulatorInstance, BooleanPesat, ReedSolomonCode, WarpParams, WarpTerminalConfig,
-    WarpTerminalProof, WarpTerminalSystem,
+    AccumulatorInstance, BooleanPesat, BooleanTerminalFinalizer, ReedSolomonCode,
+    TerminalRootSystem, WarpParams, WarpTerminalConfig, WarpTerminalProof, WarpTerminalSystem,
 };
 use p3_whir::fiat_shamir::domain_separator::DomainSeparator;
 use p3_whir::parameters::{
@@ -1588,12 +1589,25 @@ struct WarpTerminalVerifyPhaseDurations {
     total: Duration,
 }
 
+fn mle_delegation_enabled(layout: WarpRsLayout) -> bool {
+    let enabled = match env::var("P3_WARP_MLE_DELEGATION").as_deref() {
+        Ok("0") => false,
+        Ok("1") | Err(env::VarError::NotPresent) => true,
+        _ => panic!("P3_WARP_MLE_DELEGATION must be 0 or 1"),
+    };
+    enabled && layout == WarpRsLayout::WhirBoolean
+}
+
 fn warp_terminal_system(fixture: &WarpKernelFixture) -> BenchTerminalSystem<'_> {
-    WarpTerminalSystem::new(
+    WarpTerminalSystem::with_finalizer(
         &fixture.mmcs,
         &fixture.pcs,
         &fixture.code,
-        &fixture.pesat,
+        BooleanTerminalFinalizer::new(
+            TerminalRootSystem::new(&fixture.pcs, &fixture.code)
+                .with_mle_delegation(mle_delegation_enabled(fixture.layout)),
+            &fixture.pesat,
+        ),
         WarpTerminalConfig::new(fixture.security.params(), fixture.security.delta_acc),
     )
 }
@@ -1738,6 +1752,7 @@ fn warp_json_fields(
     format!(
         concat!(
             "\"rs_layout\":\"{}\",",
+            "\"mle_delegation\":{},",
             "\"security_level\":{},",
             "\"warp_delta_acc\":{},",
             "\"warp_shift_queries\":{},",
@@ -1774,6 +1789,7 @@ fn warp_json_fields(
             "}}"
         ),
         bundle.layout.label(),
+        mle_delegation_enabled(bundle.layout),
         security.security_level,
         security.delta_acc,
         security.shift_queries,
@@ -3888,6 +3904,7 @@ fn run_pesat_compare(num_variable_cases: &[usize], n_values: &[usize]) {
                     "\"accumulation_prove_ns\":{},\"terminal_prove_ns\":{},",
                     "\"step_replay_verify_ns\":{},\"terminal_verify_ns\":{},",
                     "\"terminal_root_proof_bytes\":{},",
+                    "\"mle_delegation\":{},",
                     "\"steps_bytes\":{},\"terminal_bytes\":{},\"final_instance_bytes\":{},",
                     "\"steps\":{},\"arity\":{},\"s\":{},\"t\":{},",
                     "\"rs_layout\":\"{}\",\"step_times_ns\":[{}]}}"
@@ -3903,6 +3920,7 @@ fn run_pesat_compare(num_variable_cases: &[usize], n_values: &[usize]) {
                 duration_nanos(median_of(&mut warp_replay)),
                 duration_nanos(median_of(&mut warp_tverify)),
                 terminal_root_bytes,
+                mle_delegation_enabled(bundle.layout),
                 sizes.steps_bytes,
                 sizes.terminal_bytes,
                 sizes.instance_bytes,

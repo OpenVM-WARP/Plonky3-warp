@@ -55,7 +55,8 @@
 //!
 //! The terminal proof uses one transcript, in this order: domain tag and
 //! shape, terminal instance, finalizer sumcheck, the claimed message value,
-//! root batching challenge, root sumcheck, residual answer, WHIR. The AIR
+//! root batching challenge, root sumcheck, optional codeword-MLE delegations in
+//! claim order (each coefficient followed by its sumcheck), residual answer, WHIR. The AIR
 //! finalizer additionally absorbs the fixed columns of the relation before
 //! the terminal instance and the claimed column values after its sumcheck
 //! (see [`AirTerminalFinalizer`]).
@@ -75,6 +76,7 @@ mod air_tests;
 mod backend;
 mod boolean;
 mod chain;
+mod mle_delegation;
 mod root;
 #[cfg(test)]
 mod tests;
@@ -88,6 +90,10 @@ pub use boolean::{BooleanTerminalFinalizer, BooleanTerminalProof, boolean_sumche
 pub use chain::{
     TerminalAccumulator, TerminalFinalizer, WarpTerminalConfig, WarpTerminalProof,
     WarpTerminalStep, WarpTerminalSystem,
+};
+pub use mle_delegation::{
+    MleWeightDelegation, MleWeightProof, eval_delegated_summand, prove_mle_weight,
+    verify_mle_weight,
 };
 pub use root::{
     RootClaim, RootClaimPoint, RootLinearOpeningProof, TerminalRootSystem, check_claim_shapes,
@@ -140,6 +146,10 @@ pub enum TerminalRootError {
     /// The residual check `Theta * y = V` failed.
     #[error("root residual check failed")]
     Residual,
+
+    /// A codeword-MLE coefficient delegation failed its sumcheck.
+    #[error("codeword-MLE delegation rejected: {0}")]
+    MleDelegation(&'static str),
 
     /// The WHIR proof for the residual query was rejected.
     #[error("WHIR residual proof rejected: {0}")]

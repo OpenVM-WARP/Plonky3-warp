@@ -177,7 +177,7 @@ where
         // the codeword by the leaf-local basis change. No second full-size
         // encoding of the message is performed.
         let table = self.code.whir_table_from_message(message, self.log_fold);
-        let matrix = self.code.whir_leaf_matrix(&codeword, self.log_fold);
+        let matrix = self.code.whir_leaf_matrix_owned(codeword, self.log_fold);
         let encoded = self.pcs.extension_initial_oracle_from_parts(table, matrix);
         Ok(self.pcs.commit_extension_encoded_unbound(encoded))
     }

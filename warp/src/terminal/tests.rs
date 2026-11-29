@@ -14,6 +14,7 @@ use p3_symmetric::{PaddingFreeSponge, TruncatedPermutation};
 use p3_whir::parameters::{
     FoldingFactor, ProtocolParameters, SecurityAssumption, SumcheckStrategy,
 };
+use p3_whir::pcs::WhirBatchedDeferredProverOracle;
 use p3_whir::pcs::WhirPcs;
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
@@ -114,11 +115,20 @@ fn fixture(log_msg: usize, log_inv_rate: usize, folding: usize, layout: Layout) 
 }
 
 fn system(fx: &Fixture) -> TestSystem<'_> {
-    WarpTerminalSystem::new(
+    system_with_delegation(fx, true)
+}
+
+fn system_with_delegation(fx: &Fixture, enabled: bool) -> TestSystem<'_> {
+    let root = TerminalRootSystem::new(&fx.pcs, &fx.code).with_mle_delegation(enabled);
+    assert_eq!(
+        root.mle_delegation_enabled(),
+        enabled && fx.code.whir_log_fold().is_some()
+    );
+    WarpTerminalSystem::with_finalizer(
         &fx.mmcs,
         &fx.pcs,
         &fx.code,
-        &fx.pesat,
+        BooleanTerminalFinalizer::new(root, &fx.pesat),
         WarpTerminalConfig::new(WarpParams::new(1, 6), DELTA_UD_HALF),
     )
 }
@@ -273,14 +283,147 @@ fn chain_completeness_across_layouts_arities_and_lengths() {
     for layout in [Layout::WhirBoolean, Layout::Systematic] {
         for (arity, steps) in [(2, 1), (2, 3), (4, 1), (4, 2), (8, 1), (8, 3)] {
             let fx = fixture(5, 1, 2, layout);
-            let (instance, proof) = prove_chain(&fx, arity, steps, 0xc0de + arity as u64);
-            assert_eq!(proof.steps.len(), steps);
-            let verified = system(&fx)
-                .verify(&challenger(), &proof, &[])
-                .unwrap_or_else(|err| panic!("{layout:?} arity {arity} steps {steps}: {err}"));
-            assert_eq!(verified, instance);
+            let witnesses = chain_witnesses(
+                &mut SmallRng::seed_from_u64(0xc0de + arity as u64),
+                fx.code.msg_len(),
+                arity,
+                steps,
+            );
+            for &enabled in if layout == Layout::WhirBoolean {
+                &[true, false][..]
+            } else {
+                &[true]
+            } {
+                let sys = system_with_delegation(&fx, enabled);
+                let (instance, proof) = sys
+                    .prove(&challenger(), &witnesses, &[])
+                    .expect("honest chain proves");
+                assert_eq!(proof.steps.len(), steps);
+                assert_eq!(
+                    proof.terminal.opening.mle_delegations.len(),
+                    usize::from(sys.finalizer().root().mle_delegation_enabled())
+                );
+                let verified = sys
+                    .verify(&challenger(), &proof, &[])
+                    .unwrap_or_else(|err| panic!("{layout:?} arity {arity} steps {steps}: {err}"));
+                assert_eq!(verified, instance);
+            }
         }
     }
+}
+
+#[test]
+fn root_delegation_off_preserves_legacy_transcript_and_prefix() {
+    let fx = fixture(5, 1, 2, Layout::WhirBoolean);
+    let sys = system_with_delegation(&fx, false);
+    let root_system = sys.finalizer().root();
+    let mut rng = SmallRng::seed_from_u64(0x763a);
+    let witness: Vec<EF> = (0..fx.code.msg_len()).map(|_| rng.random()).collect();
+    let codeword = fx.code.encode_algebra::<EF>(&witness);
+    let alpha = Point::rand(&mut rng, fx.code.log_codeword_len());
+    let codeword_poly = Poly::new(codeword.clone());
+    let alpha_b = Point::rand(&mut rng, fx.code.log_codeword_len());
+    let message_point = Point::rand(&mut rng, fx.code.log_msg_len());
+    let claims = [
+        RootClaim {
+            point: RootClaimPoint::Mle(alpha.as_slice().to_vec()),
+            value: codeword_poly.eval_ext::<F>(&alpha),
+        },
+        RootClaim {
+            point: RootClaimPoint::MsgMle(message_point.as_slice().to_vec()),
+            value: Poly::new(witness.clone()).eval_ext::<F>(&message_point),
+        },
+        RootClaim {
+            point: RootClaimPoint::Mle(alpha_b.as_slice().to_vec()),
+            value: codeword_poly.eval_ext::<F>(&alpha_b),
+        },
+    ];
+    let commit = || {
+        AccumulatorCommitmentBackend::<F, EF, TestChallenger>::commit_with_message(
+            sys.backend(),
+            codeword.clone(),
+            &witness,
+        )
+        .expect("commit")
+    };
+    let (root, data) = commit();
+    let mut legacy_challenger = challenger();
+    legacy_challenger.observe(root.clone());
+    let (sumcheck, point, residual_eval) = prove_claim_reduction(
+        &mut legacy_challenger,
+        fx.pcs.extension_message(&data),
+        &claims,
+        Some(fx.code.log_codeword_len()),
+        |claim| {
+            Ok(match claim {
+                RootClaimPoint::Mle(point) => fx
+                    .code
+                    .whir_table_codeword_mle_weights(point, root_system.log_fold()),
+                _ => message_claim_weights(claim).expect("message claim"),
+            })
+        },
+        true,
+    )
+    .expect("legacy root reduction");
+    let whir = fx
+        .pcs
+        .open_grouped_batched_deferred(
+            vec![WhirBatchedDeferredProverOracle::Extension {
+                coeff: EF::ONE,
+                data,
+            }],
+            Point::new(point),
+            residual_eval,
+            &mut legacy_challenger,
+        )
+        .expect("legacy opening");
+    let legacy =
+        postcard::to_allocvec(&(sumcheck, residual_eval, whir)).expect("legacy root bytes");
+
+    let mut off_challenger = challenger();
+    off_challenger.observe(root.clone());
+    let proof = root_system
+        .prove_claims(&mut off_challenger, commit().1, &claims)
+        .expect("OFF opening");
+    assert_eq!(
+        off_challenger.sample_algebra_element::<EF>(),
+        legacy_challenger.sample_algebra_element::<EF>()
+    );
+    let mut expected = legacy;
+    expected.push(0);
+    assert_eq!(
+        postcard::to_allocvec(&proof).expect("OFF root bytes"),
+        expected
+    );
+
+    let on_system = root_system.with_mle_delegation(true);
+    let verifier = |root_system: &TerminalRootSystem<'_, F, EF, MyMmcs, TestChallenger, Dft, 8>,
+                    proof: &RootLinearOpeningProof<F, EF, MyMmcs>| {
+        let mut verifier_challenger = challenger();
+        verifier_challenger.observe(root.clone());
+        root_system.verify_claims(&mut verifier_challenger, &root, &claims, proof)
+    };
+    verifier(root_system, &proof).expect("OFF opening verifies");
+    assert!(matches!(
+        verifier(&on_system, &proof),
+        Err(TerminalRootError::Shape("codeword-MLE delegation count"))
+    ));
+    let mut on_challenger = challenger();
+    on_challenger.observe(root.clone());
+    let mut on_proof = on_system
+        .prove_claims(&mut on_challenger, commit().1, &claims)
+        .expect("ON opening");
+    assert!(matches!(
+        verifier(root_system, &on_proof),
+        Err(TerminalRootError::Shape("codeword-MLE delegation count"))
+    ));
+    assert_eq!(on_proof.mle_delegations.len(), 2);
+    verifier(&on_system, &on_proof).expect("ON opening verifies");
+    on_proof.mle_delegations.swap(0, 1);
+    assert!(matches!(
+        verifier(&on_system, &on_proof),
+        Err(TerminalRootError::MleDelegation(_))
+    ));
 }
 
 #[test]

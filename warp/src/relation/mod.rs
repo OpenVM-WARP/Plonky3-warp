@@ -191,6 +191,23 @@ pub trait BundledPesat<F: Field, EF: ExtensionField<F>>: Sync + Send {
         out.extend(self.bundled_round_poly(b_lo, b_hi, w_lo, w_hi));
     }
 
+    /// Scratch-buffer round polynomial for a pair of fresh inputs. The
+    /// explicit-value suffixes of `b_lo` and `b_hi` lie in `F`; the
+    /// bundling prefixes may be arbitrary extension values.
+    fn bundled_round_poly_base_into(
+        &self,
+        b_lo: &[EF],
+        b_hi: &[EF],
+        w_lo: &[F],
+        w_hi: &[F],
+        out: &mut Vec<EF>,
+        scratch: &mut Claim65Scratch<F, EF>,
+    ) {
+        let lo = w_lo.iter().copied().map(EF::from).collect::<Vec<_>>();
+        let hi = w_hi.iter().copied().map(EF::from).collect::<Vec<_>>();
+        self.bundled_round_poly_into(b_lo, b_hi, &lo, &hi, out, scratch);
+    }
+
     /// Bytes that bind this constraint system into the Fiat–Shamir transcript.
     ///
     /// Should be a deterministic encoding of the relation's structure (e.g.,

@@ -724,12 +724,24 @@ where
         assert!(!messages.is_empty(), "empty RS batch");
         let width = messages.len();
         let mut values = F::zero_vec(self.msg_len() * width);
-        for (col, message) in messages.iter().enumerate() {
+        for message in messages {
             assert_eq!(message.len(), self.msg_len(), "message length mismatch");
-            for row in 0..self.msg_len() {
-                values[row * width + col] = message[row];
-            }
         }
+        // Block the transpose to keep a tile of the row-major destination
+        // in cache while copying contiguous ranges from the source columns.
+        const TILE_ROWS: usize = 256;
+        values
+            .par_chunks_mut(TILE_ROWS * width)
+            .enumerate()
+            .for_each(|(tile, dst)| {
+                let start = tile * TILE_ROWS;
+                let end = start + dst.len() / width;
+                for (col, message) in messages.iter().enumerate() {
+                    for (row, &value) in dst.chunks_exact_mut(width).zip(&message[start..end]) {
+                        row[col] = value;
+                    }
+                }
+            });
         self.encode_batch_matrix(RowMajorMatrix::new(values, width))
     }
 
@@ -896,6 +908,24 @@ where
     where
         EF: ExtensionField<F>,
     {
+        self.whir_leaf_matrix_owned(codeword.to_vec(), log_fold)
+    }
+
+    /// Like [`Self::whir_leaf_matrix`], consuming the codeword so the
+    /// inverse transform can reuse its buffer.
+    ///
+    /// # Panics
+    ///
+    /// The codeword length must equal `codeword_len()` and `log_fold` must
+    /// not exceed `log_msg_len()`.
+    pub fn whir_leaf_matrix_owned<EF>(
+        &self,
+        codeword: Vec<EF>,
+        log_fold: usize,
+    ) -> RowMajorMatrix<EF>
+    where
+        EF: ExtensionField<F>,
+    {
         assert_eq!(
             codeword.len(),
             self.codeword_len(),
@@ -908,7 +938,7 @@ where
         // Entry `[t][j]` of this matrix is `f[j + t * rows]`.
         let local = self
             .dft
-            .idft_algebra_batch(RowMajorMatrix::new(codeword.to_vec(), rows));
+            .idft_algebra_batch(RowMajorMatrix::new(codeword, rows));
         let omega_inv = F::two_adic_generator(self.log_codeword_len()).inverse();
         let twists: Vec<F> = omega_inv.powers().take(rows).collect();
 
@@ -1034,6 +1064,11 @@ pub const fn whir_table_exponent(table_index: usize, log_msg: usize, log_fold: u
     ((table_index & ((1 << low_bits) - 1)) << log_fold) | (table_index >> low_bits)
 }
 
+/// Exponent-bit position of the given big-endian variable of WHIR's table.
+pub(crate) fn whir_table_exponent_bit(variable: usize, log_msg: usize, log_fold: usize) -> usize {
+    whir_table_exponent(1 << (log_msg - 1 - variable), log_msg, log_fold).trailing_zeros() as usize
+}
+
 /// Inverse of [`whir_table_exponent`].
 #[inline]
 pub const fn whir_table_index(exponent: usize, log_msg: usize, log_fold: usize) -> usize {
@@ -1067,6 +1102,33 @@ mod tests {
     fn systematic_rs<const LOG_K: usize, const LOG_INV_RATE: usize>()
     -> ReedSolomonCode<F, Radix2DFTSmallBatch<F>> {
         ReedSolomonCode::new_systematic(LOG_K, LOG_INV_RATE, Radix2DFTSmallBatch::<F>::default())
+    }
+
+    #[test]
+    fn tiled_encode_batch_matches_column_traversal() {
+        use rand::RngExt;
+
+        let mut rng = SmallRng::seed_from_u64(0x624a);
+        for code in [
+            rs::<10, 1>(),
+            systematic_rs::<10, 1>(),
+            ReedSolomonCode::new_whir_boolean(10, 1, 4, Radix2DFTSmallBatch::default()),
+        ] {
+            for width in [1, 7, 64] {
+                let messages = (0..width)
+                    .map(|_| (0..code.msg_len()).map(|_| rng.random::<F>()).collect())
+                    .collect::<Vec<Vec<_>>>();
+                let mut original = vec![F::ZERO; code.msg_len() * width];
+                for (col, message) in messages.iter().enumerate() {
+                    for row in 0..code.msg_len() {
+                        original[row * width + col] = message[row];
+                    }
+                }
+                let expected = code.encode_batch_matrix(RowMajorMatrix::new(original, width));
+                let actual = code.encode_batch(&messages);
+                assert_eq!(actual.values, expected.values);
+            }
+        }
     }
 
     #[test]

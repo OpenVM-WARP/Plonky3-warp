@@ -55,14 +55,16 @@ use p3_air::{
     Air, AirBuilder, AirLayout, BaseAir, BaseEntry, BaseLeaf, RowWindow, SymbolicAirBuilder,
     SymbolicExpr, SymbolicExpression,
 };
-use p3_field::{ExtensionField, Field};
+use p3_field::{
+    Algebra, ExtensionField, Field, PackedFieldExtension, PackedValue, PrimeCharacteristicRing,
+};
 use p3_matrix::Matrix;
 use p3_matrix::dense::RowMajorMatrix;
 use p3_maybe_rayon::prelude::*;
 use p3_util::log2_ceil_usize;
 use thiserror::Error;
 
-use super::claim_6_5::{Claim65Scratch, fold_claim_6_5_scalar_round};
+use super::claim_6_5::{Claim65Scratch, fold_claim_6_5_packed_round, fold_claim_6_5_scalar_round};
 use super::{BundledPesat, PesatShape, lagrange_interpolate_int_points};
 
 /// Domain tag opening [`AirPesat::description`].
@@ -132,7 +134,7 @@ pub struct Selectors<EF> {
     pub is_transition: EF,
 }
 
-impl<EF: Field> Selectors<EF> {
+impl<EF: PrimeCharacteristicRing + Copy> Selectors<EF> {
     /// Selectors at the Boolean row `row` of a trace with `2^log_height` rows.
     #[inline]
     pub fn at_row(row: usize, log_height: usize) -> Self {
@@ -205,7 +207,7 @@ pub struct RowFolder<'a, F, EF> {
     _field: PhantomData<fn() -> F>,
 }
 
-impl<'a, F, EF: Field> RowFolder<'a, F, EF> {
+impl<'a, F, EF: Copy> RowFolder<'a, F, EF> {
     #[inline]
     fn new(view: &RowView<'a, EF>, sink: Sink<'a, EF>) -> Self {
         Self {
@@ -223,7 +225,7 @@ impl<'a, F, EF: Field> RowFolder<'a, F, EF> {
 impl<'a, F, EF> AirBuilder for RowFolder<'a, F, EF>
 where
     F: Field,
-    EF: ExtensionField<F>,
+    EF: Algebra<F> + Copy + Send + Sync,
 {
     type F = F;
     type Expr = EF;
@@ -282,10 +284,14 @@ where
     }
 }
 
-/// An AIR usable by [`AirPesat`]: it can be evaluated symbolically (to
-/// discover constraints and degrees) and on concrete `EF` values.
+/// An AIR usable by [`AirPesat`]: it can be evaluated symbolically and
+/// on concrete base and extension field values.
 pub trait PesatAir<F: Field, EF: ExtensionField<F>>:
-    BaseAir<F> + Air<SymbolicAirBuilder<F>> + for<'a> Air<RowFolder<'a, F, EF>> + Send
+    BaseAir<F>
+    + Air<SymbolicAirBuilder<F>>
+    + for<'a> Air<RowFolder<'a, F, EF>>
+    + for<'a> Air<RowFolder<'a, F, F>>
+    + Send
 {
 }
 
@@ -293,7 +299,11 @@ impl<F, EF, T> PesatAir<F, EF> for T
 where
     F: Field,
     EF: ExtensionField<F>,
-    T: BaseAir<F> + Air<SymbolicAirBuilder<F>> + for<'a> Air<RowFolder<'a, F, EF>> + Send,
+    T: BaseAir<F>
+        + Air<SymbolicAirBuilder<F>>
+        + for<'a> Air<RowFolder<'a, F, EF>>
+        + for<'a> Air<RowFolder<'a, F, F>>
+        + Send,
 {
 }
 
@@ -695,11 +705,7 @@ where
             });
         }
         let mut w = F::zero_vec(self.padded_width() * h);
-        for (row, values) in trace.values.chunks_exact(self.width).enumerate() {
-            for (col, &v) in values.iter().enumerate() {
-                w[col * h + row] = v;
-            }
-        }
+        p3_util::transpose::transpose(&trace.values, &mut w[..self.width * h], self.width, h);
         Ok(w)
     }
 
@@ -760,10 +766,14 @@ where
     }
 
     #[inline]
-    fn eval_constraints_unchecked(&self, row: &RowView<'_, EF>, out: &mut Vec<EF>) {
+    fn eval_constraints_unchecked<V>(&self, row: &RowView<'_, V>, out: &mut Vec<V>)
+    where
+        V: Algebra<F> + Copy + Send + Sync,
+        A: for<'a> Air<RowFolder<'a, F, V>>,
+    {
         out.clear();
-        let mut builder = RowFolder::<F, EF>::new(row, Sink::Collect(out));
-        <A as Air<RowFolder<'_, F, EF>>>::eval(&self.air, &mut builder);
+        let mut builder = RowFolder::<F, V>::new(row, Sink::Collect(out));
+        <A as Air<RowFolder<'_, F, V>>>::eval(&self.air, &mut builder);
         debug_assert_eq!(out.len(), self.num_constraints);
     }
 
@@ -789,21 +799,21 @@ where
 
     /// Lift the fixed columns of `row` and `row + 1` into the given buffers.
     #[inline]
-    fn load_fixed(
+    fn load_fixed<V: Algebra<F>>(
         &self,
         row: usize,
-        prep_local: &mut [EF],
-        prep_next: &mut [EF],
-        periodic: &mut [EF],
+        prep_local: &mut [V],
+        prep_next: &mut [V],
+        periodic: &mut [V],
     ) {
         let h = self.height();
         let next = (row + 1) & (h - 1);
         for (c, (l, n)) in prep_local.iter_mut().zip(prep_next.iter_mut()).enumerate() {
-            *l = EF::from(self.preprocessed[c * h + row]);
-            *n = EF::from(self.preprocessed[c * h + next]);
+            *l = V::from(self.preprocessed[c * h + row]);
+            *n = V::from(self.preprocessed[c * h + next]);
         }
         for (c, p) in periodic.iter_mut().enumerate() {
-            *p = EF::from(self.periodic[c * h + row]);
+            *p = V::from(self.periodic[c * h + row]);
         }
     }
 
@@ -821,12 +831,37 @@ where
         ws: &mut RowWorkspace<EF>,
         out: &mut [EF],
     ) {
-        let h = self.height();
-        let next = (row + 1) & (h - 1);
         let nodes = self.witness_degree + 1;
         let jn = self.num_constraints;
         debug_assert_eq!(out.len(), self.padded_constraints() * nodes);
+        self.row_node_evals(row, b_x_lo, b_x_hi, w_lo, w_hi, ws);
+        for j in 0..jn {
+            for m in 0..nodes {
+                let mut acc = EF::ZERO;
+                for k in 0..nodes {
+                    acc += ws.evals[k * jn + j] * self.interp[m * nodes + k];
+                }
+                out[j * nodes + m] = acc;
+            }
+        }
+        out[jn * nodes..].fill(EF::ZERO);
+    }
 
+    fn row_node_evals<V>(
+        &self,
+        row: usize,
+        b_x_lo: &[V],
+        b_x_hi: &[V],
+        w_lo: &[V],
+        w_hi: &[V],
+        ws: &mut RowWorkspace<V>,
+    ) where
+        V: Algebra<F> + Copy + Send + Sync,
+        A: for<'a> Air<RowFolder<'a, F, V>>,
+    {
+        let h = self.height();
+        let next = (row + 1) & (h - 1);
+        let nodes = self.witness_degree + 1;
         for col in 0..self.width {
             let (lo, hi) = (w_lo[col * h + row], w_hi[col * h + row]);
             ws.cur_local[col] = lo;
@@ -843,7 +878,7 @@ where
         let selectors = Selectors::at_row(row, self.log_height);
 
         ws.evals.clear();
-        for _ in 0..nodes {
+        for node in 0..nodes {
             let view = RowView {
                 main_local: &ws.cur_local,
                 main_next: &ws.cur_next,
@@ -855,51 +890,173 @@ where
             };
             self.eval_constraints_unchecked(&view, &mut ws.vals);
             ws.evals.extend_from_slice(&ws.vals);
-            for (c, d) in ws.cur_local.iter_mut().zip(&ws.diff_local) {
-                *c += *d;
-            }
-            for (c, d) in ws.cur_next.iter_mut().zip(&ws.diff_next) {
-                *c += *d;
-            }
-            for (c, d) in ws.cur_public.iter_mut().zip(&ws.diff_public) {
-                *c += *d;
-            }
-        }
-
-        for j in 0..jn {
-            for m in 0..nodes {
-                let mut acc = EF::ZERO;
-                for k in 0..nodes {
-                    acc += ws.evals[k * jn + j] * self.interp[m * nodes + k];
+            if node + 1 < nodes {
+                for (c, d) in ws.cur_local.iter_mut().zip(&ws.diff_local) {
+                    *c += *d;
                 }
-                out[j * nodes + m] = acc;
+                for (c, d) in ws.cur_next.iter_mut().zip(&ws.diff_next) {
+                    *c += *d;
+                }
+                for (c, d) in ws.cur_public.iter_mut().zip(&ws.diff_public) {
+                    *c += *d;
+                }
             }
         }
-        out[jn * nodes..].fill(EF::ZERO);
     }
 
-    fn workspace(&self) -> RowWorkspace<EF> {
+    fn workspace<V: Algebra<F>>(&self) -> RowWorkspace<V> {
         RowWorkspace {
-            cur_local: vec![EF::ZERO; self.width],
-            diff_local: vec![EF::ZERO; self.width],
-            cur_next: vec![EF::ZERO; self.width],
-            diff_next: vec![EF::ZERO; self.width],
-            cur_public: vec![EF::ZERO; self.num_public_values],
-            diff_public: vec![EF::ZERO; self.num_public_values],
-            prep_local: vec![EF::ZERO; self.preprocessed_width],
-            prep_next: vec![EF::ZERO; self.preprocessed_width],
-            periodic: vec![EF::ZERO; self.num_periodic],
+            cur_local: V::zero_vec(self.width),
+            diff_local: V::zero_vec(self.width),
+            cur_next: V::zero_vec(self.width),
+            diff_next: V::zero_vec(self.width),
+            cur_public: V::zero_vec(self.num_public_values),
+            diff_public: V::zero_vec(self.num_public_values),
+            prep_local: V::zero_vec(self.preprocessed_width),
+            prep_next: V::zero_vec(self.preprocessed_width),
+            periodic: V::zero_vec(self.num_periodic),
             vals: Vec::with_capacity(self.num_constraints),
-            evals: Vec::new(),
+            evals: Vec::with_capacity(self.num_constraints * (self.witness_degree + 1)),
         }
     }
 
-    fn check_round_inputs(&self, b_lo: &[EF], b_hi: &[EF], w_lo: &[EF], w_hi: &[EF]) {
+    fn check_round_inputs<V>(&self, b_lo: &[EF], b_hi: &[EF], w_lo: &[V], w_hi: &[V]) {
         let shape = self.shape();
         assert_eq!(b_lo.len(), shape.beta_len(), "b_lo length");
         assert_eq!(b_hi.len(), shape.beta_len(), "b_hi length");
         assert_eq!(w_lo.len(), shape.witness_len(), "w_lo length");
         assert_eq!(w_hi.len(), shape.witness_len(), "w_hi length");
+    }
+
+    /// Evaluate AIR nodes in `V`, interpolate with SIMD lanes indexing
+    /// constraints, and lift only the resulting coefficients into `EF`.
+    #[allow(clippy::too_many_arguments)]
+    fn round_poly<V, P>(
+        &self,
+        b_lo: &[EF],
+        b_hi: &[EF],
+        x_lo: &[V],
+        x_hi: &[V],
+        w_lo: &[V],
+        w_hi: &[V],
+        pack: impl Fn(&[V], usize) -> P + Sync,
+        out: &mut Vec<EF>,
+        scratch: &mut Claim65Scratch<F, EF>,
+    ) where
+        V: Algebra<F> + Copy + Send + Sync,
+        P: Algebra<F::Packing> + Copy,
+        EF::ExtensionPacking: From<P>,
+        A: for<'a> Air<RowFolder<'a, F, V>>,
+    {
+        self.check_round_inputs(b_lo, b_hi, w_lo, w_hi);
+        let h = self.height();
+        let jp = self.padded_constraints();
+        let nodes = self.witness_degree + 1;
+        let log_h = self.log_height;
+        let log_j = self.log_constraints;
+        let tau_len = log_h + log_j;
+        let row_width = log_j + nodes;
+        let lanes = F::Packing::WIDTH;
+        let packed_rounds = log_j.saturating_sub(lanes.ilog2() as usize);
+        let con_lerps: Vec<_> = b_lo[log_h..tau_len]
+            .iter()
+            .zip(&b_hi[log_h..tau_len])
+            .map(|(&c0, &hi)| (c0, hi - c0))
+            .collect();
+        let packed_lerps: Vec<_> = con_lerps[..packed_rounds]
+            .iter()
+            .map(|&(c0, c1)| (c0.into(), c1.into()))
+            .collect();
+        let interp: Vec<_> = self
+            .interp
+            .iter()
+            .copied()
+            .map(F::Packing::broadcast)
+            .collect();
+        let (current, next) = (&mut scratch.scalar_current, &mut scratch.scalar_next);
+        current.resize(h * row_width, EF::ZERO);
+        let rows_per_task = ((1 << 14) / jp).clamp(1, ROWS_PER_TASK);
+        current
+            .par_chunks_mut(rows_per_task * row_width)
+            .enumerate()
+            .for_each(|(task, rows)| {
+                let mut ws = self.workspace::<V>();
+                let mut node_evals = P::zero_vec(nodes);
+                let mut packed = Vec::new();
+                let mut packed_next = Vec::new();
+                let mut scalar = Vec::new();
+                let mut scalar_next = Vec::new();
+                for (row, row_out) in rows.chunks_exact_mut(row_width).enumerate() {
+                    self.row_node_evals(
+                        task * rows_per_task + row,
+                        x_lo,
+                        x_hi,
+                        w_lo,
+                        w_hi,
+                        &mut ws,
+                    );
+
+                    let (mut len, mut width) = (jp.div_ceil(lanes), nodes);
+                    packed.resize(len * width, EF::ExtensionPacking::ZERO);
+                    let active = self.num_constraints.div_ceil(lanes) * nodes;
+                    for (group, coeffs) in packed[..active].chunks_exact_mut(nodes).enumerate() {
+                        for (slot, evals) in node_evals
+                            .iter_mut()
+                            .zip(ws.evals.chunks_exact(self.num_constraints))
+                        {
+                            *slot = pack(evals, group * lanes);
+                        }
+                        for (slot, weights) in coeffs.iter_mut().zip(interp.chunks_exact(nodes)) {
+                            *slot = node_evals
+                                .iter()
+                                .zip(weights)
+                                .map(|(&eval, &weight)| eval * weight)
+                                .sum::<P>()
+                                .into();
+                        }
+                    }
+                    packed[active..].fill(EF::ExtensionPacking::ZERO);
+                    for &(c0, c1) in &packed_lerps {
+                        packed_next.resize((len / 2) * (width + 1), EF::ExtensionPacking::ZERO);
+                        fold_claim_6_5_packed_round::<F, EF>(
+                            &packed,
+                            width,
+                            len,
+                            c0,
+                            c1,
+                            &mut packed_next,
+                        );
+                        core::mem::swap(&mut packed, &mut packed_next);
+                        len /= 2;
+                        width += 1;
+                    }
+                    len = lanes.min(jp);
+                    scalar.resize(len * width, EF::ZERO);
+                    for (coeff, pack) in packed.iter().enumerate() {
+                        for (lane, poly) in scalar.chunks_exact_mut(width).enumerate() {
+                            poly[coeff] = pack.extract(lane);
+                        }
+                    }
+                    for &(c0, c1) in &con_lerps[packed_rounds..] {
+                        scalar_next.resize((len / 2) * (width + 1), EF::ZERO);
+                        fold_claim_6_5_scalar_round(&scalar, width, len, c0, c1, &mut scalar_next);
+                        core::mem::swap(&mut scalar, &mut scalar_next);
+                        len /= 2;
+                        width += 1;
+                    }
+                    row_out.copy_from_slice(&scalar);
+                }
+            });
+        let (mut len, mut width) = (h, row_width);
+        for (&c0, &hi) in b_lo.iter().zip(b_hi).take(log_h) {
+            next.resize((len / 2) * (width + 1), EF::ZERO);
+            fold_claim_6_5_scalar_round(current, width, len, c0, hi - c0, next);
+            core::mem::swap(current, next);
+            len /= 2;
+            width += 1;
+        }
+        out.clear();
+        out.extend_from_slice(current);
     }
 }
 
@@ -1030,66 +1187,52 @@ where
         out: &mut Vec<EF>,
         scratch: &mut Claim65Scratch<F, EF>,
     ) {
-        self.check_round_inputs(b_lo, b_hi, w_lo, w_hi);
-        let h = self.height();
-        let jp = self.padded_constraints();
-        let nodes = self.witness_degree + 1;
-        let log_h = self.log_height;
-        let log_j = self.log_constraints;
-        let tau_len = log_h + log_j;
-        let (tau_lo, x_lo) = b_lo.split_at(tau_len);
-        let (tau_hi, x_hi) = b_hi.split_at(tau_len);
-        let row_width = log_j + nodes;
+        let tau_len = self.log_height + self.log_constraints;
+        self.round_poly(
+            b_lo,
+            b_hi,
+            &b_lo[tau_len..],
+            &b_hi[tau_len..],
+            w_lo,
+            w_hi,
+            |evals, i| {
+                EF::ExtensionPacking::from_ext_fn(|lane| {
+                    evals.get(i + lane).copied().unwrap_or(EF::ZERO)
+                })
+            },
+            out,
+            scratch,
+        );
+    }
 
-        let Claim65Scratch {
-            scalar_current,
-            scalar_next,
-            lane_buf,
-            broadcast_buf,
-            ..
-        } = scratch;
-
-        // Stage 1: per-row fold over the constraint bits.
-        scalar_current.clear();
-        scalar_current.resize(h * row_width, EF::ZERO);
-        let mut ws = self.workspace();
-        for row in 0..h {
-            lane_buf.clear();
-            lane_buf.resize(jp * nodes, EF::ZERO);
-            self.row_polys(row, x_lo, x_hi, w_lo, w_hi, &mut ws, lane_buf);
-            let (mut cur, mut nxt) = (&mut *lane_buf, &mut *broadcast_buf);
-            let (mut width, mut len) = (nodes, jp);
-            for t in 0..log_j {
-                let c0 = tau_lo[log_h + t];
-                let c1 = tau_hi[log_h + t] - c0;
-                let next_width = width + 1;
-                nxt.clear();
-                nxt.resize((len / 2) * next_width, EF::ZERO);
-                fold_claim_6_5_scalar_round(cur, width, len, c0, c1, nxt);
-                core::mem::swap(&mut cur, &mut nxt);
-                width = next_width;
-                len /= 2;
-            }
-            debug_assert_eq!((width, len), (row_width, 1));
-            scalar_current[row * row_width..(row + 1) * row_width].copy_from_slice(cur);
-        }
-
-        // Stage 2: fold the rows over the row bits.
-        let (mut width, mut len) = (row_width, h);
-        for t in 0..log_h {
-            let c0 = tau_lo[t];
-            let c1 = tau_hi[t] - c0;
-            let next_width = width + 1;
-            scalar_next.clear();
-            scalar_next.resize((len / 2) * next_width, EF::ZERO);
-            fold_claim_6_5_scalar_round(scalar_current, width, len, c0, c1, scalar_next);
-            core::mem::swap(scalar_current, scalar_next);
-            width = next_width;
-            len /= 2;
-        }
-        debug_assert_eq!((width, len), (tau_len + nodes, 1));
-        out.clear();
-        out.extend_from_slice(scalar_current);
+    fn bundled_round_poly_base_into(
+        &self,
+        b_lo: &[EF],
+        b_hi: &[EF],
+        w_lo: &[F],
+        w_hi: &[F],
+        out: &mut Vec<EF>,
+        scratch: &mut Claim65Scratch<F, EF>,
+    ) {
+        let tau_len = self.log_height + self.log_constraints;
+        let get_public = |b: &[EF]| {
+            b[tau_len..]
+                .iter()
+                .map(|x| x.as_base().expect("fresh public value must be in F"))
+                .collect::<Vec<_>>()
+        };
+        let (x_lo, x_hi) = (get_public(b_lo), get_public(b_hi));
+        self.round_poly(
+            b_lo,
+            b_hi,
+            &x_lo,
+            &x_hi,
+            w_lo,
+            w_hi,
+            |evals, i| F::Packing::from_fn(|lane| evals.get(i + lane).copied().unwrap_or(F::ZERO)),
+            out,
+            scratch,
+        );
     }
 
     fn description(&self) -> Vec<u8> {
@@ -1466,6 +1609,40 @@ mod tests {
             pesat.bundled_round_poly_into(&b_lo, &b_hi, &w_lo, &w_hi, &mut out, &mut scratch);
             assert_eq!(out, fast);
         }
+        // First rounds evaluate AIR at base-field nodes, with extension
+        // bundling challenges and base-field public values.
+        let mut base_beta = |template: &[EF]| {
+            template[..shape.log_constraints]
+                .iter()
+                .copied()
+                .chain((0..shape.explicit_len).map(|_| EF::from(rng.random::<F>())))
+                .collect::<Vec<_>>()
+        };
+        let (b_base_lo, b_base_hi) = (base_beta(&b_lo), base_beta(&b_hi));
+        let mut base_witness = || {
+            (0..shape.witness_len())
+                .map(|_| rng.random::<F>())
+                .collect::<Vec<_>>()
+        };
+        let (w_base_lo, w_base_hi) = (base_witness(), base_witness());
+        pesat.bundled_round_poly_base_into(
+            &b_base_lo,
+            &b_base_hi,
+            &w_base_lo,
+            &w_base_hi,
+            &mut out,
+            &mut scratch,
+        );
+        assert_eq!(
+            out,
+            default_round_poly_via_claim_6_5(
+                pesat,
+                &b_base_lo,
+                &b_base_hi,
+                &lift(&w_base_lo),
+                &lift(&w_base_hi),
+            )
+        );
 
         let value_at = |b: &[EF], w: &[EF]| {
             let (tau, x) = b.split_at(shape.log_constraints);

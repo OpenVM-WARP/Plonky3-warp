@@ -23,6 +23,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use p3_field::{ExtensionField, Field, PackedFieldExtension, PackedValue};
+use p3_maybe_rayon::prelude::*;
 
 /// Reusable buffers for the specialised Claim 6.5 kernels.
 ///
@@ -197,23 +198,33 @@ pub(crate) fn fold_claim_6_5_packed_round<F, EF>(
     debug_assert!(width > 0);
     let half = len / 2;
     let next_width = width + 1;
-    for b in 0..half {
-        let lo_base = b * width;
-        let hi_base = (b + half) * width;
-        let out_base = b * next_width;
-
-        let lo = current[lo_base];
-        let diff = current[hi_base] - lo;
-        next[out_base] = lo + diff * c0;
+    let (lo, hi) = current.split_at(half * width);
+    let fold = |b: usize, out: &mut [EF::ExtensionPacking]| {
+        let lo = &lo[b * width..(b + 1) * width];
+        let hi = &hi[b * width..(b + 1) * width];
+        let diff = hi[0] - lo[0];
+        out[0] = lo[0] + diff * c0;
         let mut carry = diff * c1;
-
-        for k in 1..width {
-            let lo = current[lo_base + k];
-            let diff = current[hi_base + k] - lo;
-            next[out_base + k] = carry + lo + diff * c0;
+        for ((out, &lo), &hi) in out[1..width].iter_mut().zip(&lo[1..]).zip(&hi[1..]) {
+            let diff = hi - lo;
+            *out = carry + lo + diff * c0;
             carry = diff * c1;
         }
-        next[out_base + width] = carry;
+        out[width] = carry;
+    };
+    if half * width >= 1 << 14 {
+        const PAIRS_PER_JOB: usize = 256;
+        next.par_chunks_mut(PAIRS_PER_JOB * next_width)
+            .enumerate()
+            .for_each(|(task, rows)| {
+                for (i, row) in rows.chunks_exact_mut(next_width).enumerate() {
+                    fold(task * PAIRS_PER_JOB + i, row);
+                }
+            });
+    } else {
+        for (i, row) in next.chunks_exact_mut(next_width).enumerate() {
+            fold(i, row);
+        }
     }
 }
 

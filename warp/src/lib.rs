@@ -64,9 +64,10 @@ pub use root::{
 };
 pub use terminal::{
     AirRowReduction, AirTerminalFinalizer, AirTerminalProof, BooleanTerminalFinalizer,
-    BooleanTerminalProof, RootClaim, RootClaimPoint, RootLinearOpeningProof, TerminalAccumulator,
-    TerminalFinalizer, TerminalRootError, TerminalRootSystem, WarpTerminalConfig,
-    WarpTerminalProof, WarpTerminalStep, WarpTerminalSystem, WhirLeafAccumulatorBackend,
-    WhirLeafError, WhirLeafOpening, air_row_reduction_prove, air_row_reduction_verify,
-    next_row_weight_eval,
+    BooleanTerminalProof, MleWeightDelegation, MleWeightProof, RootClaim, RootClaimPoint,
+    RootLinearOpeningProof, TerminalAccumulator, TerminalFinalizer, TerminalRootError,
+    TerminalRootSystem, WarpTerminalConfig, WarpTerminalProof, WarpTerminalStep,
+    WarpTerminalSystem, WhirLeafAccumulatorBackend, WhirLeafError, WhirLeafOpening,
+    air_row_reduction_prove, air_row_reduction_verify, eval_delegated_summand,
+    next_row_weight_eval, prove_mle_weight, verify_mle_weight,
 };
