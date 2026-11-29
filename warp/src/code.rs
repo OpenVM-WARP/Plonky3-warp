@@ -490,7 +490,7 @@ where
     ///
     /// If `A` is the systematic encoder from message evaluations to codeword
     /// evaluations, this returns `A^T q` for `q` over the codeword domain. It
-    /// is the reusable primitive behind WARP's WHIR compiler: many codeword
+    /// is the reusable primitive behind the terminal root proof: many codeword
     /// openings can first be batched into one sparse/dense query `q`, then
     /// lowered to a single linear-Sigma claim over the committed message.
     ///
