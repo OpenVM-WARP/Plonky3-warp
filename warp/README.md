@@ -130,15 +130,37 @@ Ratio ranges below are in **prove / verify / bytes** order; each range uses ever
 - **Witnesses:** The native lanes share witnesses. Recursive Boolean uses its own generator for the same shape and distribution, not identical vectors; the amount of proving work does not depend on individual Boolean values. AIR input generation mirrors the upstream examples, but witness bytes were not compared across checkouts.
 - **Recursive fallback (†):** poseidon2 12 at N=64; keccak 5 at N=64; keccak 8 at N=32; keccak 8 at N=64 exceeded the one-layer folded-domain capacity and used fan-in 16 instead. The one-layer chart series omits these points.
 
+### After the delegated weight and prover optimisations
+
+For the WHIR table layout, the prover sends the residual coefficient for the `Mle(alpha)` weight and proves it with a sumcheck over the bits of the code position. For each delegated claim, the verifier checks this weight in `O(m log n)` field work, where `m` is the number of message-index bits and `n` is the codeword length. The accumulation prover uses base-field arithmetic for fresh instances, packed kernels, and single-pass out-of-domain evaluations.
+
+At `N = 64` (one WARP step, delegation on), cells are **prove ms / verify ms / proof bytes**, except the independent STARK column (prove ms). † marks archived recursive fan-in 16 instead of 64. Sample counts across the [full grid](bench-results/2026-11-29/phase-a/phase-a.md): five each for current WARP, archived WARP, and independent WHIR; three each for archived recursion and independent STARK.
+
+| Relation | k or h | WARP + WHIR | Recursive (archived) | STARK prove ms (archived) |
+| --- | ---: | ---: | ---: | ---: |
+| boolean | 16 | 83.322 / 2.665 / 169,659 | 10,460.566 / 8.492 / 329,308 | — |
+| fibonacci | 16 | 218.232 / 3.828 / 178,481 | 10,622.237 / 8.444 / 329,052 | 675.285 |
+| poseidon2 | 10 | 252.201 / 3.775 / 187,647 | 10,471.479 / 8.655 / 329,149 | 450.926 |
+| poseidon2 | 12 | 1,000.255 / 4.225 / 208,664 | 14,124.141 / 8.065 / 291,524 † | 1,555.177 |
+| keccak | 5 | 165.223 / 5.859 / 286,058 | 19,093.864 / 8.304 / 293,123 † | 796.035 |
+| keccak | 8 | 1,130.678 / 6.802 / 315,233 | 28,375.938 / 7.957 / 292,643 † | 2,140.111 |
+
+- **WARP proving:** Archived one-step WARP took 0.99–2.91× as long as current WARP.
+- **Recursion:** Archived recursive / current WARP ratios were 5.36–2,281.60× (prove), 1.17–9.28× (verify), and 0.91–4.98× (bytes). Recursion never won on prove or verify time; it produced smaller proofs only for Keccak `h = 8` at `N = 32` and `64`.
+- **Independent STARK:** Current WARP took 0.56–1.79× as long to prove Poseidon2 and 0.21–1.48× as long to prove Keccak, down from 3.21–4.14× and 1.08–3.24× in the original arity-8 grid, respectively.
+- **Delegation:** At `N = 64`, changes ranged from a 4.81% increase to a 92.33% reduction in terminal verify time and from a 0.20% increase to an 84.89% reduction in total verify time. Both increases were at Boolean `k = 8`.
+
+Recursive and independent STARK numbers are archived from the earlier sweep on the same machine with the same compiler flags; neither lane was rerun. The parameters are still the 32-bit per-round benchmark setting, with `s = 52` and `t = 75`. The [soundness note](../scripts/warp_soundness.py) and [tables](bench-results/2026-11-29/soundness/) give only single-digit to low-double-digit bits end to end at a `2^20` query budget, so these timings compare relative costs only.
+
 ## Limitations and open items
 
 - The complete proof includes every accumulation step, so its size and the verifier's step-replay work are linear in the number of steps at fixed arity and relation size. Only the terminal proof is independent of the chain length.
-- The terminal verifier performs field work linear in the codeword length to check the residual for `Mle(alpha)`. A compact terminal proof does not imply sublinear terminal verification.
+- For the WHIR table layout, the verifier's linear work to check the `Mle(alpha)` residual is delegated to the prover by default. Other layouts still require verifier field work linear in the codeword length.
 - Table-form WHIR soundness is taken from the source protocol and is not re-derived here.
 - Lookups, multi-table statements, and chains mixing different AIRs are not covered.
 - There is no in-circuit `V_ACC`, so the implementation does not yet provide recursive or IVC composition.
 - The in-fork recursive WHIR lane in `circuit-prover/` is experimental. It has known gaps in the outer-proof table alphabet and binding the prover-supplied verifier circuit shape. It is not used for any result above.
-- The reported 32-bit parameters are for measurement, not deployment.
+- The 32-bit per-round benchmark parameters are not for deployment. See the [soundness tables](bench-results/2026-11-29/soundness/) for end-to-end bounds at different query budgets.
 
 ## Reproducing
 

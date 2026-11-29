@@ -1,0 +1,1658 @@
+{
+  "table_a": {
+    "boolean:8, N=8": {
+      "warp": {
+        "prove_ns": 1020362,
+        "verify_ns": 826155,
+        "proof_bytes": 52105,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 1753627,
+        "verify_ns": 1004221,
+        "proof_bytes": 50858,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 450312905,
+        "verify_ns": 7664396,
+        "proof_bytes": 257077,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 1173280,
+        "verify_ns": 1110468,
+        "proof_bytes": 82113,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:8, N=16": {
+      "warp": {
+        "prove_ns": 1244398,
+        "verify_ns": 895199,
+        "proof_bytes": 55289,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 1814827,
+        "verify_ns": 1083636,
+        "proof_bytes": 54053,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 933068789,
+        "verify_ns": 7912819,
+        "proof_bytes": 275415,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 2445391,
+        "verify_ns": 2262195,
+        "proof_bytes": 164000,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:8, N=32": {
+      "warp": {
+        "prove_ns": 1366655,
+        "verify_ns": 1007097,
+        "proof_bytes": 61395,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 1812732,
+        "verify_ns": 1214860,
+        "proof_bytes": 60148,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2092134868,
+        "verify_ns": 8294311,
+        "proof_bytes": 291993,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 5052637,
+        "verify_ns": 4457621,
+        "proof_bytes": 327879,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:8, N=64": {
+      "warp": {
+        "prove_ns": 1915031,
+        "verify_ns": 1331196,
+        "proof_bytes": 73612,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 2457566,
+        "verify_ns": 1636099,
+        "proof_bytes": 72362,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 4369339798,
+        "verify_ns": 8249003,
+        "proof_bytes": 310330,
+        "samples": 3
+      },
+      "recursive_fan_in": 64,
+      "independent_whir": {
+        "prove_ns": 9231677,
+        "verify_ns": 9086044,
+        "proof_bytes": 655588,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:12, N=8": {
+      "warp": {
+        "prove_ns": 5702330,
+        "verify_ns": 1628494,
+        "proof_bytes": 111280,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 5622857,
+        "verify_ns": 2180607,
+        "proof_bytes": 109085,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 953132583,
+        "verify_ns": 7944622,
+        "proof_bytes": 277367,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 9264981,
+        "verify_ns": 4557766,
+        "proof_bytes": 362544,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:12, N=16": {
+      "warp": {
+        "prove_ns": 6276164,
+        "verify_ns": 1681828,
+        "proof_bytes": 114546,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 7281990,
+        "verify_ns": 2128917,
+        "proof_bytes": 112308,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2036656989,
+        "verify_ns": 8062170,
+        "proof_bytes": 291225,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 16280973,
+        "verify_ns": 8957294,
+        "proof_bytes": 725388,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:12, N=32": {
+      "warp": {
+        "prove_ns": 7460625,
+        "verify_ns": 1788305,
+        "proof_bytes": 120638,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 10193849,
+        "verify_ns": 2271174,
+        "proof_bytes": 118391,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 4377709890,
+        "verify_ns": 8180190,
+        "proof_bytes": 311130,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 35555713,
+        "verify_ns": 17830404,
+        "proof_bytes": 1451236,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:12, N=64": {
+      "warp": {
+        "prove_ns": 8057706,
+        "verify_ns": 2151010,
+        "proof_bytes": 133165,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 13225760,
+        "verify_ns": 2661341,
+        "proof_bytes": 130891,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 9347411720,
+        "verify_ns": 8444534,
+        "proof_bytes": 328059,
+        "samples": 3
+      },
+      "recursive_fan_in": 64,
+      "independent_whir": {
+        "prove_ns": 69098455,
+        "verify_ns": 35812202,
+        "proof_bytes": 2902663,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:16, N=8": {
+      "warp": {
+        "prove_ns": 46466993,
+        "verify_ns": 2095892,
+        "proof_bytes": 147301,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 53174028,
+        "verify_ns": 3990775,
+        "proof_bytes": 143730,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 1084757863,
+        "verify_ns": 8246279,
+        "proof_bytes": 276823,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 60856712,
+        "verify_ns": 6648257,
+        "proof_bytes": 541834,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:16, N=16": {
+      "warp": {
+        "prove_ns": 50466474,
+        "verify_ns": 2180647,
+        "proof_bytes": 150758,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 67749641,
+        "verify_ns": 4041774,
+        "proof_bytes": 147014,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2294895968,
+        "verify_ns": 8010211,
+        "proof_bytes": 292825,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 122489943,
+        "verify_ns": 13342343,
+        "proof_bytes": 1084059,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:16, N=32": {
+      "warp": {
+        "prove_ns": 62461810,
+        "verify_ns": 2279980,
+        "proof_bytes": 157310,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 100839592,
+        "verify_ns": 4260629,
+        "proof_bytes": 153781,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 4874562687,
+        "verify_ns": 8163999,
+        "proof_bytes": 307738,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 228266173,
+        "verify_ns": 26006640,
+        "proof_bytes": 2168483,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "boolean:16, N=64": {
+      "warp": {
+        "prove_ns": 83321892,
+        "verify_ns": 2664677,
+        "proof_bytes": 169659,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 190232132,
+        "verify_ns": 4625358,
+        "proof_bytes": 165978,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 10460565824,
+        "verify_ns": 8491958,
+        "proof_bytes": 329308,
+        "samples": 3
+      },
+      "recursive_fan_in": 64,
+      "independent_whir": {
+        "prove_ns": 468932159,
+        "verify_ns": 52111030,
+        "proof_bytes": 4336870,
+        "samples": 5
+      },
+      "independent_stark": null
+    },
+    "fibonacci:12, N=8": {
+      "warp": {
+        "prove_ns": 9229333,
+        "verify_ns": 2149497,
+        "proof_bytes": 118892,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 11586624,
+        "verify_ns": 2326493,
+        "proof_bytes": 116238,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 959052076,
+        "verify_ns": 8160221,
+        "proof_bytes": 277687,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 15676929,
+        "verify_ns": 6472275,
+        "proof_bytes": 399378,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 13282533,
+        "base_verify_ns": 9776915,
+        "base_proof_bytes_total": 344856,
+        "samples": 3
+      }
+    },
+    "fibonacci:12, N=16": {
+      "warp": {
+        "prove_ns": 11261741,
+        "verify_ns": 2213461,
+        "proof_bytes": 122322,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 16186626,
+        "verify_ns": 2404405,
+        "proof_bytes": 119808,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2031480999,
+        "verify_ns": 8422881,
+        "proof_bytes": 292152,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 31553106,
+        "verify_ns": 12885606,
+        "proof_bytes": 798545,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 23665548,
+        "base_verify_ns": 19485508,
+        "base_proof_bytes_total": 690096,
+        "samples": 3
+      }
+    },
+    "fibonacci:12, N=32": {
+      "warp": {
+        "prove_ns": 14482819,
+        "verify_ns": 2440952,
+        "proof_bytes": 128874,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 25442539,
+        "verify_ns": 2665281,
+        "proof_bytes": 126427,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 4394869224,
+        "verify_ns": 8429916,
+        "proof_bytes": 309306,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 64259043,
+        "verify_ns": 26177112,
+        "proof_bytes": 1596679,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 51062155,
+        "base_verify_ns": 37498323,
+        "base_proof_bytes_total": 1377728,
+        "samples": 3
+      }
+    },
+    "fibonacci:12, N=64": {
+      "warp": {
+        "prove_ns": 19149237,
+        "verify_ns": 2976333,
+        "proof_bytes": 141795,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 30305122,
+        "verify_ns": 3017546,
+        "proof_bytes": 139255,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 9455195232,
+        "verify_ns": 8470466,
+        "proof_bytes": 328475,
+        "samples": 3
+      },
+      "recursive_fan_in": 64,
+      "independent_whir": {
+        "prove_ns": 144880519,
+        "verify_ns": 52157811,
+        "proof_bytes": 3192328,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 97540474,
+        "base_verify_ns": 74368116,
+        "base_proof_bytes_total": 2748928,
+        "samples": 3
+      }
+    },
+    "fibonacci:16, N=8": {
+      "warp": {
+        "prove_ns": 69396086,
+        "verify_ns": 2948569,
+        "proof_bytes": 155812,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 122804568,
+        "verify_ns": 5885776,
+        "proof_bytes": 151700,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 1100679049,
+        "verify_ns": 7742736,
+        "proof_bytes": 275895,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 98116669,
+        "verify_ns": 11189030,
+        "proof_bytes": 582486,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 81680083,
+        "base_verify_ns": 15852637,
+        "base_proof_bytes_total": 617256,
+        "samples": 3
+      }
+    },
+    "fibonacci:16, N=16": {
+      "warp": {
+        "prove_ns": 91700011,
+        "verify_ns": 3071437,
+        "proof_bytes": 159097,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 157778732,
+        "verify_ns": 5546055,
+        "proof_bytes": 155026,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2313858718,
+        "verify_ns": 8179946,
+        "proof_bytes": 291673,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 205003878,
+        "verify_ns": 21037416,
+        "proof_bytes": 1165303,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 171857689,
+        "base_verify_ns": 31708531,
+        "base_proof_bytes_total": 1232495,
+        "samples": 3
+      }
+    },
+    "fibonacci:16, N=32": {
+      "warp": {
+        "prove_ns": 132891516,
+        "verify_ns": 3145983,
+        "proof_bytes": 165496,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 257885734,
+        "verify_ns": 6928674,
+        "proof_bytes": 161424,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 4995387023,
+        "verify_ns": 9294853,
+        "proof_bytes": 311354,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 388332634,
+        "verify_ns": 38706907,
+        "proof_bytes": 2331567,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 334869929,
+        "base_verify_ns": 61306610,
+        "base_proof_bytes_total": 2465821,
+        "samples": 3
+      }
+    },
+    "fibonacci:16, N=64": {
+      "warp": {
+        "prove_ns": 218232243,
+        "verify_ns": 3828168,
+        "proof_bytes": 178481,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 457025092,
+        "verify_ns": 6711021,
+        "proof_bytes": 174469,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 10622236967,
+        "verify_ns": 8443860,
+        "proof_bytes": 329052,
+        "samples": 3
+      },
+      "recursive_fan_in": 64,
+      "independent_whir": {
+        "prove_ns": 803148679,
+        "verify_ns": 84713789,
+        "proof_bytes": 4662511,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 675284610,
+        "base_verify_ns": 121653526,
+        "base_proof_bytes_total": 4933019,
+        "samples": 3
+      }
+    },
+    "poseidon2:10, N=8": {
+      "warp": {
+        "prove_ns": 100238915,
+        "verify_ns": 3222782,
+        "proof_bytes": 165308,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 182900806,
+        "verify_ns": 8481911,
+        "proof_bytes": 160969,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 1078119447,
+        "verify_ns": 8002558,
+        "proof_bytes": 278903,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 204548650,
+        "verify_ns": 11553108,
+        "proof_bytes": 662530,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 56099588,
+        "base_verify_ns": 15014788,
+        "base_proof_bytes_total": 525120,
+        "samples": 3
+      }
+    },
+    "poseidon2:10, N=16": {
+      "warp": {
+        "prove_ns": 121973416,
+        "verify_ns": 3279212,
+        "proof_bytes": 168808,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 254263544,
+        "verify_ns": 9088140,
+        "proof_bytes": 164346,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2344627223,
+        "verify_ns": 8178111,
+        "proof_bytes": 292345,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 400446292,
+        "verify_ns": 23585186,
+        "proof_bytes": 1325529,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 110294478,
+        "base_verify_ns": 29295532,
+        "base_proof_bytes_total": 1051488,
+        "samples": 3
+      }
+    },
+    "poseidon2:10, N=32": {
+      "warp": {
+        "prove_ns": 166168057,
+        "verify_ns": 3347614,
+        "proof_bytes": 175485,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 416231196,
+        "verify_ns": 8860337,
+        "proof_bytes": 170927,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 4841931715,
+        "verify_ns": 8377871,
+        "proof_bytes": 311450,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 817549610,
+        "verify_ns": 45273057,
+        "proof_bytes": 2650799,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 219507235,
+        "base_verify_ns": 57470095,
+        "base_proof_bytes_total": 2100736,
+        "samples": 3
+      }
+    },
+    "poseidon2:10, N=64": {
+      "warp": {
+        "prove_ns": 252200952,
+        "verify_ns": 3775426,
+        "proof_bytes": 187647,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 732749261,
+        "verify_ns": 9150532,
+        "proof_bytes": 183167,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 10471479466,
+        "verify_ns": 8654659,
+        "proof_bytes": 329149,
+        "samples": 3
+      },
+      "recursive_fan_in": 64,
+      "independent_whir": {
+        "prove_ns": 1528662877,
+        "verify_ns": 90725372,
+        "proof_bytes": 5301540,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 450925572,
+        "base_verify_ns": 114592102,
+        "base_proof_bytes_total": 4199328,
+        "samples": 3
+      }
+    },
+    "poseidon2:12, N=8": {
+      "warp": {
+        "prove_ns": 313373621,
+        "verify_ns": 3498337,
+        "proof_bytes": 186100,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 689284951,
+        "verify_ns": 26766068,
+        "proof_bytes": 180746,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 1679318018,
+        "verify_ns": 7732688,
+        "proof_bytes": 280503,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 607348270,
+        "verify_ns": 13293019,
+        "proof_bytes": 771489,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 197682951,
+        "base_verify_ns": 18949967,
+        "base_proof_bytes_total": 684264,
+        "samples": 3
+      }
+    },
+    "poseidon2:12, N=16": {
+      "warp": {
+        "prove_ns": 408495932,
+        "verify_ns": 3643089,
+        "proof_bytes": 189681,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 934164913,
+        "verify_ns": 27604973,
+        "proof_bytes": 184216,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 3444431448,
+        "verify_ns": 7866958,
+        "proof_bytes": 295864,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 1221465122,
+        "verify_ns": 27140546,
+        "proof_bytes": 1542546,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 387942726,
+        "base_verify_ns": 36915150,
+        "base_proof_bytes_total": 1368368,
+        "samples": 3
+      }
+    },
+    "poseidon2:12, N=32": {
+      "warp": {
+        "prove_ns": 610805238,
+        "verify_ns": 3778902,
+        "proof_bytes": 196111,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 1653560004,
+        "verify_ns": 26437220,
+        "proof_bytes": 190646,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 7439223415,
+        "verify_ns": 8396237,
+        "proof_bytes": 316987,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 2438948502,
+        "verify_ns": 53151728,
+        "proof_bytes": 3084666,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 782227082,
+        "base_verify_ns": 71949936,
+        "base_proof_bytes_total": 2735520,
+        "samples": 3
+      }
+    },
+    "poseidon2:12, N=64": {
+      "warp": {
+        "prove_ns": 1000255428,
+        "verify_ns": 4224519,
+        "proof_bytes": 208664,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 2785714842,
+        "verify_ns": 28728667,
+        "proof_bytes": 203202,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 14124140639,
+        "verify_ns": 8065394,
+        "proof_bytes": 291524,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 4900015382,
+        "verify_ns": 105831733,
+        "proof_bytes": 6168625,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 1555177313,
+        "base_verify_ns": 139100787,
+        "base_proof_bytes_total": 5468000,
+        "samples": 3
+      }
+    },
+    "keccak:5, N=8": {
+      "warp": {
+        "prove_ns": 72123888,
+        "verify_ns": 5488735,
+        "proof_bytes": 263831,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 125546139,
+        "verify_ns": 7903715,
+        "proof_bytes": 259716,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 2640222002,
+        "verify_ns": 7995644,
+        "proof_bytes": 292282,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 203694762,
+        "verify_ns": 30208159,
+        "proof_bytes": 1478814,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 98828692,
+        "base_verify_ns": 54060725,
+        "base_proof_bytes_total": 1664672,
+        "samples": 3
+      }
+    },
+    "keccak:5, N=16": {
+      "warp": {
+        "prove_ns": 91768131,
+        "verify_ns": 5214182,
+        "proof_bytes": 267198,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 164791352,
+        "verify_ns": 7857635,
+        "proof_bytes": 263082,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 5611071651,
+        "verify_ns": 8105197,
+        "proof_bytes": 309883,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 401048702,
+        "verify_ns": 57635575,
+        "proof_bytes": 2957651,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 189249600,
+        "base_verify_ns": 105034014,
+        "base_proof_bytes_total": 3327328,
+        "samples": 3
+      }
+    },
+    "keccak:5, N=32": {
+      "warp": {
+        "prove_ns": 114280575,
+        "verify_ns": 5394011,
+        "proof_bytes": 273941,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 255164061,
+        "verify_ns": 8099215,
+        "proof_bytes": 269851,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 12188332915,
+        "verify_ns": 8550085,
+        "proof_bytes": 330428,
+        "samples": 3
+      },
+      "recursive_fan_in": 32,
+      "independent_whir": {
+        "prove_ns": 826638053,
+        "verify_ns": 116145439,
+        "proof_bytes": 5915515,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 392952652,
+        "base_verify_ns": 211550468,
+        "base_proof_bytes_total": 6653472,
+        "samples": 3
+      }
+    },
+    "keccak:5, N=64": {
+      "warp": {
+        "prove_ns": 165223086,
+        "verify_ns": 5859125,
+        "proof_bytes": 286058,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 431184794,
+        "verify_ns": 8913819,
+        "proof_bytes": 281989,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 19093864192,
+        "verify_ns": 8304169,
+        "proof_bytes": 293123,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 1552455991,
+        "verify_ns": 231565161,
+        "proof_bytes": 11831499,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 796035412,
+        "base_verify_ns": 417036230,
+        "base_proof_bytes_total": 13309630,
+        "samples": 3
+      }
+    },
+    "keccak:8, N=8": {
+      "warp": {
+        "prove_ns": 390530325,
+        "verify_ns": 5632155,
+        "proof_bytes": 292724,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 778655139,
+        "verify_ns": 30018745,
+        "proof_bytes": 287461,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 3759271427,
+        "verify_ns": 7932365,
+        "proof_bytes": 296922,
+        "samples": 3
+      },
+      "recursive_fan_in": 8,
+      "independent_whir": {
+        "prove_ns": 1113350671,
+        "verify_ns": 31069975,
+        "proof_bytes": 1625766,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 264226871,
+        "base_verify_ns": 63531658,
+        "base_proof_bytes_total": 1868760,
+        "samples": 3
+      }
+    },
+    "keccak:8, N=16": {
+      "warp": {
+        "prove_ns": 500857876,
+        "verify_ns": 5709875,
+        "proof_bytes": 296225,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 1032412692,
+        "verify_ns": 28981720,
+        "proof_bytes": 290916,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 8073996097,
+        "verify_ns": 8493797,
+        "proof_bytes": 317052,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 2183010575,
+        "verify_ns": 62611667,
+        "proof_bytes": 3250751,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 556001843,
+        "base_verify_ns": 119528274,
+        "base_proof_bytes_total": 3735248,
+        "samples": 3
+      }
+    },
+    "keccak:8, N=32": {
+      "warp": {
+        "prove_ns": 702815837,
+        "verify_ns": 5917739,
+        "proof_bytes": 302612,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 1754636044,
+        "verify_ns": 28942885,
+        "proof_bytes": 297301,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 15248231286,
+        "verify_ns": 7939740,
+        "proof_bytes": 275714,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 4355159250,
+        "verify_ns": 126898271,
+        "proof_bytes": 6501547,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 1079992268,
+        "base_verify_ns": 232319428,
+        "base_proof_bytes_total": 7468352,
+        "samples": 3
+      }
+    },
+    "keccak:8, N=64": {
+      "warp": {
+        "prove_ns": 1130678179,
+        "verify_ns": 6802469,
+        "proof_bytes": 315233,
+        "samples": 5
+      },
+      "archived_warp": {
+        "prove_ns": 2941854070,
+        "verify_ns": 29507282,
+        "proof_bytes": 309887,
+        "samples": 5
+      },
+      "recursive": {
+        "prove_ns": 28375938281,
+        "verify_ns": 7957485,
+        "proof_bytes": 292643,
+        "samples": 3
+      },
+      "recursive_fan_in": 16,
+      "independent_whir": {
+        "prove_ns": 8820860163,
+        "verify_ns": 255437948,
+        "proof_bytes": 13002648,
+        "samples": 5
+      },
+      "independent_stark": {
+        "base_prove_ns": 2140110539,
+        "base_verify_ns": 461770040,
+        "base_proof_bytes_total": 14937152,
+        "samples": 3
+      }
+    }
+  },
+  "table_b": {
+    "boolean:8, N=64": {
+      "off": {
+        "terminal_verify_ns": 249204,
+        "verify_ns": 1328602,
+        "terminal_prove_ns": 221841,
+        "terminal_root_proof_bytes": 17858,
+        "proof_bytes": 72363,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 261188,
+        "verify_ns": 1331196,
+        "terminal_prove_ns": 267159,
+        "terminal_root_proof_bytes": 19107,
+        "proof_bytes": 73612,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 265886,
+        "verify_ns": 9248570,
+        "terminal_prove_ns": 288320,
+        "terminal_root_proof_bytes": 19136,
+        "proof_bytes": 624231,
+        "prove_ns": 10036040,
+        "samples": 5
+      }
+    },
+    "boolean:12, N=64": {
+      "off": {
+        "terminal_verify_ns": 923014,
+        "verify_ns": 2232107,
+        "terminal_prove_ns": 1434567,
+        "terminal_root_proof_bytes": 63481,
+        "proof_bytes": 130892,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 815314,
+        "verify_ns": 2151010,
+        "terminal_prove_ns": 2039743,
+        "terminal_root_proof_bytes": 65754,
+        "proof_bytes": 133165,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 811296,
+        "verify_ns": 12994047,
+        "terminal_prove_ns": 2382809,
+        "terminal_root_proof_bytes": 65717,
+        "proof_bytes": 875817,
+        "prove_ns": 38591191,
+        "samples": 5
+      }
+    },
+    "boolean:16, N=64": {
+      "off": {
+        "terminal_verify_ns": 2445411,
+        "verify_ns": 4033567,
+        "terminal_prove_ns": 10602931,
+        "terminal_root_proof_bytes": 85780,
+        "proof_bytes": 165979,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 1101981,
+        "verify_ns": 2664677,
+        "terminal_prove_ns": 16830591,
+        "terminal_root_proof_bytes": 89460,
+        "proof_bytes": 169659,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 1114245,
+        "verify_ns": 16485321,
+        "terminal_prove_ns": 17019809,
+        "terminal_root_proof_bytes": 89352,
+        "proof_bytes": 1104477,
+        "prove_ns": 319607900,
+        "samples": 5
+      }
+    },
+    "fibonacci:12, N=64": {
+      "off": {
+        "terminal_verify_ns": 1280798,
+        "verify_ns": 3031240,
+        "terminal_prove_ns": 2304868,
+        "terminal_root_proof_bytes": 67531,
+        "proof_bytes": 139256,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 1124405,
+        "verify_ns": 2976333,
+        "terminal_prove_ns": 3764134,
+        "terminal_root_proof_bytes": 70070,
+        "proof_bytes": 141795,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 1131779,
+        "verify_ns": 17216271,
+        "terminal_prove_ns": 3815794,
+        "terminal_root_proof_bytes": 70165,
+        "proof_bytes": 933511,
+        "prove_ns": 71402964,
+        "samples": 5
+      }
+    },
+    "fibonacci:16, N=64": {
+      "off": {
+        "terminal_verify_ns": 4370402,
+        "verify_ns": 6435003,
+        "terminal_prove_ns": 16628760,
+        "terminal_root_proof_bytes": 90155,
+        "proof_bytes": 174470,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 1608705,
+        "verify_ns": 3828168,
+        "terminal_prove_ns": 25486550,
+        "terminal_root_proof_bytes": 94166,
+        "proof_bytes": 178481,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 1825837,
+        "verify_ns": 21865585,
+        "terminal_prove_ns": 24513620,
+        "terminal_root_proof_bytes": 94037,
+        "proof_bytes": 1162486,
+        "prove_ns": 535619230,
+        "samples": 5
+      }
+    },
+    "poseidon2:10, N=64": {
+      "off": {
+        "terminal_verify_ns": 7352156,
+        "verify_ns": 9450813,
+        "terminal_prove_ns": 30870403,
+        "terminal_root_proof_bytes": 88969,
+        "proof_bytes": 183168,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 1739169,
+        "verify_ns": 3775426,
+        "terminal_prove_ns": 45571757,
+        "terminal_root_proof_bytes": 93448,
+        "proof_bytes": 187647,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 1965820,
+        "verify_ns": 24625639,
+        "terminal_prove_ns": 43658591,
+        "terminal_root_proof_bytes": 93428,
+        "proof_bytes": 1171810,
+        "prove_ns": 680278661,
+        "samples": 5
+      }
+    },
+    "poseidon2:12, N=64": {
+      "off": {
+        "terminal_verify_ns": 25732912,
+        "verify_ns": 27952155,
+        "terminal_prove_ns": 91926134,
+        "terminal_root_proof_bytes": 102317,
+        "proof_bytes": 203203,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 1972874,
+        "verify_ns": 4224519,
+        "terminal_prove_ns": 132416759,
+        "terminal_root_proof_bytes": 107778,
+        "proof_bytes": 208664,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 1990117,
+        "verify_ns": 23851757,
+        "terminal_prove_ns": 121974515,
+        "terminal_root_proof_bytes": 107443,
+        "proof_bytes": 1289086,
+        "prove_ns": 2545116872,
+        "samples": 5
+      }
+    },
+    "keccak:5, N=64": {
+      "off": {
+        "terminal_verify_ns": 6717744,
+        "verify_ns": 8666611,
+        "terminal_prove_ns": 27833927,
+        "terminal_root_proof_bytes": 84169,
+        "proof_bytes": 281990,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 3870321,
+        "verify_ns": 5859125,
+        "terminal_prove_ns": 39951703,
+        "terminal_root_proof_bytes": 88237,
+        "proof_bytes": 286058,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 3895269,
+        "verify_ns": 23945130,
+        "terminal_prove_ns": 41305314,
+        "terminal_root_proof_bytes": 88428,
+        "proof_bytes": 1222395,
+        "prove_ns": 506933924,
+        "samples": 5
+      }
+    },
+    "keccak:8, N=64": {
+      "off": {
+        "terminal_verify_ns": 27190488,
+        "verify_ns": 29541137,
+        "terminal_prove_ns": 155591264,
+        "terminal_root_proof_bytes": 102185,
+        "proof_bytes": 309888,
+        "samples": 5
+      },
+      "on": {
+        "terminal_verify_ns": 4372477,
+        "verify_ns": 6802469,
+        "terminal_prove_ns": 193092674,
+        "terminal_root_proof_bytes": 107530,
+        "proof_bytes": 315233,
+        "samples": 5
+      },
+      "arity_8_on": {
+        "terminal_verify_ns": 4558539,
+        "verify_ns": 26707571,
+        "terminal_prove_ns": 189832267,
+        "terminal_root_proof_bytes": 107616,
+        "proof_bytes": 1395060,
+        "prove_ns": 2806197822,
+        "samples": 5
+      }
+    }
+  },
+  "ranges": {
+    "archived_warp_over_warp_prove": {
+      "min": 0.986063065448685,
+      "max": 2.9054182991347313,
+      "points": {
+        "boolean:8, N=8": 1.718632210921222,
+        "boolean:8, N=16": 1.4583975544801582,
+        "boolean:8, N=32": 1.3264005912245593,
+        "boolean:8, N=64": 1.2833035078805513,
+        "boolean:12, N=8": 0.986063065448685,
+        "boolean:12, N=16": 1.160261267869992,
+        "boolean:12, N=32": 1.3663532210773226,
+        "boolean:12, N=64": 1.6413803134539782,
+        "boolean:16, N=8": 1.1443397682307526,
+        "boolean:16, N=16": 1.342468288947629,
+        "boolean:16, N=32": 1.6144199471645153,
+        "boolean:16, N=64": 2.2830990443663954,
+        "fibonacci:12, N=8": 1.2554129317904121,
+        "fibonacci:12, N=16": 1.437311158194812,
+        "fibonacci:12, N=32": 1.7567394165459087,
+        "fibonacci:12, N=64": 1.5825759532873294,
+        "fibonacci:16, N=8": 1.7696180732728932,
+        "fibonacci:16, N=16": 1.720596652927337,
+        "fibonacci:16, N=32": 1.9405733470600184,
+        "fibonacci:16, N=64": 2.094214336604697,
+        "poseidon2:10, N=8": 1.8246487005570642,
+        "poseidon2:10, N=16": 2.0845816435935514,
+        "poseidon2:10, N=32": 2.5048809230524975,
+        "poseidon2:10, N=64": 2.9054182991347313,
+        "poseidon2:12, N=8": 2.1995627736643475,
+        "poseidon2:12, N=16": 2.2868401857181775,
+        "poseidon2:12, N=32": 2.707180458069353,
+        "poseidon2:12, N=64": 2.7850034741326093,
+        "keccak:5, N=8": 1.7407012084539868,
+        "keccak:5, N=16": 1.7957361690192861,
+        "keccak:5, N=32": 2.2327859393427096,
+        "keccak:5, N=64": 2.6097127492219823,
+        "keccak:8, N=8": 1.9938403989498126,
+        "keccak:8, N=16": 2.061288723749649,
+        "keccak:8, N=32": 2.496580116193369,
+        "keccak:8, N=64": 2.601849159768741
+      }
+    },
+    "recursive_over_warp_prove_ns": {
+      "min": 5.3588365626984285,
+      "max": 2281.6026466412295,
+      "points": {
+        "boolean:8, N=8": 441.3266125159502,
+        "boolean:8, N=16": 749.8154039141818,
+        "boolean:8, N=32": 1530.843459395385,
+        "boolean:8, N=64": 2281.6026466412295,
+        "boolean:12, N=8": 167.14791725487652,
+        "boolean:12, N=16": 324.506655498486,
+        "boolean:12, N=32": 586.7752219150541,
+        "boolean:12, N=64": 1160.0586717857416,
+        "boolean:16, N=8": 23.34469680446075,
+        "boolean:16, N=16": 45.47367363132998,
+        "boolean:16, N=32": 78.04068897459103,
+        "boolean:16, N=64": 125.54402658067342,
+        "fibonacci:12, N=8": 103.91347630430064,
+        "fibonacci:12, N=16": 180.387828045415,
+        "fibonacci:12, N=32": 303.4539908287192,
+        "fibonacci:12, N=64": 493.7635495346368,
+        "fibonacci:16, N=8": 15.860823173802626,
+        "fibonacci:16, N=16": 25.232916471514926,
+        "fibonacci:16, N=32": 37.58996189794389,
+        "fibonacci:16, N=64": 48.67400353393243,
+        "poseidon2:10, N=8": 10.755497972020148,
+        "poseidon2:10, N=16": 19.222444528404452,
+        "poseidon2:10, N=32": 29.13876350494969,
+        "poseidon2:10, N=64": 41.52038040681147,
+        "poseidon2:12, N=8": 5.3588365626984285,
+        "poseidon2:12, N=16": 8.43198469844248,
+        "poseidon2:12, N=32": 12.179370693281449,
+        "poseidon2:12, N=64": 14.120533859277392,
+        "keccak:5, N=8": 36.60676199264244,
+        "keccak:5, N=16": 61.14401143246559,
+        "keccak:5, N=32": 106.65270904525988,
+        "keccak:5, N=64": 115.56414211994563,
+        "keccak:8, N=8": 9.626067903945744,
+        "keccak:8, N=16": 16.120333699214903,
+        "keccak:8, N=32": 21.69591304471416,
+        "keccak:8, N=64": 25.096387997950387
+      }
+    },
+    "recursive_over_warp_verify_ns": {
+      "min": 1.1697936440430674,
+      "max": 9.277188905229648,
+      "points": {
+        "boolean:8, N=8": 9.277188905229648,
+        "boolean:8, N=16": 8.83917318942492,
+        "boolean:8, N=32": 8.23586109381718,
+        "boolean:8, N=64": 6.196685536915676,
+        "boolean:12, N=8": 4.878508609795308,
+        "boolean:12, N=16": 4.793694717890296,
+        "boolean:12, N=32": 4.574270049012892,
+        "boolean:12, N=64": 3.9258459979265554,
+        "boolean:16, N=8": 3.934496147702267,
+        "boolean:16, N=16": 3.673318515101252,
+        "boolean:16, N=32": 3.5807327257256643,
+        "boolean:16, N=64": 3.18686204744515,
+        "fibonacci:12, N=8": 3.7963397948450264,
+        "fibonacci:12, N=16": 3.8052990316974187,
+        "fibonacci:12, N=32": 3.4535361613010007,
+        "fibonacci:12, N=64": 2.845940289611411,
+        "fibonacci:16, N=8": 2.6259300698067434,
+        "fibonacci:16, N=16": 2.663230924156999,
+        "fibonacci:16, N=32": 2.954514693817481,
+        "fibonacci:16, N=64": 2.205718244340374,
+        "poseidon2:10, N=8": 2.4831211046853308,
+        "poseidon2:10, N=16": 2.493925674826757,
+        "poseidon2:10, N=32": 2.50263949188885,
+        "poseidon2:10, N=64": 2.2923662124486084,
+        "poseidon2:12, N=8": 2.2103896794391162,
+        "poseidon2:12, N=16": 2.159419657329261,
+        "poseidon2:12, N=32": 2.2218721205260152,
+        "poseidon2:12, N=64": 1.9091863476054907,
+        "keccak:5, N=8": 1.4567371170224104,
+        "keccak:5, N=16": 1.554452261160044,
+        "keccak:5, N=32": 1.5851070752358496,
+        "keccak:5, N=64": 1.4173053143600793,
+        "keccak:8, N=8": 1.4084067288631084,
+        "keccak:8, N=16": 1.487562687449375,
+        "keccak:8, N=32": 1.3416847211409628,
+        "keccak:8, N=64": 1.1697936440430674
+      }
+    },
+    "recursive_over_warp_proof_bytes": {
+      "min": 0.9111139016298098,
+      "max": 4.981370616216608,
+      "points": {
+        "boolean:8, N=8": 4.93382592841378,
+        "boolean:8, N=16": 4.981370616216608,
+        "boolean:8, N=32": 4.75597361348644,
+        "boolean:8, N=64": 4.215752866380481,
+        "boolean:12, N=8": 2.4925143781452195,
+        "boolean:12, N=16": 2.542428369388717,
+        "boolean:12, N=32": 2.5790381140270893,
+        "boolean:12, N=64": 2.463552735328352,
+        "boolean:16, N=8": 1.8793015661808135,
+        "boolean:16, N=16": 1.9423513180063412,
+        "boolean:16, N=32": 1.9562519865234251,
+        "boolean:16, N=64": 1.9409992985930602,
+        "fibonacci:12, N=8": 2.3356239275981565,
+        "fibonacci:12, N=16": 2.3883847549909256,
+        "fibonacci:12, N=32": 2.4000651799432005,
+        "fibonacci:12, N=64": 2.3165485383828766,
+        "fibonacci:16, N=8": 1.7706916027006905,
+        "fibonacci:16, N=16": 1.8333029535440644,
+        "fibonacci:16, N=32": 1.8813385217769614,
+        "fibonacci:16, N=64": 1.8436248116045966,
+        "poseidon2:10, N=8": 1.6871718247150773,
+        "poseidon2:10, N=16": 1.7318195820103313,
+        "poseidon2:10, N=32": 1.7747955665726416,
+        "poseidon2:10, N=64": 1.7540861298075643,
+        "poseidon2:12, N=8": 1.507270284793122,
+        "poseidon2:12, N=16": 1.5597977657224498,
+        "poseidon2:12, N=32": 1.6163652217366695,
+        "poseidon2:12, N=64": 1.3970977264885174,
+        "keccak:5, N=8": 1.1078379720351286,
+        "keccak:5, N=16": 1.1597504472338864,
+        "keccak:5, N=32": 1.2062013353240297,
+        "keccak:5, N=64": 1.0246977885603619,
+        "keccak:8, N=8": 1.0143411541247045,
+        "keccak:8, N=16": 1.0703080428728162,
+        "keccak:8, N=32": 0.9111139016298098,
+        "keccak:8, N=64": 0.9283387208826487
+      }
+    },
+    "delegation_terminal_verify_ns_reduction_pct": {
+      "min": -4.8089115744530675,
+      "max": 92.3332656638316,
+      "points": {
+        "boolean:8, N=64": -4.8089115744530675,
+        "boolean:12, N=64": 11.668295388802342,
+        "boolean:16, N=64": 54.936777498751745,
+        "fibonacci:12, N=64": 12.210590584932202,
+        "fibonacci:16, N=64": 63.190914703041045,
+        "poseidon2:10, N=64": 76.34477560051772,
+        "poseidon2:12, N=64": 92.3332656638316,
+        "keccak:5, N=64": 42.38659585718062,
+        "keccak:8, N=64": 83.91909332410657
+      }
+    },
+    "delegation_verify_ns_reduction_pct": {
+      "min": -0.1952428191437372,
+      "max": 84.8866071327953,
+      "points": {
+        "boolean:8, N=64": -0.1952428191437372,
+        "boolean:12, N=64": 3.6332039637884783,
+        "boolean:16, N=64": 33.93745535899119,
+        "fibonacci:12, N=64": 1.8113709241102671,
+        "fibonacci:16, N=64": 40.51023752436479,
+        "poseidon2:10, N=64": 60.05183892645003,
+        "poseidon2:12, N=64": 84.8866071327953,
+        "keccak:5, N=64": 32.39427730170421,
+        "keccak:8, N=64": 76.97289376505718
+      }
+    },
+    "warp_over_stark_poseidon2_prove": {
+      "min": 0.559296184692759,
+      "max": 1.7868030510313195,
+      "points": {
+        "poseidon2:10, N=8": 1.7868030510313195,
+        "poseidon2:10, N=16": 1.1058886919071325,
+        "poseidon2:10, N=32": 0.7570049205895195,
+        "poseidon2:10, N=64": 0.559296184692759,
+        "poseidon2:12, N=8": 1.5852334225828104,
+        "poseidon2:12, N=16": 1.0529800009705557,
+        "poseidon2:12, N=32": 0.7808541177560508,
+        "poseidon2:12, N=64": 0.6431777390518042
+      }
+    },
+    "warp_over_stark_keccak_prove": {
+      "min": 0.20755745725543176,
+      "max": 1.4780113904463563,
+      "points": {
+        "keccak:5, N=8": 0.729786932725974,
+        "keccak:5, N=16": 0.48490528381565934,
+        "keccak:5, N=32": 0.2908253053347506,
+        "keccak:5, N=64": 0.20755745725543176,
+        "keccak:8, N=8": 1.4780113904463563,
+        "keccak:8, N=16": 0.9008205319923732,
+        "keccak:8, N=32": 0.6507600635896404,
+        "keccak:8, N=64": 0.5283269991877741
+      }
+    },
+    "archived_chain_over_stark_poseidon2_prove": {
+      "min": 3.2105959220926903,
+      "max": 4.139808088180602,
+      "points": {
+        "poseidon2:10, N=8": 3.2105959220926903,
+        "poseidon2:10, N=22": 3.4218768206421375,
+        "poseidon2:10, N=36": 3.8317102671029013,
+        "poseidon2:10, N=64": 3.808585071774589,
+        "poseidon2:12, N=8": 3.3977462370604608,
+        "poseidon2:12, N=22": 3.821739853774878,
+        "poseidon2:12, N=36": 4.139808088180602,
+        "poseidon2:12, N=64": 3.854351119502542
+      }
+    },
+    "archived_chain_over_stark_keccak_prove": {
+      "min": 1.083316934606301,
+      "max": 3.2359146261851928,
+      "points": {
+        "keccak:5, N=8": 1.083316934606301,
+        "keccak:5, N=22": 1.1924613264762585,
+        "keccak:5, N=36": 1.2013541241422163,
+        "keccak:5, N=64": 1.1826611918559213,
+        "keccak:8, N=8": 2.7562028833123855,
+        "keccak:8, N=22": 3.129693526671096,
+        "keccak:8, N=36": 3.2156288642366118,
+        "keccak:8, N=64": 3.2359146261851928
+      }
+    }
+  },
+  "recursive_wins": {
+    "prove_ns": [],
+    "verify_ns": [],
+    "proof_bytes": [
+      "keccak:8, N=32",
+      "keccak:8, N=64"
+    ]
+  },
+  "sample_counts": {
+    "warp": [
+      5
+    ],
+    "archived_warp": [
+      5
+    ],
+    "recursive": [
+      3
+    ],
+    "independent_whir": [
+      5
+    ],
+    "independent_stark": [
+      3
+    ]
+  }
+}
