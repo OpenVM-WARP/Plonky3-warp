@@ -31,6 +31,11 @@ pub struct WarpTerminalConfig {
     /// Proximity bound `delta_ACC` of the WARP instantiation: the relative
     /// distance up to which a committed table is treated as a codeword. The
     /// shift-query error of one step is `(1 - delta_ACC)^t`.
+    ///
+    /// The caller must choose `t >= security_bits / -log2(1 - delta_ACC)`
+    /// (see [`Self::min_shift_queries_for`]), and `delta_ACC` must lie within
+    /// the proximity regime (unique decoding or Johnson) assumed for the
+    /// code. [`WarpTerminalSystem::new`] only checks `delta_ACC < 1 - rate`.
     pub delta_acc: f64,
 }
 
@@ -52,6 +57,41 @@ impl WarpTerminalConfig {
             "delta_ACC = {delta_acc} must lie in (0, 1)"
         );
         Self { params, delta_acc }
+    }
+
+    /// Smallest `t` with `(1 - delta_acc)^t <= 2^-security_bits`.
+    ///
+    /// Computed by repeated multiplication with renormalisation by powers of
+    /// two, so it needs no `log2` and cannot underflow.
+    ///
+    /// # Panics
+    ///
+    /// `delta_acc` must lie in `(0, 1)`.
+    pub fn min_shift_queries_for(security_bits: usize, delta_acc: f64) -> usize {
+        assert!(
+            delta_acc > 0.0 && delta_acc < 1.0,
+            "delta_ACC = {delta_acc} must lie in (0, 1)"
+        );
+        let q = 1.0 - delta_acc;
+        // Invariant: (1 - delta)^t = p * 2^-e with p in [0.5, 1].
+        let (mut p, mut e, mut t) = (1.0_f64, 0_usize, 0_usize);
+        loop {
+            if e >= security_bits || (e + 1 == security_bits && p <= 0.5) {
+                return t;
+            }
+            p *= q;
+            t += 1;
+            while p < 0.5 {
+                p *= 2.0;
+                e += 1;
+            }
+        }
+    }
+
+    /// Whether the configured `t` reaches `security_bits` of shift-query
+    /// soundness at proximity bound `delta_ACC`.
+    pub fn shift_query_bits_at_least(&self, security_bits: usize) -> bool {
+        self.params.num_shift_queries >= Self::min_shift_queries_for(security_bits, self.delta_acc)
     }
 }
 
@@ -152,6 +192,16 @@ where
             "WHIR proximity radius {delta_whir} exceeds the WARP proximity bound {}",
             config.delta_acc
         );
+        let mut rate = 1.0_f64;
+        for _ in 0..code.log_inv_rate() {
+            rate *= 0.5;
+        }
+        assert!(
+            config.delta_acc < 1.0 - rate,
+            "delta_ACC = {} must be below the capacity radius 1 - rate = {}",
+            config.delta_acc,
+            1.0 - rate
+        );
         Self {
             mmcs,
             code,
@@ -182,13 +232,11 @@ where
     }
 
     fn check_arity(num_fresh: usize, has_prior: bool) -> Result<(), TerminalRootError> {
-        let total = num_fresh + usize::from(has_prior);
-        if total >= 2 && total.is_power_of_two() {
-            Ok(())
-        } else {
-            Err(TerminalRootError::Shape(
+        match num_fresh.checked_add(usize::from(has_prior)) {
+            Some(total) if total >= 2 && total.is_power_of_two() => Ok(()),
+            _ => Err(TerminalRootError::Shape(
                 "each step needs a power-of-two number of inputs, at least two",
-            ))
+            )),
         }
     }
 

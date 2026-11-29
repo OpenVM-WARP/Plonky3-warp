@@ -482,6 +482,51 @@ fn config_rejects_whir_radius_above_warp_bound() {
     );
 }
 
+#[test]
+fn verify_rejects_overflowing_num_fresh() {
+    let fx = fixture(5, 1, 2, Layout::WhirBoolean);
+    let sys = system(&fx);
+    let (_, mut proof) = prove_chain(&fx, 2, 2, 0x0f10);
+    proof.steps[1].num_fresh = usize::MAX;
+    assert!(matches!(
+        sys.verify(&challenger(), &proof),
+        Err(TerminalRootError::Shape(_))
+    ));
+}
+
+#[test]
+#[should_panic(expected = "capacity radius")]
+fn config_rejects_delta_acc_at_capacity() {
+    let fx = fixture(5, 1, 2, Layout::WhirBoolean);
+    let _: TestSystem<'_> = WarpTerminalSystem::new(
+        &fx.mmcs,
+        &fx.pcs,
+        &fx.code,
+        &fx.pesat,
+        WarpTerminalConfig::new(WarpParams::new(1, 6), 0.5),
+    );
+}
+
+#[test]
+fn min_shift_queries_matches_hand_computed_table() {
+    for (bits, delta, expected) in [
+        (32, 0.25, 78),
+        (100, 0.25, 241),
+        (32, 0.2575, 75),
+        (0, 0.25, 0),
+        (1, 0.5, 1),
+    ] {
+        assert_eq!(
+            WarpTerminalConfig::min_shift_queries_for(bits, delta),
+            expected,
+            "bits {bits} delta {delta}"
+        );
+    }
+    let cfg = WarpTerminalConfig::new(WarpParams::new(1, 6), 0.25);
+    assert!(cfg.shift_query_bits_at_least(2));
+    assert!(!cfg.shift_query_bits_at_least(3));
+}
+
 /// How the test-local finalizer prover treats round polynomials.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sumcheck {
