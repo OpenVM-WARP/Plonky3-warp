@@ -95,7 +95,7 @@ Both benches require `N = a + q(a - 1)` for nonnegative integer `q`, so of the c
 
 ### Findings
 
-Ratios and crossovers below use all measured points in each arity-8 grid, not just the rows shown above.
+Ratios and crossovers below cover all measured points in the original grids, not just the rows shown above. Those grids use WARP's arity-8 chained configuration; the [arity sweep below](#arity-sweep-batch-fan-in-8-incremental) also measures one-step and binary chains.
 
 - **Proving versus recursion.** Recursive proving took 20.84–405.71× as long as WARP on Boolean PESAT and 2.12–195.89× on AIR. Recursive proof sizes and verifier times varied much less than prover time: 257,077–330,075 bytes and 7.720–8.643 ms on Boolean PESAT, and 275,895–329,308 bytes and 7.740–8.672 ms on AIR.
 - **Where recursion wins.** In the Boolean grid, the first tested `N` with smaller recursive proofs was 36, 22, 22 for `k = 8, 12, 16`, respectively; the first with faster recursive verification was 50, 36, 22. On AIR, the recursive proof was smaller from the tested `N = 22` onward for all relations. Recursive verification was already faster at `N = 8` for both Poseidon2 heights and Keccak `h = 8`; the crossover was `N = 36` for Boolean and Fibonacci `h = 12`, and `N = 22` for the remaining AIR points.
@@ -103,6 +103,32 @@ Ratios and crossovers below use all measured points in each arity-8 grid, not ju
 - **Wide traces.** Independent STARK base proving took less time than either native lane on Poseidon2 and Keccak. Independent WHIR/STARK prove-time ratios were 2.82–3.73× for Poseidon2 and 1.86–4.17× for Keccak; WARP/STARK ratios were 3.21–4.14× and 1.08–3.24×, respectively. The cause of the gap was not profiled; these are different implementations and arithmetizations.
 - **Terminal cost.** The terminal root opening proof was 17,821–85,786 bytes on Boolean PESAT. On AIR it was 63,403–85,888 bytes (Boolean), 67,403–90,061 (Fibonacci), 88,817–102,278 (Poseidon2) and 84,164–102,364 (Keccak). The full terminal prover, including the finalizer reduction, took 1.77–24.31% of Boolean PESAT proving time and 1.98–21.87%, 1.52–20.84%, 1.38–16.78% and 2.23–24.59% on those same AIRs, respectively.
 - **Arity.** At fixed `N = 64`, arity 64 succeeded for all five points and cut the chain from 9 steps to 1. Relative to the one-step run, arity-8 proof size was 4.48–6.67×, total verify time 1.74–5.88×, step-replay time 9.09–9.92×, and prove time 2.22–3.41×. The terminal opening proof size changed by at most 0.30%; terminal verification limited the total speedup on Keccak. The one-step AIR runs had 2.06–3.10× the process peak RSS of the arity-8 runs.
+
+### Arity sweep (batch, fan-in 8, incremental)
+
+WARP arity `a` is the number of inputs per accumulation step; after the first step, one input is the previous accumulator. Recursive fan-in `A` is the maximum number of child proofs per node. The [full sweep](bench-results/2026-11-29/arity-sweep/) compares one WARP step with one recursion layer (marking any fallback), arity 8 with fan-in 8 where both exist, and a binary WARP chain with binary recursive aggregation.
+
+At `N = 64`, cells are **prove ms / verify ms / proof bytes** for the full batch:
+
+| Relation | k or h | WARP 64 | WARP 2 | Recursive 64 | Recursive 2 | Independent WHIR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| boolean | 16 | 190.232 / 4.625 / 165,978 | 1,711.858 / 138.595 / 7,366,980 | 10,460.566 / 8.492 / 329,308 | 24,392.469 / 7.787 / 260,766 | 442.355 / 64.536 / 4,336,870 |
+| fibonacci | 16 | 457.025 / 6.711 / 174,469 | 3,661.969 / 144.998 / 7,751,774 | 10,622.237 / 8.444 / 329,052 | 24,192.208 / 7.803 / 261,568 | 741.595 / 78.545 / 4,662,511 |
+| poseidon2 | 10 | 732.749 / 9.151 / 183,167 | 6,178.488 / 153.090 / 7,767,061 | 10,471.479 / 8.655 / 329,149 | 24,566.854 / 7.966 / 259,615 | 1,523.612 / 90.250 / 5,301,540 |
+| keccak | 8 | 2,941.854 / 29.507 / 309,887 | 24,258.173 / 185.058 / 8,631,007 | 28,375.938 / 7.957 / 292,643 † | 43,538.435 / 7.740 / 260,320 | 8,693.682 / 250.106 / 13,002,648 |
+
+Ratio ranges below are in **prove / verify / bytes** order; each range uses every measured pair that supports it.
+
+- **Batch (recursive / WARP; includes marked fan-in 16 fallbacks):** 2.44–1,777.91× / 0.26–7.63× / 0.93–5.10×.
+- **Incremental (recursive fan-in 2 / WARP arity 2):** 1.29–315.61× / 0.04–0.89× / 0.03–0.57×. Recursive timings at `N ≥ 32` are single samples.
+- **Fan-in 8 (recursive / WARP):** 2.25–564.17× / 0.16–7.63× / 0.22–5.05×.
+- **One-step WARP / independent WHIR:** 0.18–1.25× / 0.04–2.04× / 0.02–0.62×.
+- **Binary WARP cost per added step:** 68,851–134,625 bytes and 1.260–2.518 ms of verification, estimated from the 7- and 63-step endpoints.
+- **Independent WHIR noise indicator:** 0.2%–39.7% / 0.1%–14.0% / 0.0% across configurations, measured as (max − min) across repeated run medians divided by the arity-`N` reference.
+- **Fixed parameters:** WARP kept `s = 52` and `t = 75` at every arity; the soundness bound was not re-derived per arity. The WHIR security target is 32 bits, not a deployment setting.
+- **Recursive statement:** The upstream multi-layer example does not pin child circuits, and the single- and multi-layer examples do not expose inner public values. Native and recursive measurements compare input workloads, not identical outer statements.
+- **Witnesses:** The native lanes share witnesses. Recursive Boolean uses its own generator for the same shape and distribution, not identical vectors; the amount of proving work does not depend on individual Boolean values. AIR input generation mirrors the upstream examples, but witness bytes were not compared across checkouts.
+- **Recursive fallback (†):** poseidon2 12 at N=64; keccak 5 at N=64; keccak 8 at N=32; keccak 8 at N=64 exceeded the one-layer folded-domain capacity and used fan-in 16 instead. The one-layer chart series omits these points.
 
 ## Limitations and open items
 
