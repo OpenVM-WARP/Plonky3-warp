@@ -1,44 +1,39 @@
 //! Adapter implementing the multilinear PCS trait for the WHIR protocol.
 
+use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 
 use p3_challenger::{CanObserve, CanSampleUniformBits, FieldChallenger, GrindingChallenger};
-use p3_commit::{ExtensionMmcs, Mmcs, MultilinearOpenedValues, MultilinearPcs};
+use p3_commit::{BatchOpeningRef, ExtensionMmcs, Mmcs, MultilinearOpenedValues, MultilinearPcs};
 use p3_dft::TwoAdicSubgroupDft;
 use p3_field::{ExtensionField, Field, TwoAdicField};
-use p3_matrix::Matrix;
 use p3_matrix::dense::{DenseMatrix, RowMajorMatrix, RowMajorMatrixView};
+use p3_matrix::{Dimensions, Matrix};
 use p3_maybe_rayon::prelude::*;
 use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
+use p3_sumcheck::OpeningProtocol;
+use p3_sumcheck::constraints::statement::{
+    EqStatement, LinearSigmaOpeningClaim, LinearSigmaReductionError, LinearSigmaReductionProof,
+    LinearSigmaStatement, SelectStatement,
+};
+use p3_sumcheck::layout::{Layout, Verifier, Witness};
+use p3_sumcheck::strategy::VariableOrder;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::committer::reader::{CommitmentReader, ParsedCommitment};
-use super::committer::writer::CommitmentWriter;
-use super::proof::WhirProof;
+use super::proof::{PcsProof, WhirProof};
 use super::prover::{WhirBatchedInitialMerkleProverData, WhirProver};
 use super::verifier::errors::VerifierError;
 use super::verifier::{WhirBatchedInitialVerifierOracle, WhirVerifier};
-use crate::constraints::statement::initial::InitialStatement;
-use crate::constraints::statement::{
-    EqStatement, LinearSigmaOpeningClaim, LinearSigmaReductionError, LinearSigmaReductionProof,
-    LinearSigmaStatement, SelectStatement,
-};
 use crate::fiat_shamir::domain_separator::DomainSeparator;
 use crate::parameters::{ProtocolParameters, SumcheckStrategy, WhirConfig};
 
-/// WHIR-based multilinear polynomial commitment scheme.
-///
-/// Wraps the full WHIR IOP of proximity (Construction 5.1 in the paper)
-/// behind a generic PCS trait.
-///
-/// The DFT backend and Fiat-Shamir domain separator are managed internally.
-///
-/// The const generic `DIGEST_ELEMS` must match the Merkle tree digest width
-/// used by the underlying commitment scheme.
+/// WHIR-based multilinear polynomial commitment scheme retained for local WARP APIs.
 #[derive(Debug)]
 pub struct WhirPcs<EF, F, MT, Challenger, Dft, const DIGEST_ELEMS: usize>
 where
@@ -47,17 +42,74 @@ where
     MT: Mmcs<F>,
 {
     /// Full protocol configuration derived from the parameters.
-    config: WhirConfig<EF, F, MT, Challenger>,
-    /// Raw parameters kept around to allocate proof structures.
-    protocol_params: ProtocolParameters<MT>,
-    /// DFT backend for Reed-Solomon encoding (hidden from the trait surface).
+    config: WhirConfig<EF, F, Challenger>,
+    /// Raw parameters kept around for compatibility/debug display.
+    protocol_params: ProtocolParameters,
+    /// Base-field Merkle commitment scheme used by WHIR.
+    mmcs: MT,
+    /// DFT backend for Reed-Solomon encoding.
     dft: Dft,
-    /// Sumcheck proving strategy: classic constraint batching or split-value optimization.
+    /// Legacy selector retained for local constructor compatibility.
     sumcheck_strategy: SumcheckStrategy,
+    _marker: PhantomData<EF>,
+}
+
+#[derive(Clone)]
+struct InitialStatement<F, EF>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+{
+    poly: Poly<F>,
+    eq_statement: EqStatement<EF>,
+}
+
+impl<F, EF> InitialStatement<F, EF>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+{
+    fn new(poly: Poly<F>) -> Self {
+        let eq_statement = EqStatement::initialize(poly.num_variables());
+        Self { poly, eq_statement }
+    }
+
+    fn evaluate(&mut self, point: &Point<EF>) -> EF {
+        let eval = self.poly.eval_base(point);
+        self.eq_statement
+            .add_evaluated_constraint(point.clone(), eval);
+        eval
+    }
+
+    fn normalize(&self) -> EqStatement<EF> {
+        self.eq_statement.clone()
+    }
+}
+
+/// Prover-side handoff between the commit and open phases of the PCS.
+///
+/// # Lifecycle
+///
+/// - Built by the commit phase alongside the public commitment.
+/// - Stored by the caller while the public transcript advances.
+/// - Consumed by the opening phase; never reused afterwards.
+pub struct WhirProverData<F, EF, MT, L>
+where
+    F: TwoAdicField,
+    EF: ExtensionField<F>,
+    MT: Mmcs<F>,
+    L: Layout<F, EF>,
+{
+    /// Layout-mode prover holding the per-table opening claims accumulator.
+    pub layout: L,
+    /// Merkle prover data behind the initial commitment; reused to open STIR queries.
+    pub merkle_data: MT::ProverData<DenseMatrix<F>>,
+    /// Marker tying the data to its extension field; carries no runtime state.
+    _marker: PhantomData<EF>,
 }
 
 /// Prover-side data produced by commit, consumed by open.
-pub struct WhirProverData<F, EF, MT, const DIGEST_ELEMS: usize>
+pub struct WhirPcsProverData<F, EF, MT, const DIGEST_ELEMS: usize>
 where
     F: Field,
     EF: ExtensionField<F>,
@@ -91,9 +143,11 @@ where
 {
     /// Merkle tree produced during commitment; reused by the opening proof.
     merkle_data: MT::ProverData<DenseMatrix<F>>,
+    /// Public initial commitment root supplied separately from the rootless WHIR proof.
+    commitment: MT::Commitment,
     /// Statement carrying the committed polynomial and OOD constraints.
     statement: InitialStatement<F, EF>,
-    /// Proof structure with the initial commitment and OOD answers filled in.
+    /// Proof structure with the initial OOD answers filled in.
     proof: WhirProof<F, EF, MT>,
 }
 
@@ -107,6 +161,8 @@ where
 {
     /// Merkle tree produced during commitment via `ExtensionMmcs`.
     merkle_data: <ExtensionMmcs<F, EF, MT> as Mmcs<EF>>::ProverData<DenseMatrix<EF>>,
+    /// Public initial commitment root supplied separately from the rootless WHIR proof.
+    commitment: MT::Commitment,
     /// Extension-field polynomial committed in the initial WHIR round.
     poly: Poly<EF>,
     /// OOD constraints sampled and bound during commitment.
@@ -192,6 +248,7 @@ where
     fn clone(&self) -> Self {
         Self {
             merkle_data: self.merkle_data.clone(),
+            commitment: self.commitment.clone(),
             poly: self.poly.clone(),
             ood_statement: self.ood_statement.clone(),
             proof: self.proof.clone(),
@@ -476,17 +533,21 @@ where
     /// - `sumcheck_strategy`: classic or split-value optimization.
     pub fn new(
         num_variables: usize,
-        protocol_params: ProtocolParameters<MT>,
+        protocol_params: ProtocolParameters,
         dft: Dft,
         sumcheck_strategy: SumcheckStrategy,
+        mmcs: MT,
     ) -> Self {
         // Derive the full round-by-round configuration from the raw parameters.
-        let config = WhirConfig::new(num_variables, protocol_params.clone());
+        let config = WhirConfig::new(num_variables, protocol_params.clone())
+            .expect("invalid WHIR protocol parameters");
         Self {
             config,
             protocol_params,
+            mmcs,
             dft,
             sumcheck_strategy,
+            _marker: PhantomData,
         }
     }
 
@@ -514,9 +575,9 @@ where
         // Start with an empty pattern.
         let mut ds = DomainSeparator::new(vec![]);
         // Encode the public parameters (num_variables, security, rate, etc.).
-        ds.commit_statement::<MT, Challenger, DIGEST_ELEMS>(&self.config);
+        ds.commit_statement::<Challenger, DIGEST_ELEMS>(&self.config);
         // Encode the full proof structure (round counts, query counts, etc.).
-        ds.add_whir_proof::<MT, Challenger, DIGEST_ELEMS>(&self.config);
+        ds.add_whir_proof::<Challenger, DIGEST_ELEMS>(&self.config);
         ds
     }
 
@@ -534,7 +595,7 @@ where
         evaluations: RowMajorMatrix<F>,
     ) -> WhirEncodedBaseOracle<F>
     where
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         assert_eq!(
             evaluations.width(),
@@ -558,7 +619,7 @@ where
         evaluations: Vec<RowMajorMatrix<F>>,
     ) -> Vec<WhirEncodedBaseOracle<F>>
     where
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         evaluations
             .into_iter()
@@ -652,7 +713,7 @@ where
     where
         MT::Commitment: Clone,
         Challenger: CanObserve<MT::Commitment> + Clone,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         let encoded = self.encode_base_initial_oracle(evaluations);
         self.commit_encoded_deferred(encoded, challenger)
@@ -672,18 +733,14 @@ where
         MT::Commitment: Clone,
         Challenger: CanObserve<MT::Commitment> + Clone,
     {
-        let mut statement = self
-            .config
-            .initial_statement(encoded.poly, self.sumcheck_strategy);
+        let mut statement = InitialStatement::new(encoded.poly);
 
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
 
-        let mut proof =
-            WhirProof::from_protocol_parameters(&self.protocol_params, self.config.num_variables);
+        let mut proof: WhirProof<F, EF, MT> = self.config.empty_proof();
 
-        let (commitment, merkle_data) = self.config.mmcs.commit_matrix(encoded.matrix);
-        proof.initial_commitment = Some(commitment.clone());
+        let (commitment, merkle_data) = self.mmcs.commit_matrix(encoded.matrix);
         challenger.observe(commitment.clone());
 
         for _ in 0..self.config.commitment_ood_samples {
@@ -697,9 +754,10 @@ where
         }
 
         (
-            commitment,
+            commitment.clone(),
             WhirDeferredProverData {
                 merkle_data,
+                commitment,
                 statement,
                 proof,
             },
@@ -726,7 +784,7 @@ where
     where
         MT::Commitment: Clone,
         Challenger: CanObserve<MT::Commitment> + Clone,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         let encoded = self.encode_base_batch_initial_oracles(evaluations);
         self.commit_base_batch_encoded_deferred(encoded, _challenger)
@@ -758,7 +816,7 @@ where
             folded_matrices.push(encoded.matrix);
         }
 
-        let (commitment, merkle_data) = self.config.mmcs.commit(folded_matrices);
+        let (commitment, merkle_data) = self.mmcs.commit(folded_matrices);
 
         (
             commitment.clone(),
@@ -788,7 +846,7 @@ where
     where
         MT::Commitment: Clone,
         Challenger: CanObserve<MT::Commitment> + Clone,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         let encoded = evaluations
             .into_iter()
@@ -823,7 +881,7 @@ where
             folded_matrices.push(encoded.matrix);
         }
 
-        let extension_mmcs = ExtensionMmcs::new(self.config.mmcs.clone());
+        let extension_mmcs = ExtensionMmcs::new(self.mmcs.clone());
         let (commitment, merkle_data) = extension_mmcs.commit(folded_matrices);
 
         (
@@ -854,7 +912,7 @@ where
     where
         MT::Commitment: Clone,
         Challenger: CanObserve<MT::Commitment> + Clone,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         let encoded = self.encode_extension_initial_oracle(evaluations);
         self.commit_extension_encoded_deferred(encoded, challenger)
@@ -878,13 +936,11 @@ where
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
 
-        let mut proof =
-            WhirProof::from_protocol_parameters(&self.protocol_params, self.config.num_variables);
+        let mut proof: WhirProof<F, EF, MT> = self.config.empty_proof();
 
-        let extension_mmcs = ExtensionMmcs::new(self.config.mmcs.clone());
+        let extension_mmcs = ExtensionMmcs::new(self.mmcs.clone());
         let (commitment, merkle_data) = extension_mmcs.commit_matrix(encoded.matrix);
 
-        proof.initial_commitment = Some(commitment.clone());
         challenger.observe(commitment.clone());
 
         let mut ood_statement = EqStatement::initialize(self.config.num_variables);
@@ -900,14 +956,165 @@ where
         }
 
         (
-            commitment,
+            commitment.clone(),
             WhirExtensionDeferredProverData {
                 merkle_data,
+                commitment,
                 poly,
                 ood_statement,
                 proof,
             },
         )
+    }
+
+    /// Folding factor of the first WHIR round.
+    ///
+    /// The initial oracle matrix has `2^initial_folding_factor` columns and
+    /// `2^(num_variables + starting_log_inv_rate - initial_folding_factor)`
+    /// rows; one row is one Merkle leaf and one first-round query symbol.
+    pub fn initial_folding_factor(&self) -> usize {
+        self.config.folding_factor.at_round(0)
+    }
+
+    /// Number of out-of-domain samples WHIR binds to an initial oracle.
+    pub const fn commitment_ood_samples(&self) -> usize {
+        self.config.commitment_ood_samples
+    }
+
+    /// Round-0 proximity parameter `delta_0` of this configuration, as a
+    /// fraction of first-round leaves.
+    ///
+    /// This is the radius used to size the first-round query count: unique
+    /// decoding `(1 - rho) / 2`, Johnson `1 - sqrt(rho) - eta`, or capacity
+    /// `1 - rho - eta`.
+    pub fn initial_proximity_delta(&self) -> f64 {
+        1.0 - libm::pow(
+            2.0,
+            self.config
+                .soundness_type
+                .log_1_delta(self.config.starting_log_inv_rate),
+        )
+    }
+
+    /// Dimensions `(height, width)` of the initial extension oracle matrix.
+    fn initial_oracle_dimensions(&self) -> Dimensions {
+        let folding = self.initial_folding_factor();
+        Dimensions {
+            height: 1 << (self.config.num_variables + self.config.starting_log_inv_rate - folding),
+            width: 1 << folding,
+        }
+    }
+
+    /// Assemble an encoded extension-field initial oracle from a message
+    /// table and an oracle matrix computed by the caller.
+    ///
+    /// `matrix` must equal what [`Self::encode_extension_initial_oracle`]
+    /// returns for `evaluations`. Accumulation provers obtain the matrix from
+    /// an existing Reed-Solomon codeword by a leaf-local change of basis, so
+    /// re-running the full-size DFT here would encode the same word twice.
+    /// A mismatching matrix only makes later openings fail; it does not
+    /// affect what a verifier accepts.
+    ///
+    /// # Panics
+    ///
+    /// - `evaluations.len()` must be `2^num_variables`.
+    /// - `matrix` must have the initial oracle dimensions.
+    pub fn extension_initial_oracle_from_parts(
+        &self,
+        evaluations: Vec<EF>,
+        matrix: DenseMatrix<EF>,
+    ) -> WhirEncodedExtensionOracle<EF> {
+        assert_eq!(
+            evaluations.len(),
+            1 << self.config.num_variables,
+            "evaluation vector length must be 2^num_variables",
+        );
+        let dims = self.initial_oracle_dimensions();
+        assert_eq!(matrix.width(), dims.width, "initial oracle width mismatch");
+        assert_eq!(
+            matrix.height(),
+            dims.height,
+            "initial oracle height mismatch"
+        );
+        WhirEncodedExtensionOracle {
+            poly: Poly::new(evaluations),
+            matrix,
+        }
+    }
+
+    /// Merkle-commit an encoded extension-field initial oracle without
+    /// touching any transcript.
+    ///
+    /// The caller absorbs the returned root into its own transcript. No
+    /// out-of-domain point is sampled here: the grouped openings
+    /// ([`Self::open_grouped_batched_deferred`]) sample it when the oracle is
+    /// opened, after the root is already bound.
+    pub fn commit_extension_encoded_unbound(
+        &self,
+        encoded: WhirEncodedExtensionOracle<EF>,
+    ) -> (
+        MT::Commitment,
+        WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+    )
+    where
+        MT::Commitment: Clone,
+    {
+        let extension_mmcs = ExtensionMmcs::new(self.mmcs.clone());
+        let (commitment, merkle_data) = extension_mmcs.commit_matrix(encoded.matrix);
+        (
+            commitment.clone(),
+            WhirExtensionDeferredProverData {
+                merkle_data,
+                commitment,
+                poly: encoded.poly,
+                ood_statement: EqStatement::initialize(self.config.num_variables),
+                proof: self.config.empty_proof(),
+            },
+        )
+    }
+
+    /// Open one row (one first-round leaf) of a committed extension-field
+    /// initial oracle.
+    ///
+    /// # Panics
+    ///
+    /// - `row` must be below the initial oracle height.
+    pub fn open_extension_initial_row(
+        &self,
+        prover_data: &WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+        row: usize,
+    ) -> (Vec<EF>, MT::Proof) {
+        let extension_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        let (mut opened, proof) = extension_mmcs
+            .open_batch(row, &prover_data.merkle_data)
+            .unpack();
+        (opened.swap_remove(0), proof)
+    }
+
+    /// Verify one row opening of a committed extension-field initial oracle.
+    pub fn verify_extension_initial_row(
+        &self,
+        commitment: &MT::Commitment,
+        row: usize,
+        values: &[EF],
+        proof: &MT::Proof,
+    ) -> Result<(), MT::Error> {
+        let extension_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        let opened = vec![values.to_vec()];
+        extension_mmcs.verify_batch(
+            commitment,
+            &[self.initial_oracle_dimensions()],
+            row,
+            BatchOpeningRef::new(&opened, proof),
+        )
+    }
+
+    /// The committed message table of a deferred extension-field oracle.
+    pub fn extension_message<'d>(
+        &self,
+        prover_data: &'d WhirExtensionDeferredProverData<F, EF, MT, DIGEST_ELEMS>,
+    ) -> &'d [EF] {
+        prover_data.poly.as_slice()
     }
 
     /// Prove openings for a polynomial committed with
@@ -920,7 +1127,7 @@ where
     ) -> (MultilinearOpenedValues<EF>, WhirProof<F, EF, MT>)
     where
         Challenger: CanObserve<MT::Commitment>,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         assert_eq!(
             opening_points.len(),
@@ -929,9 +1136,7 @@ where
         );
 
         let ood_statement = prover_data.statement.normalize();
-        let mut statement = self
-            .config
-            .initial_statement(prover_data.statement.poly.clone(), self.sumcheck_strategy);
+        let mut statement = InitialStatement::new(prover_data.statement.poly.clone());
 
         let mut values = Vec::with_capacity(opening_points[0].len());
         for point in &opening_points[0] {
@@ -942,16 +1147,20 @@ where
             debug_assert_eq!(actual, expected);
         }
 
-        let prover = WhirProver(&self.config);
-        prover
-            .prove(
-                &self.dft,
-                &mut prover_data.proof,
-                challenger,
-                &statement,
-                prover_data.merkle_data,
-            )
-            .expect("proving phase failed");
+        let prover =
+            WhirProver::<EF, F, _, _, Challenger, p3_sumcheck::layout::PrefixProver<F, EF>>::new(
+                self.config.clone(),
+                self.dft.clone(),
+                self.mmcs.clone(),
+            );
+        prover.prove_base_initial_with_select(
+            &mut prover_data.proof,
+            challenger,
+            &statement.poly,
+            &statement.eq_statement,
+            &SelectStatement::initialize(self.config.num_variables),
+            prover_data.merkle_data,
+        );
 
         (vec![values], prover_data.proof)
     }
@@ -966,7 +1175,7 @@ where
     ) -> (MultilinearOpenedValues<EF>, WhirProof<F, EF, MT>)
     where
         Challenger: CanObserve<MT::Commitment>,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         assert_eq!(
             opening_points.len(),
@@ -983,17 +1192,19 @@ where
         }
         statement.concatenate(&prover_data.ood_statement);
 
-        let prover = WhirProver(&self.config);
-        prover
-            .prove_extension_initial(
-                &self.dft,
-                &mut prover_data.proof,
-                challenger,
-                &prover_data.poly,
-                &statement,
-                prover_data.merkle_data,
-            )
-            .expect("extension proving phase failed");
+        let prover =
+            WhirProver::<EF, F, _, _, Challenger, p3_sumcheck::layout::PrefixProver<F, EF>>::new(
+                self.config.clone(),
+                self.dft.clone(),
+                self.mmcs.clone(),
+            );
+        prover.prove_extension_initial(
+            &mut prover_data.proof,
+            challenger,
+            &prover_data.poly,
+            &statement,
+            prover_data.merkle_data,
+        );
 
         (vec![values], prover_data.proof)
     }
@@ -1015,7 +1226,7 @@ where
     ) -> Result<WhirProof<F, EF, MT>, LinearSigmaReductionError>
     where
         Challenger: CanObserve<MT::Commitment>,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         if oracles.is_empty() || oracles.len() != coeffs.len() {
             return Err(LinearSigmaReductionError::ArityMismatch {
@@ -1050,7 +1261,7 @@ where
     ) -> Result<WhirProof<F, EF, MT>, LinearSigmaReductionError>
     where
         Challenger: CanObserve<MT::Commitment>,
-        Dft: TwoAdicSubgroupDft<F>,
+        Dft: TwoAdicSubgroupDft<F> + Clone,
     {
         let initial_select = SelectStatement::initialize(self.config.num_variables);
         self.open_grouped_batched_deferred_with_initial_select(
@@ -1093,6 +1304,24 @@ where
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
 
+        // Bind the virtual-oracle coefficients and the opening claim before
+        // any WHIR challenge is drawn, so the batching challenge cannot be
+        // known when they are chosen.
+        for oracle in &oracles {
+            match oracle {
+                WhirBatchedDeferredProverOracle::Base { coeff, .. }
+                | WhirBatchedDeferredProverOracle::Extension { coeff, .. } => {
+                    challenger.observe_algebra_element(*coeff);
+                }
+                WhirBatchedDeferredProverOracle::SharedBase { coeffs, .. }
+                | WhirBatchedDeferredProverOracle::SharedExtension { coeffs, .. } => {
+                    challenger.observe_algebra_slice(coeffs);
+                }
+            }
+        }
+        challenger.observe_algebra_slice(opening_point.as_slice());
+        challenger.observe_algebra_element(opening_value);
+
         let mut virtual_values = EF::zero_vec(1 << self.config.num_variables);
         let mut prover_data = Vec::with_capacity(oracles.len());
         for oracle in oracles {
@@ -1109,12 +1338,7 @@ where
                         coeff,
                         data.statement.poly.as_slice(),
                     );
-                    let root = data
-                        .proof
-                        .initial_commitment
-                        .as_ref()
-                        .ok_or(LinearSigmaReductionError::FinalCheckFailed)?;
-                    challenger.observe(root.clone());
+                    challenger.observe(data.commitment.clone());
                     prover_data.push(WhirBatchedInitialMerkleProverData::Base {
                         coeff,
                         data: data.merkle_data,
@@ -1132,12 +1356,7 @@ where
                         coeff,
                         data.poly.as_slice(),
                     );
-                    let root = data
-                        .proof
-                        .initial_commitment
-                        .as_ref()
-                        .ok_or(LinearSigmaReductionError::FinalCheckFailed)?;
-                    challenger.observe(root.clone());
+                    challenger.observe(data.commitment.clone());
                     prover_data.push(WhirBatchedInitialMerkleProverData::Extension {
                         coeff,
                         data: data.merkle_data,
@@ -1203,8 +1422,7 @@ where
             return Err(LinearSigmaReductionError::FinalCheckFailed);
         }
 
-        let mut proof =
-            WhirProof::from_protocol_parameters(&self.protocol_params, self.config.num_variables);
+        let mut proof: WhirProof<F, EF, MT> = self.config.empty_proof();
         let mut statement = EqStatement::initialize(self.config.num_variables);
         statement.add_evaluated_constraint(opening_point, opening_value);
         for _ in 0..self.config.commitment_ood_samples {
@@ -1218,18 +1436,20 @@ where
             statement.add_evaluated_constraint(point, eval);
         }
 
-        let prover = WhirProver(&self.config);
-        prover
-            .prove_batched_initial_with_select(
-                &self.dft,
-                &mut proof,
-                challenger,
-                &virtual_poly,
-                &statement,
-                initial_select,
-                prover_data,
-            )
-            .expect("batched WHIR proving phase failed");
+        let prover =
+            WhirProver::<EF, F, _, _, Challenger, p3_sumcheck::layout::PrefixProver<F, EF>>::new(
+                self.config.clone(),
+                self.dft.clone(),
+                self.mmcs.clone(),
+            );
+        prover.prove_batched_initial_with_select(
+            &mut proof,
+            challenger,
+            &virtual_poly,
+            &statement,
+            initial_select,
+            prover_data,
+        );
 
         Ok(proof)
     }
@@ -1286,7 +1506,6 @@ where
         challenger: &mut Challenger,
     ) -> Result<(), VerifierError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
@@ -1310,19 +1529,27 @@ where
     where
         Challenger: CanObserve<MT::Commitment>,
     {
-        assert_eq!(
-            opening_claims.len(),
-            1,
-            "WHIR currently supports verifying a single polynomial"
-        );
+        if opening_claims.len() != 1 {
+            return Err(VerifierError::MalformedProof {
+                details: "WHIR currently supports verifying a single polynomial".to_string(),
+            });
+        }
+        if opening_claims[0]
+            .iter()
+            .any(|(point, _)| point.num_variables() != self.config.num_variables)
+        {
+            return Err(VerifierError::MalformedProof {
+                details: "opening point arity does not match the committed polynomial".to_string(),
+            });
+        }
 
         let mut eq_statement = EqStatement::initialize(self.config.num_variables);
         for (point, value) in &opening_claims[0] {
             eq_statement.add_evaluated_constraint(point.clone(), *value);
         }
 
-        let verifier = WhirVerifier::new(&self.config);
-        verifier.verify(proof, challenger, parsed_commitment, eq_statement)?;
+        let verifier = WhirVerifier::new(&self.config, &self.mmcs, VariableOrder::Prefix);
+        verifier.verify_eq_statement(proof, challenger, parsed_commitment, eq_statement)?;
 
         Ok(())
     }
@@ -1337,7 +1564,6 @@ where
         challenger: &mut Challenger,
     ) -> Result<(), VerifierError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
@@ -1391,8 +1617,35 @@ where
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
+        if oracles.is_empty() {
+            return Err(VerifierError::MalformedProof {
+                details: "batched initial oracle list is empty".to_string(),
+            });
+        }
+        if opening_point.num_variables() != self.config.num_variables {
+            return Err(VerifierError::MalformedProof {
+                details: "opening point arity does not match the committed polynomial".to_string(),
+            });
+        }
+
         let ds = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
+
+        // Mirror of the prover-side binding of coefficients and claim.
+        for oracle in oracles {
+            match oracle {
+                WhirBatchedDeferredVerifierOracle::Base { coeff, .. }
+                | WhirBatchedDeferredVerifierOracle::Extension { coeff, .. } => {
+                    challenger.observe_algebra_element(*coeff);
+                }
+                WhirBatchedDeferredVerifierOracle::SharedBase { coeffs, .. }
+                | WhirBatchedDeferredVerifierOracle::SharedExtension { coeffs, .. } => {
+                    challenger.observe_algebra_slice(coeffs);
+                }
+            }
+        }
+        challenger.observe_algebra_slice(opening_point.as_slice());
+        challenger.observe_algebra_element(opening_value);
 
         let initial_oracles = oracles
             .iter()
@@ -1427,7 +1680,7 @@ where
         let mut statement = EqStatement::initialize(self.config.num_variables);
         statement.add_evaluated_constraint(opening_point, opening_value);
 
-        let verifier = WhirVerifier::new(&self.config);
+        let verifier = WhirVerifier::new(&self.config, &self.mmcs, VariableOrder::Prefix);
         verifier.verify_batched_initial_with_select(
             proof,
             challenger,
@@ -1449,7 +1702,6 @@ where
         reduction_pow_bits: usize,
     ) -> Result<LinearSigmaOpeningClaim<EF>, WhirLinearSigmaError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
         Dft: TwoAdicSubgroupDft<F>,
     {
@@ -1480,42 +1732,38 @@ where
         challenger: &mut Challenger,
     ) -> Result<ParsedCommitment<EF, MT::Commitment>, VerifierError>
     where
-        MT::Commitment: PartialEq,
         Challenger: CanObserve<MT::Commitment>,
     {
         let ds: DomainSeparator<EF, F> = self.build_domain_separator();
         ds.observe_domain_separator(challenger);
 
         let commitment_reader = CommitmentReader::new(&self.config);
-        let parsed_commitment =
-            commitment_reader.parse_commitment::<F, DIGEST_ELEMS>(proof, challenger)?;
-        if &parsed_commitment.root != commitment {
-            return Err(VerifierError::CommitmentMismatch);
-        }
-
+        let parsed_commitment = commitment_reader
+            .parse_commitment::<DIGEST_ELEMS, MT>(commitment, proof, challenger)?;
         Ok(parsed_commitment)
     }
 }
 
-impl<EF, F, MT, Challenger, Dft, const DIGEST_ELEMS: usize> MultilinearPcs<EF, Challenger>
-    for WhirPcs<EF, F, MT, Challenger, Dft, DIGEST_ELEMS>
+impl<EF, F, Dft, MT, Challenger, L> MultilinearPcs<EF, Challenger>
+    for WhirProver<EF, F, Dft, MT, Challenger, L>
 where
     F: TwoAdicField + Ord,
     EF: ExtensionField<F> + TwoAdicField,
+    Dft: TwoAdicSubgroupDft<F>,
     MT: Mmcs<F>,
-    MT::Commitment: PartialEq,
     Challenger: FieldChallenger<F>
         + GrindingChallenger<Witness = F>
-        + CanObserve<MT::Commitment>
         + CanSampleUniformBits<F>
-        + Clone,
-    Dft: TwoAdicSubgroupDft<F>,
+        + CanObserve<MT::Commitment>,
+    L: Layout<F, EF>,
 {
-    type Val = F;
     type Commitment = MT::Commitment;
-    type ProverData = WhirProverData<F, EF, MT, DIGEST_ELEMS>;
-    type Proof = WhirProof<F, EF, MT>;
+    type Val = F;
+    type ProverData = WhirProverData<F, EF, MT, L>;
+    type Proof = PcsProof<F, EF, MT>;
     type Error = VerifierError;
+    type Witness = Witness<F>;
+    type OpeningProtocol = OpeningProtocol;
 
     fn num_vars(&self) -> usize {
         self.config.num_variables
@@ -1523,149 +1771,117 @@ where
 
     fn commit(
         &self,
-        evaluations: RowMajorMatrix<Self::Val>,
-        opening_points: &[Vec<Point<EF>>],
+        witness: Self::Witness,
         challenger: &mut Challenger,
     ) -> (Self::Commitment, Self::ProverData) {
-        // Validate dimensions: single polynomial with 2^m evaluations.
-        assert_eq!(
-            evaluations.width(),
-            1,
-            "WHIR currently supports committing a single polynomial"
+        assert_eq!(witness.num_variables(), self.config.num_variables);
+        let (layout, commitment, merkle_data) = L::commit(
+            &self.dft,
+            &self.mmcs,
+            challenger,
+            witness,
+            self.config.round_folding_factor(0),
+            self.config.starting_log_inv_rate,
         );
-        assert_eq!(
-            evaluations.height(),
-            1 << self.config.num_variables,
-            "evaluation vector length must be 2^num_variables"
-        );
-        assert_eq!(
-            opening_points.len(),
-            1,
-            "WHIR currently supports opening a single polynomial"
-        );
-
-        // Wrap the raw evaluation vector as a multilinear polynomial f: {0,1}^m -> F.
-        let poly = Poly::new(evaluations.values);
-
-        // Build the initial statement and register evaluation claims.
-        // Each claim f(z_i) = v_i becomes an equality constraint with weight
-        // polynomial w(Z, X) = Z * eq(z_i, X), so that:
-        //   sum_{b in {0,1}^m} w(f(b), b) = f(z_i)
-        // This is the mechanism described in Section 1.1 of the WHIR paper.
-        let mut statement = self.config.initial_statement(poly, self.sumcheck_strategy);
-        let mut values = Vec::with_capacity(opening_points[0].len());
-        for point in &opening_points[0] {
-            // Evaluate the polynomial at this point and record the constraint.
-            let eval = statement.evaluate(point);
-            values.push(eval);
-        }
-
-        // Absorb the protocol configuration into the Fiat-Shamir transcript.
-        let ds = self.build_domain_separator();
-        ds.observe_domain_separator(challenger);
-
-        // Allocate the proof structure with pre-sized vectors for each round.
-        let mut proof =
-            WhirProof::from_protocol_parameters(&self.protocol_params, self.config.num_variables);
-
-        // Run the commitment phase:
-        //   1. Transpose and zero-pad the evaluation table.
-        //   2. Apply DFT to produce the Reed-Solomon codeword.
-        //   3. Build a Merkle tree over the codeword rows.
-        //   4. Sample OOD challenge points from the transcript (Section 2.1.3, step 3).
-        //   5. Evaluate the polynomial at those OOD points and observe the answers.
-        let committer = CommitmentWriter::new(&self.config);
-        let merkle_data = committer
-            .commit(&self.dft, &mut proof, challenger, &mut statement)
-            .expect("commitment phase failed");
-
-        // The Merkle root is now stored in the proof; extract it as the public commitment.
-        let commitment = proof
-            .initial_commitment
-            .clone()
-            .expect("commitment should be set after commit phase");
-
-        // Bundle everything the prover needs for the opening phase.
-        let prover_data = WhirProverData {
-            merkle_data,
-            statement,
-            proof,
-            opened_values: vec![values],
-        };
-
-        (commitment, prover_data)
+        (
+            commitment,
+            WhirProverData {
+                layout,
+                merkle_data,
+                _marker: PhantomData,
+            },
+        )
     }
 
     fn open(
         &self,
         mut prover_data: Self::ProverData,
+        protocol: Self::OpeningProtocol,
         challenger: &mut Challenger,
-    ) -> (MultilinearOpenedValues<EF>, Self::Proof) {
-        // Execute the multi-round WHIR proving protocol (Construction 5.1):
-        //   For each round i = 0..M-1:
-        //     1. Run k_i sumcheck rounds to reduce the constraint claim.
-        //     2. Fold the polynomial: f_{i+1}(X) = f_i(alpha, X).
-        //     3. Commit the folded codeword via a Merkle tree.
-        //     4. Sample OOD points and verify consistency.
-        //     5. Perform proof-of-work grinding to bind the transcript.
-        //     6. Generate STIR query positions and open Merkle paths.
-        //   Final round: send the polynomial coefficients in the clear.
-        let prover = WhirProver(&self.config);
-        prover
-            .prove(
-                &self.dft,
-                &mut prover_data.proof,
-                challenger,
-                &prover_data.statement,
-                prover_data.merkle_data,
-            )
-            .expect("proving phase failed");
+    ) -> Self::Proof {
+        let mut whir_proof = self.config.empty_proof();
+        tracing::info_span!("ood claims").in_scope(|| {
+            whir_proof.initial_ood_answers = (0..self.commitment_ood_samples)
+                .map(|_| prover_data.layout.add_virtual_eval(challenger))
+                .collect::<Vec<_>>();
+        });
 
-        (prover_data.opened_values, prover_data.proof)
+        let evals = protocol
+            .iter_openings()
+            .map(|(table_idx, batch)| prover_data.layout.eval(table_idx, batch, challenger))
+            .collect::<Vec<_>>();
+
+        self.prove(
+            &mut whir_proof,
+            challenger,
+            prover_data.layout,
+            prover_data.merkle_data,
+        );
+
+        PcsProof {
+            whir: whir_proof,
+            evals,
+        }
     }
 
     fn verify(
         &self,
         commitment: &Self::Commitment,
-        opening_claims: &[Vec<(Point<EF>, EF)>],
         proof: &Self::Proof,
         challenger: &mut Challenger,
+        protocol: Self::OpeningProtocol,
     ) -> Result<(), Self::Error> {
-        assert_eq!(
-            opening_claims.len(),
-            1,
-            "WHIR currently supports verifying a single polynomial"
-        );
+        challenger.observe(commitment.clone());
 
-        // Re-derive the same domain separator that the prover used, so
-        // the verifier's transcript state is identical.
-        let ds: DomainSeparator<EF, F> = self.build_domain_separator();
-        ds.observe_domain_separator(challenger);
+        let mut layout_verifier = Verifier::<F, EF>::new(&protocol.table_shapes(), L::strategy());
 
-        // Parse the Merkle root and OOD answers from the proof, replaying
-        // the same transcript interactions the prover performed during commit.
-        let commitment_reader = CommitmentReader::new(&self.config);
-        let parsed_commitment =
-            commitment_reader.parse_commitment::<F, DIGEST_ELEMS>(proof, challenger)?;
-        if &parsed_commitment.root != commitment {
-            return Err(VerifierError::CommitmentMismatch);
+        // The commitment fixes how many initial OOD answers exist.
+        // Each one drives a transcript draw, so a wrong count desyncs Fiat-Shamir.
+        // Reject it up front, matching the per-round OOD guard.
+        if proof.whir.initial_ood_answers.len() != self.commitment_ood_samples {
+            return Err(VerifierError::InitialOodAnswerCountMismatch {
+                expected: self.commitment_ood_samples,
+                actual: proof.whir.initial_ood_answers.len(),
+            });
+        }
+        for &eval in &proof.whir.initial_ood_answers {
+            layout_verifier.add_virtual_eval(eval, challenger);
+        }
+        if protocol.num_openings() != proof.evals.len() {
+            return Err(VerifierError::OpeningBatchCountMismatch {
+                expected: protocol.num_openings(),
+                actual: proof.evals.len(),
+            });
+        }
+        for ((table_idx, batch), evals) in protocol.iter_openings().zip(&proof.evals) {
+            // The supplied evaluations must match the schedule entry on both counts:
+            // the current-point list and the repeat-last successor list.
+            if !batch.has_same_shape(evals) {
+                return Err(VerifierError::OpeningBatchSizeMismatch {
+                    table_idx,
+                    expected: batch.len(),
+                    actual: evals.len(),
+                });
+            }
+            // The shape was pre-checked above, so this never errors in practice.
+            // The inner check is defense in depth.
+            // Its error maps into a verifier error if ever reached.
+            layout_verifier.add_claim(table_idx, batch, evals, challenger)?;
         }
 
-        // Reconstruct the equality statement from the opening claims.
-        // Each claim (z_i, v_i) becomes a constraint:
-        //   sum_{b in {0,1}^m} f(b) * eq(z_i, b) = v_i
-        let mut eq_statement = EqStatement::initialize(self.config.num_variables);
-        for (point, value) in &opening_claims[0] {
-            eq_statement.add_evaluated_constraint(point.clone(), *value);
-        }
+        let alpha = challenger.sample_algebra_element();
+        let constraint = layout_verifier.constraint(alpha);
+        let mut claimed_eval = EF::ZERO;
+        constraint.combine_evals(&mut claimed_eval);
 
-        // Run the full verification:
-        //   1. Combine equality constraints with OOD constraints.
-        //   2. Verify each sumcheck round.
-        //   3. Check STIR query openings against Merkle proofs.
-        //   4. Verify the final polynomial evaluation.
-        let verifier = WhirVerifier::new(&self.config);
-        verifier.verify(proof, challenger, &parsed_commitment, eq_statement)?;
+        let verifier = WhirVerifier::new(&self.config, &self.mmcs, L::variable_order());
+        verifier.verify(
+            &proof.whir,
+            challenger,
+            commitment,
+            constraint,
+            claimed_eval,
+        )?;
 
         Ok(())
     }

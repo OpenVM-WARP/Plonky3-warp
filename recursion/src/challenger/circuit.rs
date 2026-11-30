@@ -107,15 +107,29 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
             .as_poseidon2()
             .expect("only Poseidon2 challenger permutation is supported");
 
-        // 1. Overwrite state[0..n] with inputs (NOT XOR, matches native)
+        let num_absorbed = self.input_buffer.len();
+
+        // 1. Overwrite state[0..n] with inputs (NOT XOR, matches native).
         for (i, val) in self.input_buffer.drain(..).enumerate() {
             self.state[i] = val;
+        }
+
+        // 2. Native DuplexChallenger absorbs prefix-free chunks: non-empty
+        // absorbs clear the unused rate slots and tag the first capacity slot
+        // with the absorbed length before applying the permutation.
+        if num_absorbed > 0 {
+            let zero = circuit.define_const(EF::ZERO);
+            for slot in &mut self.state[num_absorbed..RATE] {
+                *slot = zero;
+            }
+            let length_tag = circuit.define_const(EF::from(BF::from_usize(num_absorbed)));
+            self.state[RATE] = circuit.add(self.state[RATE], length_tag);
         }
 
         // Branch by Poseidon2 NPO packing (`config.d()`), not `EF::DIMENSION`, so a
         // quintic (or other) challenge field can still use base width-16 Poseidon2.
         if poseidon2_config.d() == 1 {
-            self.duplexing_base(circuit, poseidon2_config);
+            self.duplexing_base::<BF, EF>(circuit, poseidon2_config);
         } else {
             self.duplexing_ext::<BF, EF>(circuit, poseidon2_config);
         }
@@ -125,37 +139,79 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
         self.output_buffer.extend_from_slice(&self.state[..RATE]);
     }
 
-    /// Duplexing for D=1 (base field): permutation operates directly on 16 elements.
+    /// Poseidon2 extension-field NPO that can explicitly carry a D=1 challenger state.
+    const fn explicit_config_for_base_challenger(
+        config: Poseidon2Config,
+    ) -> Option<Poseidon2Config> {
+        match config {
+            Poseidon2Config::BabyBearD1Width16 => Some(Poseidon2Config::BabyBearD4Width16),
+            Poseidon2Config::KoalaBearD1Width16 => Some(Poseidon2Config::KoalaBearD4Width16),
+            _ => None,
+        }
+    }
+
+    /// Duplexing for D=1 base-field transcripts.
     ///
-    /// The first call uses `new_start=true`: rate slots are CTL-verified; capacity slots use
-    /// `None` (initial state is zero and the compact D=1 AIR asserts zero capacity on sponge
-    /// chain starts). Subsequent calls use `new_start=false` with `None` for capacity so the
-    /// AIR enforces continuity via the chain constraint.
-    fn duplexing_base<EF>(
+    /// Native `DuplexChallenger` carries the full 16-limb base-field sponge
+    /// state explicitly, including prefix-free absorb tags in capacity. The
+    /// compact D=1 Poseidon2 circuit AIR keeps capacity implicit for normal
+    /// sponge rows, but also supports full-state challenger rows where all
+    /// capacity limbs are supplied explicitly. For recursive verifier circuits
+    /// over the standard degree-4 challenge fields, pack the 16 base limbs into
+    /// four extension limbs and use the corresponding D=4 Poseidon2 op. For
+    /// quintic circuits, where there is no D=5 Poseidon2 op, use the D=1
+    /// full-state challenger helper directly.
+    fn duplexing_base<BF, EF>(
         &mut self,
         circuit: &mut CircuitBuilder<EF>,
         poseidon2_config: Poseidon2Config,
     ) where
-        EF: p3_field::Field,
+        BF: PrimeField64,
+        EF: ExtensionField<BF>,
     {
-        let (new_start, inputs) = if !self.duplexed_once {
-            // First permutation: CTL-verify rate only; capacity is zero without witness CTL.
-            let inputs: [Option<Target>; 16] =
-                core::array::from_fn(|i| if i < RATE { Some(self.state[i]) } else { None });
-            (true, inputs)
-        } else {
-            // Subsequent permutations: CTL-verify rate inputs only; capacity via chain.
-            let inputs: [Option<Target>; 16] =
-                core::array::from_fn(|i| if i < RATE { Some(self.state[i]) } else { None });
-            (false, inputs)
-        };
-        self.duplexed_once = true;
+        let explicit_config = Self::explicit_config_for_base_challenger(poseidon2_config)
+            .expect("unsupported D=1 challenger Poseidon2 config");
 
-        let outputs = circuit
-            .add_poseidon2_perm_for_challenger_base(poseidon2_config, new_start, inputs)
-            .expect("poseidon2 base permutation should succeed");
+        if EF::DIMENSION != explicit_config.d() {
+            assert_eq!(
+                WIDTH, 16,
+                "D=1 full-state challenger replay requires width-16 Poseidon2"
+            );
+            assert_eq!(
+                RATE, 8,
+                "D=1 full-state challenger replay requires rate-8 Poseidon2"
+            );
 
-        self.state = outputs.to_vec();
+            let inputs = core::array::from_fn(|i| Some(self.state[i]));
+            let outputs = circuit
+                .add_poseidon2_perm_for_challenger_base(poseidon2_config, true, inputs)
+                .expect("poseidon2 base permutation should succeed");
+            self.state = outputs.into();
+            self.duplexed_once = true;
+            return;
+        }
+
+        let mut ext_inputs = Vec::with_capacity(WIDTH / EF::DIMENSION);
+        for coeffs in self.state.chunks_exact(EF::DIMENSION) {
+            let ext = circuit
+                .recompose_base_coeffs_to_ext::<BF>(coeffs)
+                .expect("recomposition should succeed");
+            ext_inputs.push(ext);
+        }
+
+        let ext_outputs = circuit
+            .add_poseidon2_perm_for_challenger(explicit_config, &ext_inputs)
+            .expect("poseidon2 explicit permutation should succeed");
+
+        for (limb, &ext_out) in ext_outputs.iter().enumerate() {
+            let coeffs = circuit
+                .decompose_ext_to_base_coeffs::<BF>(ext_out)
+                .expect("decomposition should succeed");
+            let start = limb * EF::DIMENSION;
+            for (i, coeff) in coeffs.into_iter().enumerate() {
+                self.state[start + i] = coeff;
+            }
+        }
     }
 
     fn duplexing_ext<BF, EF>(
@@ -284,9 +340,16 @@ where
         circuit: &mut CircuitBuilder<EF>,
         num_bits: usize,
     ) -> Result<Vec<Target>, CircuitBuilderError> {
+        if num_bits > BF::bits() {
+            return Err(CircuitBuilderError::BinaryDecompositionTooManyBits {
+                expected: BF::bits(),
+                n_bits: num_bits,
+            });
+        }
         let base_sample = self.sample(circuit);
-        // Decompose base field element to bits
-        // We decompose the full base field bit width to ensure correct reconstruction
+        // Decompose the full base-field bit width; the gadget pins the bits to the canonical
+        // representative of the sample (`< p`), matching the native
+        // `as_canonical_u64() & mask` used by `DuplexChallenger::sample_bits`.
         let bits = circuit.decompose_to_bits::<BF>(base_sample, BF::bits())?;
         Ok(bits[..num_bits].to_vec())
     }
@@ -321,5 +384,103 @@ where
         self.output_buffer.clear();
         self.initialized = true;
         self.duplexed_once = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use p3_baby_bear::{BabyBear, default_babybear_poseidon2_16};
+    use p3_challenger::{CanObserve, CanSample, CanSampleBits, DuplexChallenger, FieldChallenger};
+    use p3_circuit::CircuitBuilder;
+    use p3_circuit::ops::generate_poseidon2_trace;
+    use p3_field::extension::BinomialExtensionField;
+    use p3_field::{BasedVectorSpace, PrimeCharacteristicRing};
+    use p3_poseidon2_circuit_air::BabyBearD4Width16;
+
+    use super::*;
+
+    type F = BabyBear;
+    type EF = BinomialExtensionField<F, 4>;
+    type TestCircuitChallenger = CircuitChallenger<16, 8, Poseidon2Config>;
+    type NativeChallenger = DuplexChallenger<F, p3_baby_bear::Poseidon2BabyBear<16>, 16, 8>;
+
+    fn circuit_value(
+        circuit: &p3_circuit::Circuit<EF>,
+        traces: &p3_circuit::tables::Traces<EF>,
+        target: Target,
+    ) -> EF {
+        let witness = circuit.expr_to_widx[&target];
+        *traces.witness_trace.get_value(witness).unwrap()
+    }
+
+    #[test]
+    fn babybear_base_challenger_matches_native_mixed_transcript() {
+        let perm = default_babybear_poseidon2_16();
+        let mut native = NativeChallenger::new(perm.clone());
+        let mut builder = CircuitBuilder::<EF>::new();
+        builder.enable_poseidon2_perm::<BabyBearD4Width16, _>(
+            generate_poseidon2_trace::<EF, BabyBearD4Width16>,
+            perm,
+        );
+        let mut circuit_challenger =
+            CircuitChallenger::<16, 8, Poseidon2Config>::new_babybear_base();
+        circuit_challenger.init::<F, EF>(&mut builder);
+
+        for i in 0..13 {
+            let value = F::from_usize(i * 17 + 3);
+            native.observe(value);
+            let target = builder.define_const(EF::from(value));
+            <TestCircuitChallenger as RecursiveChallenger<F, EF>>::observe(
+                &mut circuit_challenger,
+                &mut builder,
+                target,
+            );
+        }
+
+        let native_ext: EF = native.sample_algebra_element();
+        let circuit_ext = <TestCircuitChallenger as RecursiveChallenger<F, EF>>::sample_ext(
+            &mut circuit_challenger,
+            &mut builder,
+        );
+
+        let observed_ext = EF::from_basis_coefficients_fn(|i| F::from_usize(100 + i * 11));
+        native.observe_algebra_element(observed_ext);
+        let observed_target = builder.define_const(observed_ext);
+        <TestCircuitChallenger as RecursiveChallenger<F, EF>>::observe_ext(
+            &mut circuit_challenger,
+            &mut builder,
+            observed_target,
+        );
+
+        let native_base: F = native.sample();
+        let circuit_base = <TestCircuitChallenger as RecursiveChallenger<F, EF>>::sample(
+            &mut circuit_challenger,
+            &mut builder,
+        );
+        let native_bits = native.sample_bits(3);
+        let circuit_bits = <TestCircuitChallenger as RecursiveChallenger<F, EF>>::sample_bits(
+            &mut circuit_challenger,
+            &mut builder,
+            3,
+        )
+        .unwrap();
+
+        let circuit = builder.build().unwrap();
+        let traces = circuit.runner().run().unwrap();
+        assert_eq!(circuit_value(&circuit, &traces, circuit_ext), native_ext);
+        assert_eq!(
+            circuit_value(&circuit, &traces, circuit_base),
+            EF::from(native_base)
+        );
+        let bit_values = circuit_bits
+            .into_iter()
+            .enumerate()
+            .map(|(i, bit)| {
+                let value = circuit_value(&circuit, &traces, bit);
+                assert!(value == EF::ZERO || value == EF::ONE);
+                (usize::from(value == EF::ONE)) << i
+            })
+            .sum::<usize>();
+        assert_eq!(bit_values, native_bits);
     }
 }

@@ -1,0 +1,5462 @@
+{
+  "points": [
+    {
+      "relation": "boolean",
+      "size": 8,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 1231062,
+          "verify_ns": 1368799,
+          "proof_bytes": 82113,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 1798905,
+          "verify_ns": 1374040,
+          "proof_bytes": 82113,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 7443855,
+          "verify_ns": 8633747,
+          "proof_bytes": 461029,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75
+        },
+        "8": {
+          "prove_ns": 1753627,
+          "verify_ns": 1004221,
+          "proof_bytes": 50858,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 2288712095,
+          "verify_ns": 7653084,
+          "proof_bytes": 260863,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2346616,
+          "base_prove_ns": 3584486,
+          "aggregation_ns": 2285127609
+        },
+        "8": {
+          "prove_ns": 450312905,
+          "verify_ns": 7664396,
+          "proof_bytes": 257077,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 1555008,
+          "base_prove_ns": 3310525,
+          "aggregation_ns": 447093758
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 1798905,
+        "verify_ns": 1374040,
+        "proof_bytes": 82113,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 1231062,
+          "max": 1798905,
+          "points": 2,
+          "range": 567843,
+          "range_over_reference": 0.3156603600523652
+        },
+        "verify_ns": {
+          "min": 1368799,
+          "max": 1374040,
+          "points": 2,
+          "range": 5241,
+          "range_over_reference": 0.003814299438153183
+        },
+        "proof_bytes": {
+          "min": 82113,
+          "max": 82113,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 256.7894455320316,
+          "verify_ns": 7.632180565831625,
+          "proof_bytes": 5.054799638208345
+        },
+        "incremental": {
+          "prove_ns": 307.46328280172037,
+          "verify_ns": 0.8864151335451456,
+          "proof_bytes": 0.5658277461938404
+        },
+        "fan_in_8": {
+          "prove_ns": 256.7894455320316,
+          "verify_ns": 7.632180565831625,
+          "proof_bytes": 5.054799638208345
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.9748302439539609,
+          "verify_ns": 0.7308528136007686,
+          "proof_bytes": 0.6193659956401544
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 8,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 2457526,
+          "verify_ns": 2764252,
+          "proof_bytes": 164000,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 2385265,
+          "verify_ns": 2742278,
+          "proof_bytes": 164000,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 2802816,
+          "verify_ns": 2745585,
+          "proof_bytes": 164000,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 15948811,
+          "verify_ns": 18442948,
+          "proof_bytes": 1012217,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75
+        },
+        "4": {
+          "prove_ns": 5341069,
+          "verify_ns": 6006031,
+          "proof_bytes": 328565,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75
+        },
+        "16": {
+          "prove_ns": 1814827,
+          "verify_ns": 1083636,
+          "proof_bytes": 54053,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 5033672419,
+          "verify_ns": 7536116,
+          "proof_bytes": 260448,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2344620,
+          "base_prove_ns": 7063479,
+          "aggregation_ns": 5026608940
+        },
+        "8": {
+          "prove_ns": 1494655047,
+          "verify_ns": 7782105,
+          "proof_bytes": 261280,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 2313416,
+          "base_prove_ns": 6342036,
+          "aggregation_ns": 1488518721
+        },
+        "16": {
+          "prove_ns": 933068789,
+          "verify_ns": 7912819,
+          "proof_bytes": 275415,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 2780332,
+          "base_prove_ns": 6298551,
+          "aggregation_ns": 926770238
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 2802816,
+        "verify_ns": 2745585,
+        "proof_bytes": 164000,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 2385265,
+          "max": 2802816,
+          "points": 3,
+          "range": 417551,
+          "range_over_reference": 0.14897553032378866
+        },
+        "verify_ns": {
+          "min": 2742278,
+          "max": 2764252,
+          "points": 3,
+          "range": 21974,
+          "range_over_reference": 0.008003394540689872
+        },
+        "proof_bytes": {
+          "min": 164000,
+          "max": 164000,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 514.1364928998742,
+          "verify_ns": 7.302100520839101,
+          "proof_bytes": 5.095276857898729
+        },
+        "incremental": {
+          "prove_ns": 315.6142748823094,
+          "verify_ns": 0.40861775460192157,
+          "proof_bytes": 0.25730451079165834
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.647501298693885,
+          "verify_ns": 0.394683100322882,
+          "proof_bytes": 0.32959146341463413
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 8,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 5278447,
+          "verify_ns": 5545155,
+          "proof_bytes": 327879,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 5619460,
+          "verify_ns": 5503054,
+          "proof_bytes": 327879,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 33819828,
+          "verify_ns": 39310859,
+          "proof_bytes": 2113781,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75
+        },
+        "32": {
+          "prove_ns": 1812732,
+          "verify_ns": 1214860,
+          "proof_bytes": 60148,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 10319905067,
+          "verify_ns": 8706622,
+          "proof_bytes": 261183,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2447024,
+          "base_prove_ns": 15318443,
+          "aggregation_ns": 10304586624
+        },
+        "8": {
+          "prove_ns": 3061402374,
+          "verify_ns": 7849196,
+          "proof_bytes": 279650,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4644488,
+          "base_prove_ns": 12330005,
+          "aggregation_ns": 3049837867
+        },
+        "32": {
+          "prove_ns": 2092134868,
+          "verify_ns": 8294311,
+          "proof_bytes": 291993,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5261112,
+          "base_prove_ns": 13431906,
+          "aggregation_ns": 2080314184
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 5619460,
+        "verify_ns": 5503054,
+        "proof_bytes": 327879,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 5278447,
+          "max": 5619460,
+          "points": 2,
+          "range": 341013,
+          "range_over_reference": 0.06068430062675061
+        },
+        "verify_ns": {
+          "min": 5503054,
+          "max": 5545155,
+          "points": 2,
+          "range": 42101,
+          "range_over_reference": 0.007650479170293441
+        },
+        "proof_bytes": {
+          "min": 327879,
+          "max": 327879,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 1154.1335773848534,
+          "verify_ns": 6.827380109642263,
+          "proof_bytes": 4.854575380727539
+        },
+        "incremental": {
+          "prove_ns": 305.143629559559,
+          "verify_ns": 0.22148134692248775,
+          "proof_bytes": 0.12356199625221345
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.32258117327999486,
+          "verify_ns": 0.2207610537712332,
+          "proof_bytes": 0.18344572235489312
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 8,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 10282370,
+          "verify_ns": 11137823,
+          "proof_bytes": 655588,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 9950525,
+          "verify_ns": 10947814,
+          "proof_bytes": 655588,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 9820173,
+          "verify_ns": 11022378,
+          "proof_bytes": 655588,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 11294487,
+          "verify_ns": 12124981,
+          "proof_bytes": 655588,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 69814664,
+          "verify_ns": 79220190,
+          "proof_bytes": 4316709,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75
+        },
+        "4": {
+          "prove_ns": 22907694,
+          "verify_ns": 26217375,
+          "proof_bytes": 1445637,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75
+        },
+        "8": {
+          "prove_ns": 10614766,
+          "verify_ns": 11226816,
+          "proof_bytes": 622988,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75
+        },
+        "64": {
+          "prove_ns": 2457566,
+          "verify_ns": 1636099,
+          "proof_bytes": 72362,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 20378215762,
+          "verify_ns": 7800662,
+          "proof_bytes": 259487,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2400020,
+          "base_prove_ns": 25279574,
+          "aggregation_ns": 20352936188
+        },
+        "8": {
+          "prove_ns": 5988543181,
+          "verify_ns": 7998725,
+          "proof_bytes": 296292,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 7870704,
+          "base_prove_ns": 22695201,
+          "aggregation_ns": 5965847980
+        },
+        "64": {
+          "prove_ns": 4369339798,
+          "verify_ns": 8249003,
+          "proof_bytes": 310330,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10793220,
+          "base_prove_ns": 24729414,
+          "aggregation_ns": 4344418721
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 11294487,
+        "verify_ns": 12124981,
+        "proof_bytes": 655588,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 9820173,
+          "max": 11294487,
+          "points": 4,
+          "range": 1474314,
+          "range_over_reference": 0.13053394988192027
+        },
+        "verify_ns": {
+          "min": 10947814,
+          "max": 12124981,
+          "points": 4,
+          "range": 1177167,
+          "range_over_reference": 0.09708609027923425
+        },
+        "proof_bytes": {
+          "min": 655588,
+          "max": 655588,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 64,
+      "ratios": {
+        "batch": {
+          "prove_ns": 1777.9135119870637,
+          "verify_ns": 5.041872771757699,
+          "proof_bytes": 4.288576877366574
+        },
+        "incremental": {
+          "prove_ns": 291.89019318348363,
+          "verify_ns": 0.09846810516359529,
+          "proof_bytes": 0.0601122290152058
+        },
+        "fan_in_8": {
+          "prove_ns": 564.1710030159874,
+          "verify_ns": 0.7124660277678017,
+          "proof_bytes": 0.4755982458731147
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.2175898737144945,
+          "verify_ns": 0.13493621144643445,
+          "proof_bytes": 0.11037724912597546
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 12,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 9018996,
+          "verify_ns": 5982044,
+          "proof_bytes": 362544,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 8002049,
+          "verify_ns": 5727509,
+          "proof_bytes": 362544,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 28126365,
+          "verify_ns": 13033437,
+          "proof_bytes": 662242,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75
+        },
+        "8": {
+          "prove_ns": 5622857,
+          "verify_ns": 2180607,
+          "proof_bytes": 109085,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 2611412045,
+          "verify_ns": 7550927,
+          "proof_bytes": 261184,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2305520,
+          "base_prove_ns": 11996727,
+          "aggregation_ns": 2599415318
+        },
+        "8": {
+          "prove_ns": 953132583,
+          "verify_ns": 7944622,
+          "proof_bytes": 277367,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 2911516,
+          "base_prove_ns": 11741401,
+          "aggregation_ns": 941391182
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 8002049,
+        "verify_ns": 5727509,
+        "proof_bytes": 362544,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 8002049,
+          "max": 9018996,
+          "points": 2,
+          "range": 1016947,
+          "range_over_reference": 0.12708582514303524
+        },
+        "verify_ns": {
+          "min": 5727509,
+          "max": 5982044,
+          "points": 2,
+          "range": 254535,
+          "range_over_reference": 0.04444078568885706
+        },
+        "proof_bytes": {
+          "min": 362544,
+          "max": 362544,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 169.51037221825132,
+          "verify_ns": 3.6433075744506,
+          "proof_bytes": 2.5426685612137323
+        },
+        "incremental": {
+          "prove_ns": 92.84569993314102,
+          "verify_ns": 0.5793504046553491,
+          "proof_bytes": 0.394393590258546
+        },
+        "fan_in_8": {
+          "prove_ns": 169.51037221825132,
+          "verify_ns": 3.6433075744506,
+          "proof_bytes": 2.5426685612137323
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.7026771518144915,
+          "verify_ns": 0.3807251983366591,
+          "proof_bytes": 0.3008876163996646
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 12,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 19473802,
+          "verify_ns": 10871054,
+          "proof_bytes": 725388,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 17844646,
+          "verify_ns": 10953355,
+          "proof_bytes": 725388,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 15867264,
+          "verify_ns": 10913087,
+          "proof_bytes": 725388,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 60820296,
+          "verify_ns": 25498108,
+          "proof_bytes": 1403775,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75
+        },
+        "4": {
+          "prove_ns": 21663607,
+          "verify_ns": 8714353,
+          "proof_bytes": 482153,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75
+        },
+        "16": {
+          "prove_ns": 7281990,
+          "verify_ns": 2128917,
+          "proof_bytes": 112308,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 5589948590,
+          "verify_ns": 7678444,
+          "proof_bytes": 261695,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2438872,
+          "base_prove_ns": 23541878,
+          "aggregation_ns": 5566406712
+        },
+        "8": {
+          "prove_ns": 2403934273,
+          "verify_ns": 7735295,
+          "proof_bytes": 261823,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 2858604,
+          "base_prove_ns": 25915601,
+          "aggregation_ns": 2378018672
+        },
+        "16": {
+          "prove_ns": 2036656989,
+          "verify_ns": 8062170,
+          "proof_bytes": 291225,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5064544,
+          "base_prove_ns": 22862497,
+          "aggregation_ns": 2013794492
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 15867264,
+        "verify_ns": 10913087,
+        "proof_bytes": 725388,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 15867264,
+          "max": 19473802,
+          "points": 3,
+          "range": 3606538,
+          "range_over_reference": 0.227294258165743
+        },
+        "verify_ns": {
+          "min": 10871054,
+          "max": 10953355,
+          "points": 3,
+          "range": 82301,
+          "range_over_reference": 0.007541495820568461
+        },
+        "proof_bytes": {
+          "min": 725388,
+          "max": 725388,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 279.6841232959672,
+          "verify_ns": 3.7869818316073385,
+          "proof_bytes": 2.593092210706272
+        },
+        "incremental": {
+          "prove_ns": 91.90926315123491,
+          "verify_ns": 0.30113779422379106,
+          "proof_bytes": 0.18642232551512886
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.45893167215217445,
+          "verify_ns": 0.19507926583926252,
+          "proof_bytes": 0.15482472828334629
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 12,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 36093156,
+          "verify_ns": 21819580,
+          "proof_bytes": 1451236,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 37432298,
+          "verify_ns": 21868555,
+          "proof_bytes": 1451236,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 115533715,
+          "verify_ns": 53264474,
+          "proof_bytes": 2887395,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75
+        },
+        "32": {
+          "prove_ns": 10193849,
+          "verify_ns": 2271174,
+          "proof_bytes": 118391,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 11343830592,
+          "verify_ns": 7662202,
+          "proof_bytes": 260831,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2328164,
+          "base_prove_ns": 47943107,
+          "aggregation_ns": 11295887485
+        },
+        "8": {
+          "prove_ns": 4786183980,
+          "verify_ns": 8213945,
+          "proof_bytes": 281026,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4650856,
+          "base_prove_ns": 44990357,
+          "aggregation_ns": 4741193623
+        },
+        "32": {
+          "prove_ns": 4377709890,
+          "verify_ns": 8180190,
+          "proof_bytes": 311130,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10061932,
+          "base_prove_ns": 44955128,
+          "aggregation_ns": 4332754762
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 37432298,
+        "verify_ns": 21868555,
+        "proof_bytes": 1451236,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 36093156,
+          "max": 37432298,
+          "points": 2,
+          "range": 1339142,
+          "range_over_reference": 0.035775041115562824
+        },
+        "verify_ns": {
+          "min": 21819580,
+          "max": 21868555,
+          "points": 2,
+          "range": 48975,
+          "range_over_reference": 0.0022395169685422746
+        },
+        "proof_bytes": {
+          "min": 1451236,
+          "max": 1451236,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 429.4462170275428,
+          "verify_ns": 3.60174517672358,
+          "proof_bytes": 2.6279869246817746
+        },
+        "incremental": {
+          "prove_ns": 98.18632242544957,
+          "verify_ns": 0.14385201663683003,
+          "proof_bytes": 0.09033436713715996
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.2723276300055102,
+          "verify_ns": 0.10385569599820381,
+          "proof_bytes": 0.08157942608920947
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 12,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 74633217,
+          "verify_ns": 43882542,
+          "proof_bytes": 2902663,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 68410846,
+          "verify_ns": 43787528,
+          "proof_bytes": 2902663,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 75605847,
+          "verify_ns": 44400910,
+          "proof_bytes": 2902663,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 72731551,
+          "verify_ns": 43592869,
+          "proof_bytes": 2902663,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 237778291,
+          "verify_ns": 106904606,
+          "proof_bytes": 5853548,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75
+        },
+        "4": {
+          "prove_ns": 93765875,
+          "verify_ns": 37668888,
+          "proof_bytes": 1982590,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75
+        },
+        "8": {
+          "prove_ns": 46787958,
+          "verify_ns": 16055649,
+          "proof_bytes": 873390,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75
+        },
+        "64": {
+          "prove_ns": 13225760,
+          "verify_ns": 2661341,
+          "proof_bytes": 130891,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 23096735779,
+          "verify_ns": 7725456,
+          "proof_bytes": 260736,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2459392,
+          "base_prove_ns": 98390327,
+          "aggregation_ns": 22998345452
+        },
+        "8": {
+          "prove_ns": 9578547909,
+          "verify_ns": 7933680,
+          "proof_bytes": 296196,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8012092,
+          "base_prove_ns": 92702419,
+          "aggregation_ns": 9490923131
+        },
+        "64": {
+          "prove_ns": 9347411720,
+          "verify_ns": 8444534,
+          "proof_bytes": 328059,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 19359368,
+          "base_prove_ns": 90580672,
+          "aggregation_ns": 9257365908
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 72731551,
+        "verify_ns": 43592869,
+        "proof_bytes": 2902663,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 68410846,
+          "max": 75605847,
+          "points": 4,
+          "range": 7195001,
+          "range_over_reference": 0.09892544433708006
+        },
+        "verify_ns": {
+          "min": 43592869,
+          "max": 44400910,
+          "points": 4,
+          "range": 808041,
+          "range_over_reference": 0.018536082128478397
+        },
+        "proof_bytes": {
+          "min": 2902663,
+          "max": 2902663,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 64,
+      "ratios": {
+        "batch": {
+          "prove_ns": 706.7580025646919,
+          "verify_ns": 3.1730372019218884,
+          "proof_bytes": 2.5063526140070747
+        },
+        "incremental": {
+          "prove_ns": 97.13559501947972,
+          "verify_ns": 0.07226494993115638,
+          "proof_bytes": 0.04454324112486991
+        },
+        "fan_in_8": {
+          "prove_ns": 204.72250379039838,
+          "verify_ns": 0.4941363628464972,
+          "proof_bytes": 0.33913372033112354
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.18184350282864173,
+          "verify_ns": 0.06104991621450747,
+          "proof_bytes": 0.04509341938764507
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 16,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 55244992,
+          "verify_ns": 8203992,
+          "proof_bytes": 541834,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 61124638,
+          "verify_ns": 8193111,
+          "proof_bytes": 541834,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 186029172,
+          "verify_ns": 17422586,
+          "proof_bytes": 840089,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75
+        },
+        "8": {
+          "prove_ns": 53174028,
+          "verify_ns": 3990775,
+          "proof_bytes": 143730,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 2803608476,
+          "verify_ns": 7734364,
+          "proof_bytes": 261311,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2334284,
+          "base_prove_ns": 72755400,
+          "aggregation_ns": 2735087958
+        },
+        "8": {
+          "prove_ns": 1084757863,
+          "verify_ns": 8246279,
+          "proof_bytes": 276823,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 2879240,
+          "base_prove_ns": 70740353,
+          "aggregation_ns": 1014017510
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 61124638,
+        "verify_ns": 8193111,
+        "proof_bytes": 541834,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 55244992,
+          "max": 61124638,
+          "points": 2,
+          "range": 5879646,
+          "range_over_reference": 0.09619109727897285
+        },
+        "verify_ns": {
+          "min": 8193111,
+          "max": 8203992,
+          "points": 2,
+          "range": 10881,
+          "range_over_reference": 0.0013280669577160618
+        },
+        "proof_bytes": {
+          "min": 541834,
+          "max": 541834,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 20.400144653325867,
+          "verify_ns": 2.0663352356371885,
+          "proof_bytes": 1.925993181660057
+        },
+        "incremental": {
+          "prove_ns": 15.070800164610741,
+          "verify_ns": 0.4439274399334289,
+          "proof_bytes": 0.31105156715538473
+        },
+        "fan_in_8": {
+          "prove_ns": 20.400144653325867,
+          "verify_ns": 2.0663352356371885,
+          "proof_bytes": 1.925993181660057
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.8699279004319012,
+          "verify_ns": 0.4870890922874107,
+          "proof_bytes": 0.2652657455973601
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 16,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 113875112,
+          "verify_ns": 16163929,
+          "proof_bytes": 1084059,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 121486483,
+          "verify_ns": 16183277,
+          "proof_bytes": 1084059,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 121702442,
+          "verify_ns": 16241761,
+          "proof_bytes": 1084059,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 402664750,
+          "verify_ns": 33047769,
+          "proof_bytes": 1772677,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75
+        },
+        "4": {
+          "prove_ns": 180297856,
+          "verify_ns": 12183846,
+          "proof_bytes": 612783,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75
+        },
+        "16": {
+          "prove_ns": 67749641,
+          "verify_ns": 4041774,
+          "proof_bytes": 147014,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 5894989493,
+          "verify_ns": 7715126,
+          "proof_bytes": 259008,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2340496,
+          "base_prove_ns": 143857459,
+          "aggregation_ns": 5753565864
+        },
+        "8": {
+          "prove_ns": 2623232484,
+          "verify_ns": 7592908,
+          "proof_bytes": 261439,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 2948452,
+          "base_prove_ns": 140048052,
+          "aggregation_ns": 2477101391
+        },
+        "16": {
+          "prove_ns": 2294895968,
+          "verify_ns": 8010211,
+          "proof_bytes": 292825,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5230480,
+          "base_prove_ns": 144801732,
+          "aggregation_ns": 2150094236
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 121702442,
+        "verify_ns": 16241761,
+        "proof_bytes": 1084059,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 113875112,
+          "max": 121702442,
+          "points": 3,
+          "range": 7827330,
+          "range_over_reference": 0.06431530765832949
+        },
+        "verify_ns": {
+          "min": 16163929,
+          "max": 16241761,
+          "points": 3,
+          "range": 77832,
+          "range_over_reference": 0.004792091202425648
+        },
+        "proof_bytes": {
+          "min": 1084059,
+          "max": 1084059,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 33.87318270808254,
+          "verify_ns": 1.9818552447514384,
+          "proof_bytes": 1.9918171058538643
+        },
+        "incremental": {
+          "prove_ns": 14.639944253873725,
+          "verify_ns": 0.2334537620376129,
+          "proof_bytes": 0.14611122048743228
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.5566826752745027,
+          "verify_ns": 0.24885072499219757,
+          "proof_bytes": 0.13561438999168865
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 16,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 233824801,
+          "verify_ns": 32478071,
+          "proof_bytes": 2168483,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 239964320,
+          "verify_ns": 32357868,
+          "proof_bytes": 2168483,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 839203027,
+          "verify_ns": 66529090,
+          "proof_bytes": 3637460,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75
+        },
+        "32": {
+          "prove_ns": 100839592,
+          "verify_ns": 4260629,
+          "proof_bytes": 153781,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 12243016127,
+          "verify_ns": 7755726,
+          "proof_bytes": 260800,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2348672,
+          "base_prove_ns": 300517270,
+          "aggregation_ns": 11942498857
+        },
+        "8": {
+          "prove_ns": 5154669094,
+          "verify_ns": 8320644,
+          "proof_bytes": 281154,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4804432,
+          "base_prove_ns": 291898159,
+          "aggregation_ns": 4856914592
+        },
+        "32": {
+          "prove_ns": 4874562687,
+          "verify_ns": 8163999,
+          "proof_bytes": 307738,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10516528,
+          "base_prove_ns": 281710752,
+          "aggregation_ns": 4592851935
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 239964320,
+        "verify_ns": 32357868,
+        "proof_bytes": 2168483,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 233824801,
+          "max": 239964320,
+          "points": 2,
+          "range": 6139519,
+          "range_over_reference": 0.025585132823079698
+        },
+        "verify_ns": {
+          "min": 32357868,
+          "max": 32478071,
+          "points": 2,
+          "range": 120203,
+          "range_over_reference": 0.0037147997513309592
+        },
+        "proof_bytes": {
+          "min": 2168483,
+          "max": 2168483,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 48.339770028026294,
+          "verify_ns": 1.9161487658277687,
+          "proof_bytes": 2.001144484689266
+        },
+        "incremental": {
+          "prove_ns": 14.588860779931386,
+          "verify_ns": 0.1165764630179069,
+          "proof_bytes": 0.07169838293754432
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.4202274404794846,
+          "verify_ns": 0.131672117582036,
+          "proof_bytes": 0.07091639639323896
+        }
+      }
+    },
+    {
+      "relation": "boolean",
+      "size": 16,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 452579553,
+          "verify_ns": 65345040,
+          "proof_bytes": 4336870,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 456313498,
+          "verify_ns": 65214396,
+          "proof_bytes": 4336870,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 469745919,
+          "verify_ns": 64740484,
+          "proof_bytes": 4336870,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 442355240,
+          "verify_ns": 64536388,
+          "proof_bytes": 4336870,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 1711858342,
+          "verify_ns": 138594781,
+          "proof_bytes": 7366980,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75
+        },
+        "4": {
+          "prove_ns": 748086968,
+          "verify_ns": 47494292,
+          "proof_bytes": 2496161,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75
+        },
+        "8": {
+          "prove_ns": 422039324,
+          "verify_ns": 20918790,
+          "proof_bytes": 1100749,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75
+        },
+        "64": {
+          "prove_ns": 190232132,
+          "verify_ns": 4625358,
+          "proof_bytes": 165978,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 24392469039,
+          "verify_ns": 7787439,
+          "proof_bytes": 260766,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2430804,
+          "base_prove_ns": 589430123,
+          "aggregation_ns": 23803038916
+        },
+        "8": {
+          "prove_ns": 10252776246,
+          "verify_ns": 8204989,
+          "proof_bytes": 295044,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8057192,
+          "base_prove_ns": 577197231,
+          "aggregation_ns": 9702402624
+        },
+        "64": {
+          "prove_ns": 10460565824,
+          "verify_ns": 8491958,
+          "proof_bytes": 329308,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 20020908,
+          "base_prove_ns": 574194167,
+          "aggregation_ns": 9875631667
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 442355240,
+        "verify_ns": 64536388,
+        "proof_bytes": 4336870,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 442355240,
+          "max": 469745919,
+          "points": 4,
+          "range": 27390679,
+          "range_over_reference": 0.06192009616524493
+        },
+        "verify_ns": {
+          "min": 64536388,
+          "max": 65345040,
+          "points": 4,
+          "range": 808652,
+          "range_over_reference": 0.012530171350773459
+        },
+        "proof_bytes": {
+          "min": 4336870,
+          "max": 4336870,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 64,
+      "ratios": {
+        "batch": {
+          "prove_ns": 54.98842763324547,
+          "verify_ns": 1.8359569140377892,
+          "proof_bytes": 1.984046078395932
+        },
+        "incremental": {
+          "prove_ns": 14.249116553944392,
+          "verify_ns": 0.056188544357958184,
+          "proof_bytes": 0.035396593991024815
+        },
+        "fan_in_8": {
+          "prove_ns": 24.293414530253585,
+          "verify_ns": 0.3922305735656795,
+          "proof_bytes": 0.2680393077804295
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.43004380822978383,
+          "verify_ns": 0.07167054344597036,
+          "proof_bytes": 0.03827138005058948
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 12,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 19773619,
+          "verify_ns": 6577867,
+          "proof_bytes": 399378,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 14158723,
+          "verify_ns": 6589750,
+          "proof_bytes": 399378,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 48551713,
+          "verify_ns": 13050770,
+          "proof_bytes": 706597,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 18336
+        },
+        "8": {
+          "prove_ns": 11586624,
+          "verify_ns": 2326493,
+          "proof_bytes": 116238,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 19032
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 2600020650,
+          "verify_ns": 7617535,
+          "proof_bytes": 260991,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2357384,
+          "base_prove_ns": 12758684,
+          "aggregation_ns": 2587261966,
+          "base_verify_ns": 9819548,
+          "base_proof_bytes_total": 344856
+        },
+        "8": {
+          "prove_ns": 959052076,
+          "verify_ns": 8160221,
+          "proof_bytes": 277687,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 2697036,
+          "base_prove_ns": 13282533,
+          "aggregation_ns": 945769543,
+          "base_verify_ns": 9776915,
+          "base_proof_bytes_total": 344856
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 14158723,
+        "verify_ns": 6589750,
+        "proof_bytes": 399378,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 14158723,
+          "max": 19773619,
+          "points": 2,
+          "range": 5614896,
+          "range_over_reference": 0.3965679673230418
+        },
+        "verify_ns": {
+          "min": 6577867,
+          "max": 6589750,
+          "points": 2,
+          "range": 11883,
+          "range_over_reference": 0.0018032550551993626
+        },
+        "proof_bytes": {
+          "min": 399378,
+          "max": 399378,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 82.77234818356062,
+          "verify_ns": 3.507520117189263,
+          "proof_bytes": 2.3889519778385724
+        },
+        "incremental": {
+          "prove_ns": 53.55157396815227,
+          "verify_ns": 0.583684717453453,
+          "proof_bytes": 0.36936330043858095
+        },
+        "fan_in_8": {
+          "prove_ns": 82.77234818356062,
+          "verify_ns": 3.507520117189263,
+          "proof_bytes": 2.3889519778385724
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.8183382074781744,
+          "verify_ns": 0.3530472324443264,
+          "proof_bytes": 0.2910475789853222
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 12,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 34540776,
+          "verify_ns": 13008498,
+          "proof_bytes": 798545,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 36521456,
+          "verify_ns": 14836041,
+          "proof_bytes": 798545,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 35560428,
+          "verify_ns": 13064226,
+          "proof_bytes": 798545,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 84070640,
+          "verify_ns": 27724586,
+          "proof_bytes": 1496194,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 19828
+        },
+        "4": {
+          "prove_ns": 43198556,
+          "verify_ns": 10067330,
+          "proof_bytes": 514581,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 21996
+        },
+        "16": {
+          "prove_ns": 16186626,
+          "verify_ns": 2404405,
+          "proof_bytes": 119808,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 27128
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 5487583859,
+          "verify_ns": 7872050,
+          "proof_bytes": 260158,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2476376,
+          "base_prove_ns": 25559682,
+          "aggregation_ns": 5463322692,
+          "base_verify_ns": 19359784,
+          "base_proof_bytes_total": 690096
+        },
+        "8": {
+          "prove_ns": 2422101880,
+          "verify_ns": 7652944,
+          "proof_bytes": 261983,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 2916608,
+          "base_prove_ns": 24621287,
+          "aggregation_ns": 2398077264,
+          "base_verify_ns": 19189462,
+          "base_proof_bytes_total": 690096
+        },
+        "16": {
+          "prove_ns": 2031480999,
+          "verify_ns": 8422881,
+          "proof_bytes": 292152,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5523884,
+          "base_prove_ns": 23665548,
+          "aggregation_ns": 2007815451,
+          "base_verify_ns": 19485508,
+          "base_proof_bytes_total": 690096
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 35560428,
+        "verify_ns": 13064226,
+        "proof_bytes": 798545,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 34540776,
+          "max": 36521456,
+          "points": 3,
+          "range": 1980680,
+          "range_over_reference": 0.05569899214936333
+        },
+        "verify_ns": {
+          "min": 13008498,
+          "max": 14836041,
+          "points": 3,
+          "range": 1827543,
+          "range_over_reference": 0.13988911398195347
+        },
+        "proof_bytes": {
+          "min": 798545,
+          "max": 798545,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 125.50367192026306,
+          "verify_ns": 3.5031040943601433,
+          "proof_bytes": 2.4385016025641026
+        },
+        "incremental": {
+          "prove_ns": 65.27348737918493,
+          "verify_ns": 0.28393751307954607,
+          "proof_bytes": 0.17387985782592363
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.4551864786329343,
+          "verify_ns": 0.18404496370470014,
+          "proof_bytes": 0.15003287228647103
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 12,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 76154471,
+          "verify_ns": 26276310,
+          "proof_bytes": 1596679,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 74186595,
+          "verify_ns": 26885284,
+          "proof_bytes": 1596679,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 185151276,
+          "verify_ns": 56548888,
+          "proof_bytes": 3077294,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 23604
+        },
+        "32": {
+          "prove_ns": 25442539,
+          "verify_ns": 2665281,
+          "proof_bytes": 126427,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 38324
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 11186402368,
+          "verify_ns": 7570204,
+          "proof_bytes": 260767,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2359616,
+          "base_prove_ns": 53523005,
+          "aggregation_ns": 11132879363,
+          "base_verify_ns": 42886256,
+          "base_proof_bytes_total": 1377728
+        },
+        "8": {
+          "prove_ns": 4713211209,
+          "verify_ns": 7837484,
+          "proof_bytes": 280034,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4590456,
+          "base_prove_ns": 49457475,
+          "aggregation_ns": 4663753734,
+          "base_verify_ns": 37897881,
+          "base_proof_bytes_total": 1377728
+        },
+        "32": {
+          "prove_ns": 4394869224,
+          "verify_ns": 8429916,
+          "proof_bytes": 309306,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10046168,
+          "base_prove_ns": 51062155,
+          "aggregation_ns": 4343807069,
+          "base_verify_ns": 37498323,
+          "base_proof_bytes_total": 1377728
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 74186595,
+        "verify_ns": 26885284,
+        "proof_bytes": 1596679,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 74186595,
+          "max": 76154471,
+          "points": 2,
+          "range": 1967876,
+          "range_over_reference": 0.026526032095151423
+        },
+        "verify_ns": {
+          "min": 26276310,
+          "max": 26885284,
+          "points": 2,
+          "range": 608974,
+          "range_over_reference": 0.022650830097238325
+        },
+        "proof_bytes": {
+          "min": 1596679,
+          "max": 1596679,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 172.73705364075497,
+          "verify_ns": 3.1628620021678766,
+          "proof_bytes": 2.4465185442982906
+        },
+        "incremental": {
+          "prove_ns": 60.41763583633094,
+          "verify_ns": 0.13387007716226001,
+          "proof_bytes": 0.0847390597063524
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.3429533192620581,
+          "verify_ns": 0.09913531134727831,
+          "proof_bytes": 0.0791812255312433
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 12,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 137171628,
+          "verify_ns": 52410063,
+          "proof_bytes": 3192328,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 123066187,
+          "verify_ns": 52926999,
+          "proof_bytes": 3192328,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 138507714,
+          "verify_ns": 52594531,
+          "proof_bytes": 3192328,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 123343385,
+          "verify_ns": 53075447,
+          "proof_bytes": 3192328,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 383349560,
+          "verify_ns": 112712049,
+          "proof_bytes": 6237255,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 31008
+        },
+        "4": {
+          "prove_ns": 161119721,
+          "verify_ns": 38652339,
+          "proof_bytes": 2112292,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 31576
+        },
+        "8": {
+          "prove_ns": 94848181,
+          "verify_ns": 17316432,
+          "proof_bytes": 930925,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 27616
+        },
+        "64": {
+          "prove_ns": 30305122,
+          "verify_ns": 3017546,
+          "proof_bytes": 139255,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 58988
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 22725265780,
+          "verify_ns": 7561439,
+          "proof_bytes": 259168,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2349496,
+          "base_prove_ns": 101812365,
+          "aggregation_ns": 22623453415,
+          "base_verify_ns": 73721169,
+          "base_proof_bytes_total": 2748928
+        },
+        "8": {
+          "prove_ns": 9597660441,
+          "verify_ns": 8074265,
+          "proof_bytes": 296740,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8256568,
+          "base_prove_ns": 88830231,
+          "aggregation_ns": 9510913134,
+          "base_verify_ns": 73442498,
+          "base_proof_bytes_total": 2748928
+        },
+        "64": {
+          "prove_ns": 9455195232,
+          "verify_ns": 8470466,
+          "proof_bytes": 328475,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 19417320,
+          "base_prove_ns": 97540474,
+          "aggregation_ns": 9361670145,
+          "base_verify_ns": 74368116,
+          "base_proof_bytes_total": 2748928
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 123343385,
+        "verify_ns": 53075447,
+        "proof_bytes": 3192328,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 123066187,
+          "max": 138507714,
+          "points": 4,
+          "range": 15441527,
+          "range_over_reference": 0.1251913671738456
+        },
+        "verify_ns": {
+          "min": 52410063,
+          "max": 53075447,
+          "points": 4,
+          "range": 665384,
+          "range_over_reference": 0.012536568933654011
+        },
+        "proof_bytes": {
+          "min": 3192328,
+          "max": 3192328,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 64,
+      "ratios": {
+        "batch": {
+          "prove_ns": 311.9999065504505,
+          "verify_ns": 2.8070710438217015,
+          "proof_bytes": 2.3588021974076336
+        },
+        "incremental": {
+          "prove_ns": 59.28079265305535,
+          "verify_ns": 0.06708634140791815,
+          "proof_bytes": 0.04155161204728683
+        },
+        "fan_in_8": {
+          "prove_ns": 101.18971539369848,
+          "verify_ns": 0.46627763733314115,
+          "proof_bytes": 0.3187582243467519
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.24569718108514696,
+          "verify_ns": 0.05685389705714584,
+          "proof_bytes": 0.04362177069524184
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 16,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 103609291,
+          "verify_ns": 9912496,
+          "proof_bytes": 582486,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 98204961,
+          "verify_ns": 10670410,
+          "proof_bytes": 582486,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 400637339,
+          "verify_ns": 19085664,
+          "proof_bytes": 884669,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 101492
+        },
+        "8": {
+          "prove_ns": 122804568,
+          "verify_ns": 5885776,
+          "proof_bytes": 151700,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 172728
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 2862966151,
+          "verify_ns": 7796642,
+          "proof_bytes": 260448,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2349192,
+          "base_prove_ns": 84087601,
+          "aggregation_ns": 2778878550,
+          "base_verify_ns": 15900399,
+          "base_proof_bytes_total": 617256
+        },
+        "8": {
+          "prove_ns": 1100679049,
+          "verify_ns": 7742736,
+          "proof_bytes": 275895,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 2926496,
+          "base_prove_ns": 81680083,
+          "aggregation_ns": 1018998966,
+          "base_verify_ns": 15852637,
+          "base_proof_bytes_total": 617256
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 98204961,
+        "verify_ns": 10670410,
+        "proof_bytes": 582486,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 98204961,
+          "max": 103609291,
+          "points": 2,
+          "range": 5404330,
+          "range_over_reference": 0.05503113025013064
+        },
+        "verify_ns": {
+          "min": 9912496,
+          "max": 10670410,
+          "points": 2,
+          "range": 757914,
+          "range_over_reference": 0.07102951058113044
+        },
+        "proof_bytes": {
+          "min": 582486,
+          "max": 582486,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 8.96285103173035,
+          "verify_ns": 1.3154996044701668,
+          "proof_bytes": 1.8186882003955174
+        },
+        "incremental": {
+          "prove_ns": 7.146029269628311,
+          "verify_ns": 0.408507767924658,
+          "proof_bytes": 0.2944016349617767
+        },
+        "fan_in_8": {
+          "prove_ns": 8.96285103173035,
+          "verify_ns": 1.3154996044701668,
+          "proof_bytes": 1.8186882003955174
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 1.250492508214529,
+          "verify_ns": 0.5515979236036853,
+          "proof_bytes": 0.2604354439420003
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 16,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 205912680,
+          "verify_ns": 20874473,
+          "proof_bytes": 1165303,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 183417139,
+          "verify_ns": 20050040,
+          "proof_bytes": 1165303,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 182786323,
+          "verify_ns": 19404474,
+          "proof_bytes": 1165303,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 860742663,
+          "verify_ns": 41183827,
+          "proof_bytes": 1865527,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 107660
+        },
+        "4": {
+          "prove_ns": 414468000,
+          "verify_ns": 15272209,
+          "proof_bytes": 645186,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 165396
+        },
+        "16": {
+          "prove_ns": 157778732,
+          "verify_ns": 5546055,
+          "proof_bytes": 155026,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 327884
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 6138984492,
+          "verify_ns": 7714462,
+          "proof_bytes": 260671,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2445824,
+          "base_prove_ns": 162636219,
+          "aggregation_ns": 5978427153,
+          "base_verify_ns": 31477913,
+          "base_proof_bytes_total": 1232495
+        },
+        "8": {
+          "prove_ns": 2627319605,
+          "verify_ns": 7513111,
+          "proof_bytes": 261696,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 3000572,
+          "base_prove_ns": 165352507,
+          "aggregation_ns": 2442431002,
+          "base_verify_ns": 31545454,
+          "base_proof_bytes_total": 1232495
+        },
+        "16": {
+          "prove_ns": 2313858718,
+          "verify_ns": 8179946,
+          "proof_bytes": 291673,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5290588,
+          "base_prove_ns": 171857689,
+          "aggregation_ns": 2142067798,
+          "base_verify_ns": 31708531,
+          "base_proof_bytes_total": 1232495
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 182786323,
+        "verify_ns": 19404474,
+        "proof_bytes": 1165303,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 182786323,
+          "max": 205912680,
+          "points": 3,
+          "range": 23126357,
+          "range_over_reference": 0.126521266035862
+        },
+        "verify_ns": {
+          "min": 19404474,
+          "max": 20874473,
+          "points": 3,
+          "range": 1469999,
+          "range_over_reference": 0.0757556736657742
+        },
+        "proof_bytes": {
+          "min": 1165303,
+          "max": 1165303,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 14.665213040246767,
+          "verify_ns": 1.4749125279139856,
+          "proof_bytes": 1.8814456929805323
+        },
+        "incremental": {
+          "prove_ns": 7.132194970565784,
+          "verify_ns": 0.18731775461275127,
+          "proof_bytes": 0.13973048902535315
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.8631867494812508,
+          "verify_ns": 0.28581320988139125,
+          "proof_bytes": 0.13303492739656553
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 16,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 383924229,
+          "verify_ns": 38370147,
+          "proof_bytes": 2331567,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 385642928,
+          "verify_ns": 40438509,
+          "proof_bytes": 2331567,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 1786098386,
+          "verify_ns": 73614306,
+          "proof_bytes": 3827768,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 122532
+        },
+        "32": {
+          "prove_ns": 257885734,
+          "verify_ns": 6928674,
+          "proof_bytes": 161424,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 486888
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 12295362083,
+          "verify_ns": 7854975,
+          "proof_bytes": 259936,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2302320,
+          "base_prove_ns": 345175188,
+          "aggregation_ns": 11950186895,
+          "base_verify_ns": 61461862,
+          "base_proof_bytes_total": 2465821
+        },
+        "8": {
+          "prove_ns": 5199061017,
+          "verify_ns": 8377330,
+          "proof_bytes": 279458,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4864656,
+          "base_prove_ns": 330506089,
+          "aggregation_ns": 4857400741,
+          "base_verify_ns": 60898036,
+          "base_proof_bytes_total": 2465821
+        },
+        "32": {
+          "prove_ns": 4995387023,
+          "verify_ns": 9294853,
+          "proof_bytes": 311354,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10976440,
+          "base_prove_ns": 334869929,
+          "aggregation_ns": 4653697110,
+          "base_verify_ns": 61306610,
+          "base_proof_bytes_total": 2465821
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 385642928,
+        "verify_ns": 40438509,
+        "proof_bytes": 2331567,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 383924229,
+          "max": 385642928,
+          "points": 2,
+          "range": 1718699,
+          "range_over_reference": 0.004456710794395794
+        },
+        "verify_ns": {
+          "min": 38370147,
+          "max": 40438509,
+          "points": 2,
+          "range": 2068362,
+          "range_over_reference": 0.05114832497904411
+        },
+        "proof_bytes": {
+          "min": 2331567,
+          "max": 2331567,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 19.370544254301404,
+          "verify_ns": 1.3415053154470826,
+          "proof_bytes": 1.928796213698087
+        },
+        "incremental": {
+          "prove_ns": 6.88392206127888,
+          "verify_ns": 0.10670446312432803,
+          "proof_bytes": 0.06790798188395952
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.6687163572204804,
+          "verify_ns": 0.1713385130000713,
+          "proof_bytes": 0.0692341245179744
+        }
+      }
+    },
+    {
+      "relation": "fibonacci",
+      "size": 16,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 783639507,
+          "verify_ns": 78186038,
+          "proof_bytes": 4662511,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 801778221,
+          "verify_ns": 82995278,
+          "proof_bytes": 4662511,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 770372404,
+          "verify_ns": 79080391,
+          "proof_bytes": 4662511,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 741595430,
+          "verify_ns": 78544567,
+          "proof_bytes": 4662511,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 3661968915,
+          "verify_ns": 144997544,
+          "proof_bytes": 7751774,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 146596
+        },
+        "4": {
+          "prove_ns": 1739988199,
+          "verify_ns": 50420316,
+          "proof_bytes": 2626075,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 201648
+        },
+        "8": {
+          "prove_ns": 1047275857,
+          "verify_ns": 23706984,
+          "proof_bytes": 1158397,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 372872
+        },
+        "64": {
+          "prove_ns": 457025092,
+          "verify_ns": 6711021,
+          "proof_bytes": 174469,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 754764
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 24192207813,
+          "verify_ns": 7803184,
+          "proof_bytes": 261568,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2509332,
+          "base_prove_ns": 661437565,
+          "aggregation_ns": 23530770248,
+          "base_verify_ns": 118941908,
+          "base_proof_bytes_total": 4933019
+        },
+        "8": {
+          "prove_ns": 10317834180,
+          "verify_ns": 7859514,
+          "proof_bytes": 296963,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 7863340,
+          "base_prove_ns": 666653147,
+          "aggregation_ns": 9658905215,
+          "base_verify_ns": 120325545,
+          "base_proof_bytes_total": 4933019
+        },
+        "64": {
+          "prove_ns": 10622236967,
+          "verify_ns": 8443860,
+          "proof_bytes": 329052,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 19454112,
+          "base_prove_ns": 675284610,
+          "aggregation_ns": 9946827636,
+          "base_verify_ns": 121653526,
+          "base_proof_bytes_total": 4933019
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 741595430,
+        "verify_ns": 78544567,
+        "proof_bytes": 4662511,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 741595430,
+          "max": 801778221,
+          "points": 4,
+          "range": 60182791,
+          "range_over_reference": 0.08115313089240585
+        },
+        "verify_ns": {
+          "min": 78186038,
+          "max": 82995278,
+          "points": 4,
+          "range": 4809240,
+          "range_over_reference": 0.061229441878519746
+        },
+        "proof_bytes": {
+          "min": 4662511,
+          "max": 4662511,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 64,
+      "ratios": {
+        "batch": {
+          "prove_ns": 23.24213079968047,
+          "verify_ns": 1.2582079537524915,
+          "proof_bytes": 1.8860198659933856
+        },
+        "incremental": {
+          "prove_ns": 6.606338932563004,
+          "verify_ns": 0.05381597360021491,
+          "proof_bytes": 0.03374298579912159
+        },
+        "fan_in_8": {
+          "prove_ns": 9.852069166911006,
+          "verify_ns": 0.3315273676314119,
+          "proof_bytes": 0.2563568448468012
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.6162727998472158,
+          "verify_ns": 0.08544220506047223,
+          "proof_bytes": 0.037419536382863224
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 10,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 189964330,
+          "verify_ns": 11744244,
+          "proof_bytes": 662530,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 184171777,
+          "verify_ns": 13564993,
+          "proof_bytes": 662530,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 690877521,
+          "verify_ns": 22615098,
+          "proof_bytes": 894281,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 166900
+        },
+        "8": {
+          "prove_ns": 182900806,
+          "verify_ns": 8481911,
+          "proof_bytes": 160969,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 197076
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 2754284866,
+          "verify_ns": 7888476,
+          "proof_bytes": 261503,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2330920,
+          "base_prove_ns": 57154102,
+          "aggregation_ns": 2697130764,
+          "base_verify_ns": 15086529,
+          "base_proof_bytes_total": 525120
+        },
+        "8": {
+          "prove_ns": 1078119447,
+          "verify_ns": 8002558,
+          "proof_bytes": 278903,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 2973460,
+          "base_prove_ns": 56099588,
+          "aggregation_ns": 1018813339,
+          "base_verify_ns": 15014788,
+          "base_proof_bytes_total": 525120
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 184171777,
+        "verify_ns": 13564993,
+        "proof_bytes": 662530,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 184171777,
+          "max": 189964330,
+          "points": 2,
+          "range": 5792553,
+          "range_over_reference": 0.03145190373007043
+        },
+        "verify_ns": {
+          "min": 11744244,
+          "max": 13564993,
+          "points": 2,
+          "range": 1820749,
+          "range_over_reference": 0.13422410170060536
+        },
+        "proof_bytes": {
+          "min": 662530,
+          "max": 662530,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 5.894558206594234,
+          "verify_ns": 0.9434852593949642,
+          "proof_bytes": 1.7326503860991869
+        },
+        "incremental": {
+          "prove_ns": 3.9866471006515782,
+          "verify_ns": 0.3488145839562579,
+          "proof_bytes": 0.2924170367032286
+        },
+        "fan_in_8": {
+          "prove_ns": 5.894558206594234,
+          "verify_ns": 0.9434852593949642,
+          "proof_bytes": 1.7326503860991869
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.9930989914920569,
+          "verify_ns": 0.6252794232919987,
+          "proof_bytes": 0.2429610734608244
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 10,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 373612046,
+          "verify_ns": 22675898,
+          "proof_bytes": 1325529,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 381815395,
+          "verify_ns": 23087587,
+          "proof_bytes": 1325529,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 397618017,
+          "verify_ns": 23559204,
+          "proof_bytes": 1325529,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 1466116742,
+          "verify_ns": 42869929,
+          "proof_bytes": 1876664,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 179000
+        },
+        "4": {
+          "prove_ns": 710618733,
+          "verify_ns": 18458928,
+          "proof_bytes": 654700,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 241592
+        },
+        "16": {
+          "prove_ns": 254263544,
+          "verify_ns": 9088140,
+          "proof_bytes": 164346,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 337204
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 6040492949,
+          "verify_ns": 7711003,
+          "proof_bytes": 260351,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2349448,
+          "base_prove_ns": 108577105,
+          "aggregation_ns": 5931915844,
+          "base_verify_ns": 29575411,
+          "base_proof_bytes_total": 1051488
+        },
+        "8": {
+          "prove_ns": 2576135652,
+          "verify_ns": 7760318,
+          "proof_bytes": 261151,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 2885800,
+          "base_prove_ns": 113966753,
+          "aggregation_ns": 2451681712,
+          "base_verify_ns": 28724712,
+          "base_proof_bytes_total": 1051488
+        },
+        "16": {
+          "prove_ns": 2344627223,
+          "verify_ns": 8178111,
+          "proof_bytes": 292345,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5216916,
+          "base_prove_ns": 110294478,
+          "aggregation_ns": 2234332745,
+          "base_verify_ns": 29295532,
+          "base_proof_bytes_total": 1051488
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 397618017,
+        "verify_ns": 23559204,
+        "proof_bytes": 1325529,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 373612046,
+          "max": 397618017,
+          "points": 3,
+          "range": 24005971,
+          "range_over_reference": 0.06037445481249407
+        },
+        "verify_ns": {
+          "min": 22675898,
+          "max": 23559204,
+          "points": 3,
+          "range": 883306,
+          "range_over_reference": 0.037493032447106445
+        },
+        "proof_bytes": {
+          "min": 1325529,
+          "max": 1325529,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 9.221248103896484,
+          "verify_ns": 0.899866309277806,
+          "proof_bytes": 1.778838547941538
+        },
+        "incremental": {
+          "prove_ns": 4.120062731675702,
+          "verify_ns": 0.17986974039541798,
+          "proof_bytes": 0.13873074775239466
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.6394668579618212,
+          "verify_ns": 0.3857575154067175,
+          "proof_bytes": 0.12398521646829304
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 10,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 729942662,
+          "verify_ns": 47418555,
+          "proof_bytes": 2650799,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 808101443,
+          "verify_ns": 45926112,
+          "proof_bytes": 2650799,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 3035458724,
+          "verify_ns": 78767917,
+          "proof_bytes": 3840473,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 191324
+        },
+        "32": {
+          "prove_ns": 416231196,
+          "verify_ns": 8860337,
+          "proof_bytes": 170927,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 615856
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 12016278350,
+          "verify_ns": 8155699,
+          "proof_bytes": 261312,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2480452,
+          "base_prove_ns": 230447166,
+          "aggregation_ns": 11785831184,
+          "base_verify_ns": 57741712,
+          "base_proof_bytes_total": 2100736
+        },
+        "8": {
+          "prove_ns": 5075977706,
+          "verify_ns": 7852129,
+          "proof_bytes": 279554,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4610668,
+          "base_prove_ns": 223722598,
+          "aggregation_ns": 4855602408,
+          "base_verify_ns": 57045091,
+          "base_proof_bytes_total": 2100736
+        },
+        "32": {
+          "prove_ns": 4841931715,
+          "verify_ns": 8377871,
+          "proof_bytes": 311450,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10138352,
+          "base_prove_ns": 219507235,
+          "aggregation_ns": 4623076112,
+          "base_verify_ns": 57470095,
+          "base_proof_bytes_total": 2100736
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 808101443,
+        "verify_ns": 45926112,
+        "proof_bytes": 2650799,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 729942662,
+          "max": 808101443,
+          "points": 2,
+          "range": 78158781,
+          "range_over_reference": 0.09671902169836863
+        },
+        "verify_ns": {
+          "min": 45926112,
+          "max": 47418555,
+          "points": 2,
+          "range": 1492443,
+          "range_over_reference": 0.03249661107824673
+        },
+        "proof_bytes": {
+          "min": 2650799,
+          "max": 2650799,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 11.632793893228513,
+          "verify_ns": 0.9455476693493713,
+          "proof_bytes": 1.8221228945690267
+        },
+        "incremental": {
+          "prove_ns": 3.95863671444211,
+          "verify_ns": 0.10354087438925165,
+          "proof_bytes": 0.06804161883184702
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.5150729522951737,
+          "verify_ns": 0.19292591108082477,
+          "proof_bytes": 0.06448131299279954
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 10,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 1519410965,
+          "verify_ns": 91189354,
+          "proof_bytes": 5301540,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 1465263437,
+          "verify_ns": 92155106,
+          "proof_bytes": 5301540,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 1533859121,
+          "verify_ns": 92004519,
+          "proof_bytes": 5301540,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 1523611544,
+          "verify_ns": 90250316,
+          "proof_bytes": 5301540,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 6178487751,
+          "verify_ns": 153089877,
+          "proof_bytes": 7767061,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 232592
+        },
+        "4": {
+          "prove_ns": 2867197790,
+          "verify_ns": 57088994,
+          "proof_bytes": 2636918,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 303292
+        },
+        "8": {
+          "prove_ns": 1701736499,
+          "verify_ns": 27361360,
+          "proof_bytes": 1167298,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 494968
+        },
+        "64": {
+          "prove_ns": 732749261,
+          "verify_ns": 9150532,
+          "proof_bytes": 183167,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 1162224
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 24566854105,
+          "verify_ns": 7966121,
+          "proof_bytes": 259615,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2445812,
+          "base_prove_ns": 438882330,
+          "aggregation_ns": 24127971775,
+          "base_verify_ns": 112691669,
+          "base_proof_bytes_total": 4199328
+        },
+        "8": {
+          "prove_ns": 10120660894,
+          "verify_ns": 7891315,
+          "proof_bytes": 294724,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 7980216,
+          "base_prove_ns": 446120184,
+          "aggregation_ns": 9679220254,
+          "base_verify_ns": 113118748,
+          "base_proof_bytes_total": 4199328
+        },
+        "64": {
+          "prove_ns": 10471479466,
+          "verify_ns": 8654659,
+          "proof_bytes": 329149,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 20449540,
+          "base_prove_ns": 450925572,
+          "aggregation_ns": 10018865214,
+          "base_verify_ns": 114592102,
+          "base_proof_bytes_total": 4199328
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 1523611544,
+        "verify_ns": 90250316,
+        "proof_bytes": 5301540,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 1465263437,
+          "max": 1533859121,
+          "points": 4,
+          "range": 68595684,
+          "range_over_reference": 0.04502176704431691
+        },
+        "verify_ns": {
+          "min": 90250316,
+          "max": 92155106,
+          "points": 4,
+          "range": 1904790,
+          "range_over_reference": 0.021105632472245305
+        },
+        "proof_bytes": {
+          "min": 5301540,
+          "max": 5301540,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 64,
+      "ratios": {
+        "batch": {
+          "prove_ns": 14.290672162138147,
+          "verify_ns": 0.9458093802633551,
+          "proof_bytes": 1.7969885405122101
+        },
+        "incremental": {
+          "prove_ns": 3.9761920869752974,
+          "verify_ns": 0.0520355829928585,
+          "proof_bytes": 0.03342512695600047
+        },
+        "fan_in_8": {
+          "prove_ns": 5.947254995087227,
+          "verify_ns": 0.28841091963264986,
+          "proof_bytes": 0.25248394154705994
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.48092918689516045,
+          "verify_ns": 0.10139058128062399,
+          "proof_bytes": 0.03454977233030403
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 12,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 584963971,
+          "verify_ns": 13118986,
+          "proof_bytes": 771489,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 616101055,
+          "verify_ns": 13095610,
+          "proof_bytes": 771489,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 2591020377,
+          "verify_ns": 43195314,
+          "proof_bytes": 985693,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 622932
+        },
+        "8": {
+          "prove_ns": 689284951,
+          "verify_ns": 26766068,
+          "proof_bytes": 180746,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 721468
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 3339328952,
+          "verify_ns": 7540403,
+          "proof_bytes": 261088,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2349492,
+          "base_prove_ns": 195759102,
+          "aggregation_ns": 3137946011,
+          "base_verify_ns": 18972250,
+          "base_proof_bytes_total": 684264
+        },
+        "8": {
+          "prove_ns": 1679318018,
+          "verify_ns": 7732688,
+          "proof_bytes": 280503,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 3959036,
+          "base_prove_ns": 197682951,
+          "aggregation_ns": 1490535485,
+          "base_verify_ns": 18949967,
+          "base_proof_bytes_total": 684264
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 616101055,
+        "verify_ns": 13095610,
+        "proof_bytes": 771489,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 584963971,
+          "max": 616101055,
+          "points": 2,
+          "range": 31137084,
+          "range_over_reference": 0.05053892335892851
+        },
+        "verify_ns": {
+          "min": 13095610,
+          "max": 13118986,
+          "points": 2,
+          "range": 23376,
+          "range_over_reference": 0.0017850256689073668
+        },
+        "proof_bytes": {
+          "min": 771489,
+          "max": 771489,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 2.4363189934201825,
+          "verify_ns": 0.28889891484995106,
+          "proof_bytes": 1.5519181613977626
+        },
+        "incremental": {
+          "prove_ns": 1.2888084484562894,
+          "verify_ns": 0.1745653012268877,
+          "proof_bytes": 0.26487760387869247
+        },
+        "fan_in_8": {
+          "prove_ns": 2.4363189934201825,
+          "verify_ns": 0.28889891484995106,
+          "proof_bytes": 1.5519181613977626
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 1.1187855391677588,
+          "verify_ns": 2.043896236983233,
+          "proof_bytes": 0.23428201827893852
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 12,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 1177063137,
+          "verify_ns": 26147131,
+          "proof_bytes": 1542546,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 1152445052,
+          "verify_ns": 26770340,
+          "proof_bytes": 1542546,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 1196522286,
+          "verify_ns": 26226421,
+          "proof_bytes": 1542546,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 5435963098,
+          "verify_ns": 62769077,
+          "proof_bytes": 2062591,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 678012
+        },
+        "4": {
+          "prove_ns": 2559542312,
+          "verify_ns": 37465744,
+          "proof_bytes": 722702,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 757156
+        },
+        "16": {
+          "prove_ns": 934164913,
+          "verify_ns": 27604973,
+          "proof_bytes": 184216,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 1275740
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 7159432939,
+          "verify_ns": 8071055,
+          "proof_bytes": 260254,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2464120,
+          "base_prove_ns": 397022433,
+          "aggregation_ns": 6759534427,
+          "base_verify_ns": 36720512,
+          "base_proof_bytes_total": 1368368
+        },
+        "8": {
+          "prove_ns": 3829410337,
+          "verify_ns": 7737728,
+          "proof_bytes": 261120,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4596252,
+          "base_prove_ns": 397990052,
+          "aggregation_ns": 3432217829,
+          "base_verify_ns": 37514925,
+          "base_proof_bytes_total": 1368368
+        },
+        "16": {
+          "prove_ns": 3444431448,
+          "verify_ns": 7866958,
+          "proof_bytes": 295864,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 7774996,
+          "base_prove_ns": 387942726,
+          "aggregation_ns": 3056488722,
+          "base_verify_ns": 36915150,
+          "base_proof_bytes_total": 1368368
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 1196522286,
+        "verify_ns": 26226421,
+        "proof_bytes": 1542546,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 1152445052,
+          "max": 1196522286,
+          "points": 3,
+          "range": 44077234,
+          "range_over_reference": 0.036837787741798904
+        },
+        "verify_ns": {
+          "min": 26147131,
+          "max": 26770340,
+          "points": 3,
+          "range": 623209,
+          "range_over_reference": 0.023762639972873156
+        },
+        "proof_bytes": {
+          "min": 1542546,
+          "max": 1542546,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 3.687177071271569,
+          "verify_ns": 0.28498336151243475,
+          "proof_bytes": 1.6060711338863074
+        },
+        "incremental": {
+          "prove_ns": 1.3170495843936283,
+          "verify_ns": 0.12858329906619465,
+          "proof_bytes": 0.12617819044105205
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.780733400397358,
+          "verify_ns": 1.0525634816889426,
+          "proof_bytes": 0.11942334296675755
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 12,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 2336222829,
+          "verify_ns": 53670143,
+          "proof_bytes": 3084666,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 2493989422,
+          "verify_ns": 52434433,
+          "proof_bytes": 3084666,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 11140383691,
+          "verify_ns": 105697751,
+          "proof_bytes": 4216491,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 713080
+        },
+        "32": {
+          "prove_ns": 1653560004,
+          "verify_ns": 26437220,
+          "proof_bytes": 190646,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 2376744
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 14371203291,
+          "verify_ns": 7803526,
+          "proof_bytes": 259486,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2257212,
+          "base_prove_ns": 817690867,
+          "aggregation_ns": 13553512424,
+          "base_verify_ns": 71567804,
+          "base_proof_bytes_total": 2735520
+        },
+        "8": {
+          "prove_ns": 7480480859,
+          "verify_ns": 7791742,
+          "proof_bytes": 280482,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 4674512,
+          "base_prove_ns": 807382341,
+          "aggregation_ns": 6673098518,
+          "base_verify_ns": 70915816,
+          "base_proof_bytes_total": 2735520
+        },
+        "32": {
+          "prove_ns": 7439223415,
+          "verify_ns": 8396237,
+          "proof_bytes": 316987,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 14952388,
+          "base_prove_ns": 782227082,
+          "aggregation_ns": 6648040478,
+          "base_verify_ns": 71949936,
+          "base_proof_bytes_total": 2735520
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 2493989422,
+        "verify_ns": 52434433,
+        "proof_bytes": 3084666,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 2336222829,
+          "max": 2493989422,
+          "points": 2,
+          "range": 157766593,
+          "range_over_reference": 0.06325872580224601
+        },
+        "verify_ns": {
+          "min": 52434433,
+          "max": 53670143,
+          "points": 2,
+          "range": 1235710,
+          "range_over_reference": 0.023566765754861885
+        },
+        "proof_bytes": {
+          "min": 3084666,
+          "max": 3084666,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 4.498913493918785,
+          "verify_ns": 0.31759152437359145,
+          "proof_bytes": 1.6626994534372608
+        },
+        "incremental": {
+          "prove_ns": 1.2900097240465862,
+          "verify_ns": 0.07382868534260488,
+          "proof_bytes": 0.06154074561050883
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.6630180502826527,
+          "verify_ns": 0.5041957829504898,
+          "proof_bytes": 0.061804422261599795
+        }
+      }
+    },
+    {
+      "relation": "poseidon2",
+      "size": 12,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 4649609259,
+          "verify_ns": 105296504,
+          "proof_bytes": 6168625,
+          "samples": 3,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 4805328279,
+          "verify_ns": 105181700,
+          "proof_bytes": 6168625,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 4682453653,
+          "verify_ns": 107277782,
+          "proof_bytes": 6168625,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 4904356959,
+          "verify_ns": 105694385,
+          "proof_bytes": 6168625,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 22042481797,
+          "verify_ns": 183783389,
+          "proof_bytes": 8524683,
+          "samples": 3,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 823908
+        },
+        "4": {
+          "prove_ns": 10919366877,
+          "verify_ns": 78075495,
+          "proof_bytes": 2896688,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 904696
+        },
+        "8": {
+          "prove_ns": 6476325107,
+          "verify_ns": 47930364,
+          "proof_bytes": 1283845,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 1244600
+        },
+        "64": {
+          "prove_ns": 2785714842,
+          "verify_ns": 28728667,
+          "proof_bytes": 203202,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 4566280
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 28745546930,
+          "verify_ns": 7842311,
+          "proof_bytes": 260767,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2476432,
+          "base_prove_ns": 1554676278,
+          "aggregation_ns": 27190870652,
+          "base_verify_ns": 140060054,
+          "base_proof_bytes_total": 5468000
+        },
+        "8": {
+          "prove_ns": 14549744203,
+          "verify_ns": 7904752,
+          "proof_bytes": 295395,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8107188,
+          "base_prove_ns": 1581339797,
+          "aggregation_ns": 12958221391,
+          "base_verify_ns": 140818426,
+          "base_proof_bytes_total": 5468000
+        },
+        "16": {
+          "prove_ns": 14124140639,
+          "verify_ns": 8065394,
+          "proof_bytes": 291524,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8086804,
+          "base_prove_ns": 1555177313,
+          "aggregation_ns": 12579268426,
+          "base_verify_ns": 139100787,
+          "base_proof_bytes_total": 5468000
+        }
+      },
+      "failures": [
+        {
+          "status": "failed",
+          "relation": "poseidon2",
+          "size": 12,
+          "n": 64,
+          "lane": "recursive",
+          "samples": 0,
+          "requested_samples": 3,
+          "exit_status": 101,
+          "attempt": "measured",
+          "error": "Running as unit: run-p186055-i186056.scope; invocation ID: 2c293f0224114c5eb6d0eeff77fd8028\n\nthread 'main' (186055) panicked at recursion/src/pcs/whir/uni/pcs.rs:339:14:\nWHIR parameters are valid for the committed arity: InvalidConfig(FoldedDomainExceedsCapacity { log_folded_domain_size: 25, max_log_domain_size: 24 })\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+          "aggregation_arity": 64
+        }
+      ],
+      "independent_whir": {
+        "prove_ns": 4904356959,
+        "verify_ns": 105694385,
+        "proof_bytes": 6168625,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 4649609259,
+          "max": 4904356959,
+          "points": 4,
+          "range": 254747700,
+          "range_over_reference": 0.05194313997322559
+        },
+        "verify_ns": {
+          "min": 105181700,
+          "max": 107277782,
+          "points": 4,
+          "range": 2096082,
+          "range_over_reference": 0.019831535989352698
+        },
+        "proof_bytes": {
+          "min": 6168625,
+          "max": 6168625,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 5.070203319468116,
+          "verify_ns": 0.28074376023085235,
+          "proof_bytes": 1.4346512337476993
+        },
+        "incremental": {
+          "prove_ns": 1.3040975691726462,
+          "verify_ns": 0.04267148975036041,
+          "proof_bytes": 0.03058964186703482
+        },
+        "fan_in_8": {
+          "prove_ns": 2.246604974675185,
+          "verify_ns": 0.1649215933348639,
+          "proof_bytes": 0.23008618641658454
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.5680081742190333,
+          "verify_ns": 0.2718088288228367,
+          "proof_bytes": 0.032941214614277896
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 5,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 202451912,
+          "verify_ns": 28470155,
+          "proof_bytes": 1478814,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 208023362,
+          "verify_ns": 28647279,
+          "proof_bytes": 1478814,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 415713408,
+          "verify_ns": 21206455,
+          "proof_bytes": 957228,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 99104
+        },
+        "8": {
+          "prove_ns": 125546139,
+          "verify_ns": 7903715,
+          "proof_bytes": 259716,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 110624
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 3675452673,
+          "verify_ns": 7922502,
+          "proof_bytes": 259456,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2457732,
+          "base_prove_ns": 97720390,
+          "aggregation_ns": 3576637199,
+          "base_verify_ns": 54806927,
+          "base_proof_bytes_total": 1664672
+        },
+        "8": {
+          "prove_ns": 2640222002,
+          "verify_ns": 7995644,
+          "proof_bytes": 292282,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 5315212,
+          "base_prove_ns": 98828692,
+          "aggregation_ns": 2542328951,
+          "base_verify_ns": 54060725,
+          "base_proof_bytes_total": 1664672
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 208023362,
+        "verify_ns": 28647279,
+        "proof_bytes": 1478814,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 202451912,
+          "max": 208023362,
+          "points": 2,
+          "range": 5571450,
+          "range_over_reference": 0.026782809134677864
+        },
+        "verify_ns": {
+          "min": 28470155,
+          "max": 28647279,
+          "points": 2,
+          "range": 177124,
+          "range_over_reference": 0.006182925785028309
+        },
+        "proof_bytes": {
+          "min": 1478814,
+          "max": 1478814,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 21.029894053531986,
+          "verify_ns": 1.0116311127109214,
+          "proof_bytes": 1.1253908115017943
+        },
+        "incremental": {
+          "prove_ns": 8.841313756711932,
+          "verify_ns": 0.37358917367377054,
+          "proof_bytes": 0.2710493215827368
+        },
+        "fan_in_8": {
+          "prove_ns": 21.029894053531986,
+          "verify_ns": 1.0116311127109214,
+          "proof_bytes": 1.1253908115017943
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.6035194210542564,
+          "verify_ns": 0.2758975817563686,
+          "proof_bytes": 0.17562452073080184
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 5,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 400954185,
+          "verify_ns": 57072128,
+          "proof_bytes": 2957651,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 364935322,
+          "verify_ns": 57708375,
+          "proof_bytes": 2957651,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 415791673,
+          "verify_ns": 57534044,
+          "proof_bytes": 2957651,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 853883601,
+          "verify_ns": 40075186,
+          "proof_bytes": 1891794,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 105028
+        },
+        "4": {
+          "prove_ns": 406662720,
+          "verify_ns": 16978486,
+          "proof_bytes": 730103,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 134300
+        },
+        "16": {
+          "prove_ns": 164791352,
+          "verify_ns": 7857635,
+          "proof_bytes": 263082,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 182216
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 7518592477,
+          "verify_ns": 7475053,
+          "proof_bytes": 259839,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2347416,
+          "base_prove_ns": 196154546,
+          "aggregation_ns": 7322437931,
+          "base_verify_ns": 106305787,
+          "base_proof_bytes_total": 3327328
+        },
+        "8": {
+          "prove_ns": 5398390482,
+          "verify_ns": 8183280,
+          "proof_bytes": 275810,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 5745200,
+          "base_prove_ns": 198222080,
+          "aggregation_ns": 5200168402,
+          "base_verify_ns": 106570284,
+          "base_proof_bytes_total": 3327328
+        },
+        "16": {
+          "prove_ns": 5611071651,
+          "verify_ns": 8105197,
+          "proof_bytes": 309883,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 10126156,
+          "base_prove_ns": 189249600,
+          "aggregation_ns": 5421822051,
+          "base_verify_ns": 105034014,
+          "base_proof_bytes_total": 3327328
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 415791673,
+        "verify_ns": 57534044,
+        "proof_bytes": 2957651,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 364935322,
+          "max": 415791673,
+          "points": 3,
+          "range": 50856351,
+          "range_over_reference": 0.12231209594233504
+        },
+        "verify_ns": {
+          "min": 57072128,
+          "max": 57708375,
+          "points": 3,
+          "range": 636247,
+          "range_over_reference": 0.011058617746390293
+        },
+        "proof_bytes": {
+          "min": 2957651,
+          "max": 2957651,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 34.049551647588885,
+          "verify_ns": 1.0315059174929861,
+          "proof_bytes": 1.177895104948267
+        },
+        "incremental": {
+          "prove_ns": 8.80517258815467,
+          "verify_ns": 0.18652572192678032,
+          "proof_bytes": 0.13735057833992495
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.3963315349992591,
+          "verify_ns": 0.13657366063126034,
+          "proof_bytes": 0.0889496428077552
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 5,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 808472859,
+          "verify_ns": 115856346,
+          "proof_bytes": 5915515,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 780676863,
+          "verify_ns": 115768575,
+          "proof_bytes": 5915515,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 1764173169,
+          "verify_ns": 73582216,
+          "proof_bytes": 3759918,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 115780
+        },
+        "32": {
+          "prove_ns": 255164061,
+          "verify_ns": 8099215,
+          "proof_bytes": 269851,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 322060
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 15155772272,
+          "verify_ns": 7691847,
+          "proof_bytes": 261408,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2443536,
+          "base_prove_ns": 402842957,
+          "aggregation_ns": 14752929315,
+          "base_verify_ns": 207890356,
+          "base_proof_bytes_total": 6653472
+        },
+        "8": {
+          "prove_ns": 10163124955,
+          "verify_ns": 8081314,
+          "proof_bytes": 292195,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 6343864,
+          "base_prove_ns": 412915293,
+          "aggregation_ns": 9750209662,
+          "base_verify_ns": 213670591,
+          "base_proof_bytes_total": 6653472
+        },
+        "32": {
+          "prove_ns": 12188332915,
+          "verify_ns": 8550085,
+          "proof_bytes": 330428,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 20144304,
+          "base_prove_ns": 392952652,
+          "aggregation_ns": 11795380263,
+          "base_verify_ns": 211550468,
+          "base_proof_bytes_total": 6653472
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 780676863,
+        "verify_ns": 115768575,
+        "proof_bytes": 5915515,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 780676863,
+          "max": 808472859,
+          "points": 2,
+          "range": 27795996,
+          "range_over_reference": 0.03560499525140916
+        },
+        "verify_ns": {
+          "min": 115768575,
+          "max": 115856346,
+          "points": 2,
+          "range": 87771,
+          "range_over_reference": 0.0007581591118315139
+        },
+        "proof_bytes": {
+          "min": 5915515,
+          "max": 5915515,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 32,
+      "ratios": {
+        "batch": {
+          "prove_ns": 47.766652040390596,
+          "verify_ns": 1.0556683579828416,
+          "proof_bytes": 1.224483140696162
+        },
+        "incremental": {
+          "prove_ns": 8.590864286067147,
+          "verify_ns": 0.1045340493686681,
+          "proof_bytes": 0.06952492049028729
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.3268497800990933,
+          "verify_ns": 0.06996039296501663,
+          "proof_bytes": 0.045617499068128474
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 5,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 1600875406,
+          "verify_ns": 232848075,
+          "proof_bytes": 11831499,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 1527150476,
+          "verify_ns": 235845575,
+          "proof_bytes": 11831499,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 1535742486,
+          "verify_ns": 233926348,
+          "proof_bytes": 11831499,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 1557735027,
+          "verify_ns": 234696620,
+          "proof_bytes": 11831499,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 3438436919,
+          "verify_ns": 146586141,
+          "proof_bytes": 7495221,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 137860
+        },
+        "4": {
+          "prove_ns": 1673763399,
+          "verify_ns": 55176779,
+          "proof_bytes": 2617283,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 168348
+        },
+        "8": {
+          "prove_ns": 962409811,
+          "verify_ns": 26187410,
+          "proof_bytes": 1218315,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 258288
+        },
+        "64": {
+          "prove_ns": 431184794,
+          "verify_ns": 8913819,
+          "proof_bytes": 281989,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 601204
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 30389143684,
+          "verify_ns": 7876432,
+          "proof_bytes": 260703,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2439656,
+          "base_prove_ns": 771720616,
+          "aggregation_ns": 29617423068,
+          "base_verify_ns": 415870541,
+          "base_proof_bytes_total": 13309630
+        },
+        "8": {
+          "prove_ns": 19906701014,
+          "verify_ns": 8337467,
+          "proof_bytes": 310981,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 11097912,
+          "base_prove_ns": 766962418,
+          "aggregation_ns": 19152847370,
+          "base_verify_ns": 427031547,
+          "base_proof_bytes_total": 13309630
+        },
+        "16": {
+          "prove_ns": 19093864192,
+          "verify_ns": 8304169,
+          "proof_bytes": 293123,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 11249256,
+          "base_prove_ns": 796035412,
+          "aggregation_ns": 18318503233,
+          "base_verify_ns": 417036230,
+          "base_proof_bytes_total": 13309630
+        }
+      },
+      "failures": [
+        {
+          "status": "failed",
+          "relation": "keccak",
+          "size": 5,
+          "n": 64,
+          "lane": "recursive",
+          "samples": 0,
+          "requested_samples": 3,
+          "exit_status": 101,
+          "attempt": "measured",
+          "error": "Running as unit: run-p190810-i190811.scope; invocation ID: 6493746e753e45aaac918e786d2c0089\n\nthread 'main' (190810) panicked at recursion/src/pcs/whir/uni/pcs.rs:339:14:\nWHIR parameters are valid for the committed arity: InvalidConfig(FoldedDomainExceedsCapacity { log_folded_domain_size: 25, max_log_domain_size: 24 })\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+          "aggregation_arity": 64
+        }
+      ],
+      "independent_whir": {
+        "prove_ns": 1557735027,
+        "verify_ns": 234696620,
+        "proof_bytes": 11831499,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 1527150476,
+          "max": 1600875406,
+          "points": 4,
+          "range": 73724930,
+          "range_over_reference": 0.047328286725364876
+        },
+        "verify_ns": {
+          "min": 232848075,
+          "max": 235845575,
+          "points": 4,
+          "range": 2997500,
+          "range_over_reference": 0.012771807280394579
+        },
+        "proof_bytes": {
+          "min": 11831499,
+          "max": 11831499,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 44.28232270176021,
+          "verify_ns": 0.9316061948307454,
+          "proof_bytes": 1.0394838096521495
+        },
+        "incremental": {
+          "prove_ns": 8.83806927388334,
+          "verify_ns": 0.053732446643779234,
+          "proof_bytes": 0.034782563449429975
+        },
+        "fan_in_8": {
+          "prove_ns": 20.684224938766757,
+          "verify_ns": 0.3183769223455088,
+          "proof_bytes": 0.25525500383726707
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.2768023999758208,
+          "verify_ns": 0.037980176280340124,
+          "proof_bytes": 0.023833750905105092
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 8,
+      "n": 8,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 1093725929,
+          "verify_ns": 32671339,
+          "proof_bytes": 1625766,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 1079085261,
+          "verify_ns": 31100967,
+          "proof_bytes": 1625766,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 2811261116,
+          "verify_ns": 44073242,
+          "proof_bytes": 1092139,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 7,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 626548
+        },
+        "8": {
+          "prove_ns": 778655139,
+          "verify_ns": 30018745,
+          "proof_bytes": 287461,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 746752
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 5414305758,
+          "verify_ns": 7793466,
+          "proof_bytes": 260670,
+          "samples": 3,
+          "num_layers": 3,
+          "peak_rss_kib": 2879808,
+          "base_prove_ns": 271250852,
+          "aggregation_ns": 5143054906,
+          "base_verify_ns": 60986292,
+          "base_proof_bytes_total": 1868760
+        },
+        "8": {
+          "prove_ns": 3759271427,
+          "verify_ns": 7932365,
+          "proof_bytes": 296922,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 7776872,
+          "base_prove_ns": 264226871,
+          "aggregation_ns": 3495044556,
+          "base_verify_ns": 63531658,
+          "base_proof_bytes_total": 1868760
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 1079085261,
+        "verify_ns": 31100967,
+        "proof_bytes": 1625766,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 8,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 1079085261,
+          "max": 1093725929,
+          "points": 2,
+          "range": 14640668,
+          "range_over_reference": 0.01356766562304107
+        },
+        "verify_ns": {
+          "min": 31100967,
+          "max": 32671339,
+          "points": 2,
+          "range": 1570372,
+          "range_over_reference": 0.050492706545105175
+        },
+        "proof_bytes": {
+          "min": 1625766,
+          "max": 1625766,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 8,
+      "ratios": {
+        "batch": {
+          "prove_ns": 4.827902929951638,
+          "verify_ns": 0.26424705629765666,
+          "proof_bytes": 1.03291229071074
+        },
+        "incremental": {
+          "prove_ns": 1.9259348507988256,
+          "verify_ns": 0.17682987786557658,
+          "proof_bytes": 0.2386784099826121
+        },
+        "fan_in_8": {
+          "prove_ns": 4.827902929951638,
+          "verify_ns": 0.26424705629765666,
+          "proof_bytes": 1.03291229071074
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.7215881516891556,
+          "verify_ns": 0.9652029469051557,
+          "proof_bytes": 0.17681572870880558
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 8,
+      "n": 16,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 2172837731,
+          "verify_ns": 62358110,
+          "proof_bytes": 3250751,
+          "samples": 5,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 2177305111,
+          "verify_ns": 63960062,
+          "proof_bytes": 3250751,
+          "samples": 5,
+          "warmup": 1
+        },
+        "16": {
+          "prove_ns": 2178108001,
+          "verify_ns": 64658739,
+          "proof_bytes": 3250751,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 5862198087,
+          "verify_ns": 67198454,
+          "proof_bytes": 2169265,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 15,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 666996
+        },
+        "4": {
+          "prove_ns": 2861675319,
+          "verify_ns": 65523399,
+          "proof_bytes": 828970,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 5,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 767660
+        },
+        "16": {
+          "prove_ns": 1032412692,
+          "verify_ns": 28981720,
+          "proof_bytes": 290916,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 1303608
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 11103732670,
+          "verify_ns": 8322935,
+          "proof_bytes": 260799,
+          "samples": 3,
+          "num_layers": 4,
+          "peak_rss_kib": 2949896,
+          "base_prove_ns": 533585495,
+          "aggregation_ns": 10567574194,
+          "base_verify_ns": 118395053,
+          "base_proof_bytes_total": 3735248
+        },
+        "8": {
+          "prove_ns": 7572647221,
+          "verify_ns": 8045175,
+          "proof_bytes": 275874,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8254480,
+          "base_prove_ns": 538769819,
+          "aggregation_ns": 7033022942,
+          "base_verify_ns": 118897057,
+          "base_proof_bytes_total": 3735248
+        },
+        "16": {
+          "prove_ns": 8073996097,
+          "verify_ns": 8493797,
+          "proof_bytes": 317052,
+          "samples": 3,
+          "num_layers": 1,
+          "peak_rss_kib": 13912524,
+          "base_prove_ns": 556001843,
+          "aggregation_ns": 7512780841,
+          "base_verify_ns": 119528274,
+          "base_proof_bytes_total": 3735248
+        }
+      },
+      "failures": [],
+      "independent_whir": {
+        "prove_ns": 2178108001,
+        "verify_ns": 64658739,
+        "proof_bytes": 3250751,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 16,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 2172837731,
+          "max": 2178108001,
+          "points": 3,
+          "range": 5270270,
+          "range_over_reference": 0.002419655038951395
+        },
+        "verify_ns": {
+          "min": 62358110,
+          "max": 64658739,
+          "points": 3,
+          "range": 2300629,
+          "range_over_reference": 0.03558109909938083
+        },
+        "proof_bytes": {
+          "min": 3250751,
+          "max": 3250751,
+          "points": 3,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 7.820512242404707,
+          "verify_ns": 0.2930742895866774,
+          "proof_bytes": 1.0898403662913005
+        },
+        "incremental": {
+          "prove_ns": 1.8941244402204043,
+          "verify_ns": 0.1238560488311234,
+          "proof_bytes": 0.12022459220058407
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.4739951790847859,
+          "verify_ns": 0.4482258770929634,
+          "proof_bytes": 0.08949193586343586
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 8,
+      "n": 32,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 4340028071,
+          "verify_ns": 127051298,
+          "proof_bytes": 6501547,
+          "samples": 5,
+          "warmup": 1
+        },
+        "32": {
+          "prove_ns": 4319009825,
+          "verify_ns": 123840759,
+          "proof_bytes": 6501547,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 11424957808,
+          "verify_ns": 105857409,
+          "proof_bytes": 4323691,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 31,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 720148
+        },
+        "32": {
+          "prove_ns": 1754636044,
+          "verify_ns": 28942885,
+          "proof_bytes": 297301,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 2393080
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 22117020290,
+          "verify_ns": 8854408,
+          "proof_bytes": 262112,
+          "samples": 1,
+          "num_layers": 5,
+          "peak_rss_kib": 2953836,
+          "base_prove_ns": 1093204882,
+          "aggregation_ns": 21023815408,
+          "base_verify_ns": 233819391,
+          "base_proof_bytes_total": 7468352
+        },
+        "8": {
+          "prove_ns": 14206005140,
+          "verify_ns": 8155570,
+          "proof_bytes": 292516,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 8103276,
+          "base_prove_ns": 1051630375,
+          "aggregation_ns": 13136497492,
+          "base_verify_ns": 231896370,
+          "base_proof_bytes_total": 7468352
+        },
+        "16": {
+          "prove_ns": 15248231286,
+          "verify_ns": 7939740,
+          "proof_bytes": 275714,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 15028452,
+          "base_prove_ns": 1079992268,
+          "aggregation_ns": 14179800382,
+          "base_verify_ns": 232319428,
+          "base_proof_bytes_total": 7468352
+        }
+      },
+      "failures": [
+        {
+          "status": "failed",
+          "relation": "keccak",
+          "size": 8,
+          "n": 32,
+          "lane": "recursive",
+          "samples": 0,
+          "requested_samples": 3,
+          "exit_status": 101,
+          "attempt": "measured",
+          "error": "Running as unit: run-p184260-i184261.scope; invocation ID: 19cf030b7ba3476684f8042511a3c10a\n\nthread 'main' (184260) panicked at recursion/src/pcs/whir/uni/pcs.rs:339:14:\nWHIR parameters are valid for the committed arity: InvalidConfig(FoldedDomainExceedsCapacity { log_folded_domain_size: 25, max_log_domain_size: 24 })\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+          "aggregation_arity": 32
+        }
+      ],
+      "independent_whir": {
+        "prove_ns": 4319009825,
+        "verify_ns": 123840759,
+        "proof_bytes": 6501547,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 32,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 4319009825,
+          "max": 4340028071,
+          "points": 2,
+          "range": 21018246,
+          "range_over_reference": 0.004866450147517319
+        },
+        "verify_ns": {
+          "min": 123840759,
+          "max": 127051298,
+          "points": 2,
+          "range": 3210539,
+          "range_over_reference": 0.025924736136347486
+        },
+        "proof_bytes": {
+          "min": 6501547,
+          "max": 6501547,
+          "points": 2,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 8.690253080199463,
+          "verify_ns": 0.27432441513691536,
+          "proof_bytes": 0.9273900861416544
+        },
+        "incremental": {
+          "prove_ns": 1.935851375706017,
+          "verify_ns": 0.08364466959511545,
+          "proof_bytes": 0.06062227851157726
+        },
+        "fan_in_8": null,
+        "warp_batch_over_independent": {
+          "prove_ns": 0.40625886837384073,
+          "verify_ns": 0.23371049429695437,
+          "proof_bytes": 0.04572773218435551
+        }
+      }
+    },
+    {
+      "relation": "keccak",
+      "size": 8,
+      "n": 64,
+      "independent_whir_runs": {
+        "2": {
+          "prove_ns": 8765650583,
+          "verify_ns": 252121034,
+          "proof_bytes": 13002648,
+          "samples": 3,
+          "warmup": 1
+        },
+        "4": {
+          "prove_ns": 8740218133,
+          "verify_ns": 247926603,
+          "proof_bytes": 13002648,
+          "samples": 5,
+          "warmup": 1
+        },
+        "8": {
+          "prove_ns": 8794446486,
+          "verify_ns": 251926037,
+          "proof_bytes": 13002648,
+          "samples": 5,
+          "warmup": 1
+        },
+        "64": {
+          "prove_ns": 8693682136,
+          "verify_ns": 250105846,
+          "proof_bytes": 13002648,
+          "samples": 5,
+          "warmup": 1
+        }
+      },
+      "warp": {
+        "2": {
+          "prove_ns": 24258173422,
+          "verify_ns": 185058386,
+          "proof_bytes": 8631007,
+          "samples": 3,
+          "warmup": 1,
+          "steps": 63,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 855940
+        },
+        "4": {
+          "prove_ns": 11496475482,
+          "verify_ns": 80399209,
+          "proof_bytes": 3003220,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 21,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 948500
+        },
+        "8": {
+          "prove_ns": 6953810599,
+          "verify_ns": 54097632,
+          "proof_bytes": 1389706,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 9,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 1236576
+        },
+        "64": {
+          "prove_ns": 2941854070,
+          "verify_ns": 29507282,
+          "proof_bytes": 309887,
+          "samples": 5,
+          "warmup": 1,
+          "steps": 1,
+          "s": 52,
+          "t": 75,
+          "peak_rss_kib": 4584152
+        }
+      },
+      "recursive": {
+        "2": {
+          "prove_ns": 43538435330,
+          "verify_ns": 7739933,
+          "proof_bytes": 260320,
+          "samples": 1,
+          "num_layers": 6,
+          "peak_rss_kib": 2982672,
+          "base_prove_ns": 2143916823,
+          "aggregation_ns": 41394518507,
+          "base_verify_ns": 462255546,
+          "base_proof_bytes_total": 14937152
+        },
+        "8": {
+          "prove_ns": 28014721307,
+          "verify_ns": 8550368,
+          "proof_bytes": 310853,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 10991380,
+          "base_prove_ns": 2160056362,
+          "aggregation_ns": 25860962572,
+          "base_verify_ns": 460860782,
+          "base_proof_bytes_total": 14937152
+        },
+        "16": {
+          "prove_ns": 28375938281,
+          "verify_ns": 7957485,
+          "proof_bytes": 292643,
+          "samples": 3,
+          "num_layers": 2,
+          "peak_rss_kib": 14451548,
+          "base_prove_ns": 2140110539,
+          "aggregation_ns": 26256472469,
+          "base_verify_ns": 461770040,
+          "base_proof_bytes_total": 14937152
+        }
+      },
+      "failures": [
+        {
+          "status": "failed",
+          "relation": "keccak",
+          "size": 8,
+          "n": 64,
+          "lane": "recursive",
+          "samples": 0,
+          "requested_samples": 3,
+          "exit_status": 101,
+          "attempt": "measured",
+          "error": "Running as unit: run-p183039-i183040.scope; invocation ID: b6b00cbdd2a54b4c93d095d82ab38e44\n\nthread 'main' (183039) panicked at recursion/src/pcs/whir/uni/pcs.rs:339:14:\nWHIR parameters are valid for the committed arity: InvalidConfig(FoldedDomainExceedsCapacity { log_folded_domain_size: 26, max_log_domain_size: 24 })\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+          "aggregation_arity": 64
+        }
+      ],
+      "independent_whir": {
+        "prove_ns": 8693682136,
+        "verify_ns": 250105846,
+        "proof_bytes": 13002648,
+        "samples": 5,
+        "warmup": 1
+      },
+      "independent_whir_reference_run_arity": 64,
+      "independent_whir_run_spread": {
+        "prove_ns": {
+          "min": 8693682136,
+          "max": 8794446486,
+          "points": 4,
+          "range": 100764350,
+          "range_over_reference": 0.011590526134230403
+        },
+        "verify_ns": {
+          "min": 247926603,
+          "max": 252121034,
+          "points": 4,
+          "range": 4194431,
+          "range_over_reference": 0.016770623586303535
+        },
+        "proof_bytes": {
+          "min": 13002648,
+          "max": 13002648,
+          "points": 4,
+          "range": 0,
+          "range_over_reference": 0.0
+        }
+      },
+      "recursive_batch_fan_in": 16,
+      "ratios": {
+        "batch": {
+          "prove_ns": 9.645596826289891,
+          "verify_ns": 0.26967868473958395,
+          "proof_bytes": 0.9443539096509372
+        },
+        "incremental": {
+          "prove_ns": 1.794794462575427,
+          "verify_ns": 0.041824275934190844,
+          "proof_bytes": 0.030161022925830092
+        },
+        "fan_in_8": {
+          "prove_ns": 4.028686273254076,
+          "verify_ns": 0.15805438581858813,
+          "proof_bytes": 0.22368256307449202
+        },
+        "warp_batch_over_independent": {
+          "prove_ns": 0.33838988175309104,
+          "verify_ns": 0.11797917750391168,
+          "proof_bytes": 0.023832607019739365
+        }
+      }
+    }
+  ],
+  "ratios_ranges": {
+    "batch": {
+      "prove_ns": {
+        "min": 2.4363189934201825,
+        "max": 1777.9135119870637,
+        "points": 36
+      },
+      "verify_ns": {
+        "min": 0.26424705629765666,
+        "max": 7.632180565831625,
+        "points": 36
+      },
+      "proof_bytes": {
+        "min": 0.9273900861416544,
+        "max": 5.095276857898729,
+        "points": 36
+      }
+    },
+    "incremental": {
+      "prove_ns": {
+        "min": 1.2888084484562894,
+        "max": 315.6142748823094,
+        "points": 36
+      },
+      "verify_ns": {
+        "min": 0.041824275934190844,
+        "max": 0.8864151335451456,
+        "points": 36
+      },
+      "proof_bytes": {
+        "min": 0.030161022925830092,
+        "max": 0.5658277461938404,
+        "points": 36
+      }
+    },
+    "fan_in_8": {
+      "prove_ns": {
+        "min": 2.246604974675185,
+        "max": 564.1710030159874,
+        "points": 18
+      },
+      "verify_ns": {
+        "min": 0.15805438581858813,
+        "max": 7.632180565831625,
+        "points": 18
+      },
+      "proof_bytes": {
+        "min": 0.22368256307449202,
+        "max": 5.054799638208345,
+        "points": 18
+      }
+    },
+    "warp_batch_over_independent": {
+      "prove_ns": {
+        "min": 0.18184350282864173,
+        "max": 1.250492508214529,
+        "points": 36
+      },
+      "verify_ns": {
+        "min": 0.037980176280340124,
+        "max": 2.043896236983233,
+        "points": 36
+      },
+      "proof_bytes": {
+        "min": 0.023832607019739365,
+        "max": 0.6193659956401544,
+        "points": 36
+      }
+    }
+  },
+  "warp_arity_2_increments": [
+    {
+      "relation": "boolean",
+      "size": 8,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 68851.42857142857,
+      "verify_ns_per_step": 1260472.1964285714
+    },
+    {
+      "relation": "boolean",
+      "size": 12,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 92701.89285714286,
+      "verify_ns_per_step": 1676270.875
+    },
+    {
+      "relation": "boolean",
+      "size": 16,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 116551.625,
+      "verify_ns_per_step": 2163789.1964285714
+    },
+    {
+      "relation": "fibonacci",
+      "size": 12,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 98761.75,
+      "verify_ns_per_step": 1779665.6964285714
+    },
+    {
+      "relation": "fibonacci",
+      "size": 16,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 122626.875,
+      "verify_ns_per_step": 2248426.4285714286
+    },
+    {
+      "relation": "poseidon2",
+      "size": 10,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 122728.21428571429,
+      "verify_ns_per_step": 2329906.7678571427
+    },
+    {
+      "relation": "poseidon2",
+      "size": 12,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 134624.82142857142,
+      "verify_ns_per_step": 2510501.339285714
+    },
+    {
+      "relation": "keccak",
+      "size": 5,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 116749.875,
+      "verify_ns_per_step": 2238922.964285714
+    },
+    {
+      "relation": "keccak",
+      "size": 8,
+      "arity": 2,
+      "n_low": 8,
+      "n_high": 64,
+      "steps_low": 7,
+      "steps_high": 63,
+      "proof_bytes_per_step": 134622.64285714287,
+      "verify_ns_per_step": 2517591.8571428573
+    }
+  ],
+  "warp_arity_2_increment_ranges": {
+    "proof_bytes_per_step": {
+      "min": 68851.42857142857,
+      "max": 134624.82142857142,
+      "points": 9
+    },
+    "verify_ns_per_step": {
+      "min": 1260472.1964285714,
+      "max": 2517591.8571428573,
+      "points": 9
+    }
+  },
+  "recursive_peak_rss_kib_ranges": {
+    "2": {
+      "min": 2257212,
+      "max": 2982672,
+      "points": 36
+    },
+    "8": {
+      "min": 1555008,
+      "max": 11097912,
+      "points": 36
+    },
+    "16": {
+      "min": 2780332,
+      "max": 15028452,
+      "points": 13
+    },
+    "32": {
+      "min": 5261112,
+      "max": 20144304,
+      "points": 8
+    },
+    "64": {
+      "min": 10793220,
+      "max": 20449540,
+      "points": 6
+    }
+  },
+  "independent_whir_spread_over_reference_ranges": {
+    "prove_ns": {
+      "min": 0.002419655038951395,
+      "max": 0.3965679673230418,
+      "points": 36
+    },
+    "verify_ns": {
+      "min": 0.0007581591118315139,
+      "max": 0.13988911398195347,
+      "points": 36
+    },
+    "proof_bytes": {
+      "min": 0.0,
+      "max": 0.0,
+      "points": 36
+    }
+  }
+}

@@ -12,6 +12,7 @@ use core::marker::PhantomData;
 use core::ops::Range;
 
 use p3_air::{AirBuilder, BaseAir, WindowAccess};
+use p3_matrix::Matrix;
 
 /// A column-restricted view over a trace window.
 ///
@@ -34,6 +35,51 @@ impl<W: WindowAccess<T>, T> WindowAccess<T> for SubSliced<W, T> {
     #[inline]
     fn next_slice(&self) -> &[T] {
         &self.window.next_slice()[self.range.clone()]
+    }
+}
+
+impl<W, T> Matrix<T> for SubSliced<W, T>
+where
+    W: WindowAccess<T> + Clone + Send + Sync,
+    T: Clone + Send + Sync,
+{
+    #[inline]
+    fn width(&self) -> usize {
+        self.column_range_len()
+    }
+
+    #[inline]
+    fn height(&self) -> usize {
+        2
+    }
+
+    #[inline]
+    unsafe fn row_unchecked(
+        &self,
+        r: usize,
+    ) -> impl IntoIterator<Item = T, IntoIter = impl Iterator<Item = T> + Send + Sync> {
+        let row = match r {
+            0 => self.current_slice(),
+            1 => self.next_slice(),
+            _ => unsafe { core::hint::unreachable_unchecked() },
+        };
+        row.iter().cloned()
+    }
+
+    #[inline]
+    unsafe fn row_slice_unchecked(&self, r: usize) -> impl core::ops::Deref<Target = [T]> {
+        match r {
+            0 => self.current_slice(),
+            1 => self.next_slice(),
+            _ => unsafe { core::hint::unreachable_unchecked() },
+        }
+    }
+}
+
+impl<W, T> SubSliced<W, T> {
+    #[inline]
+    fn column_range_len(&self) -> usize {
+        self.range.end - self.range.start
     }
 }
 
@@ -72,11 +118,13 @@ impl<AB: AirBuilder, SubAir: BaseAir<AB::F>, F> AirBuilder for SubAirBuilder<'_,
     type F = AB::F;
     type Expr = AB::Expr;
     type Var = AB::Var;
+    type M = SubSliced<AB::M, AB::Var>;
     type PreprocessedWindow = AB::PreprocessedWindow;
-    type MainWindow = SubSliced<AB::MainWindow, AB::Var>;
+    type MainWindow = SubSliced<AB::M, AB::Var>;
     type PublicVar = AB::PublicVar;
+    type PeriodicVar = AB::PeriodicVar;
 
-    fn main(&self) -> Self::MainWindow {
+    fn main(&self) -> Self::M {
         SubSliced {
             window: self.inner.main(),
             range: self.column_range.clone(),
@@ -84,7 +132,7 @@ impl<AB: AirBuilder, SubAir: BaseAir<AB::F>, F> AirBuilder for SubAirBuilder<'_,
         }
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
         self.inner.preprocessed()
     }
 
@@ -96,8 +144,7 @@ impl<AB: AirBuilder, SubAir: BaseAir<AB::F>, F> AirBuilder for SubAirBuilder<'_,
         self.inner.is_last_row()
     }
 
-    fn is_transition_window(&self, size: usize) -> Self::Expr {
-        assert!(size <= 2, "only two-row windows are supported, got {size}");
+    fn is_transition(&self) -> Self::Expr {
         self.inner.is_transition()
     }
 
@@ -107,5 +154,9 @@ impl<AB: AirBuilder, SubAir: BaseAir<AB::F>, F> AirBuilder for SubAirBuilder<'_,
 
     fn public_values(&self) -> &[Self::PublicVar] {
         self.inner.public_values()
+    }
+
+    fn periodic_values(&self) -> &[Self::PeriodicVar] {
+        self.inner.periodic_values()
     }
 }

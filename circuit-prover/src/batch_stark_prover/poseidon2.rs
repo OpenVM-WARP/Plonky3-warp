@@ -84,6 +84,30 @@ impl Poseidon2AirWrapperInner {
             Self::GoldilocksD2Width8(air) => air.width(),
         }
     }
+
+    pub fn preprocessed_width(&self) -> usize {
+        match self {
+            Self::BabyBearD1Width16Bus1(air) => {
+                BaseAir::<BabyBear>::preprocessed_width(air.as_ref())
+            }
+            Self::BabyBearD1Width16Bus5(air) => {
+                BaseAir::<BabyBear>::preprocessed_width(air.as_ref())
+            }
+            Self::BabyBearD4Width16(air) => BaseAir::<BabyBear>::preprocessed_width(air.as_ref()),
+            Self::BabyBearD4Width24(air) => BaseAir::<BabyBear>::preprocessed_width(air.as_ref()),
+            Self::KoalaBearD1Width16Bus1(air) => {
+                BaseAir::<KoalaBear>::preprocessed_width(air.as_ref())
+            }
+            Self::KoalaBearD1Width16Bus5(air) => {
+                BaseAir::<KoalaBear>::preprocessed_width(air.as_ref())
+            }
+            Self::KoalaBearD4Width16(air) => BaseAir::<KoalaBear>::preprocessed_width(air.as_ref()),
+            Self::KoalaBearD4Width24(air) => BaseAir::<KoalaBear>::preprocessed_width(air.as_ref()),
+            Self::GoldilocksD2Width8(air) => {
+                BaseAir::<Goldilocks>::preprocessed_width(air.as_ref())
+            }
+        }
+    }
 }
 
 impl Clone for Poseidon2AirWrapperInner {
@@ -517,6 +541,10 @@ where
     fn preprocessed_trace(&self) -> Option<RowMajorMatrix<Val<SC>>> {
         preprocessed_trace_inner!(&self.inner, SC)
     }
+
+    fn preprocessed_width(&self) -> usize {
+        self.inner.preprocessed_width()
+    }
 }
 
 impl<SC> Air<SymbolicAirBuilder<Val<SC>, SC::Challenge>> for Poseidon2AirWrapper<SC>
@@ -706,7 +734,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_folder_inner!(
@@ -727,7 +755,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_folder_inner!(
@@ -748,7 +776,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_verifier_inner!(
@@ -767,7 +795,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_verifier_inner!(
@@ -787,7 +815,7 @@ where
         let main = builder.main();
         let local_slice = main.current_slice();
         let next_slice = main.next_slice();
-        let preprocessed = *builder.preprocessed();
+        let preprocessed = builder.preprocessed();
         let next_preprocessed_slice = preprocessed.next_slice();
 
         eval_verifier_inner!(
@@ -1029,7 +1057,6 @@ impl Poseidon2Prover {
         let padded_rows = rows.next_power_of_two().max(min_height.next_power_of_two());
         let width = cfg.width();
         let width_ext = cfg.width_ext();
-        let rate_ext = cfg.rate_ext();
         // Must match `Poseidon2CircuitAir::preprocessed_trace`: first padded row is a sponge
         // chain boundary (`new_start` in preprocessed) with zero state. Duplicating the last real
         // row would leave non-zero capacity inputs and break compact D=1 constraints that assert
@@ -1042,8 +1069,8 @@ impl Poseidon2Prover {
             input_values: Val::<SC>::zero_vec(width),
             in_ctl: vec![false; width_ext],
             input_indices: vec![0; width_ext],
-            out_ctl: vec![false; rate_ext],
-            output_indices: vec![0; rate_ext],
+            out_ctl: vec![false; width_ext],
+            output_indices: vec![0; width_ext],
             mmcs_index_sum_idx: 0,
             mmcs_ctl_enabled: false,
         };
@@ -1531,7 +1558,7 @@ where
         let has_padding = trace_height > num_rows;
         let compact = poseidon2_uses_compact_d1_preprocessed(p2_cfg.d(), w_ext, r_ext);
         let tail = if compact {
-            poseidon2_d1_compact_preprocessed_header_cols(r_ext) + w_ext + r_ext + r_ext
+            poseidon2_d1_compact_preprocessed_header_cols(r_ext) + w_ext + w_ext + w_ext
         } else {
             poseidon2_preprocessed_row_width(w_ext, r_ext) - 4
         };
@@ -1608,9 +1635,10 @@ where
             } else {
                 row_start + w_ext * size_of::<Poseidon2PrepInputLimb<u8>>()
             };
-            for j in 0..r_ext {
+            let output_limbs = if compact { w_ext } else { r_ext };
+            for j in 0..output_limbs {
                 let (o0, ctl_off) = if compact {
-                    (out_base + j, out_base + r_ext + j)
+                    (out_base + j, out_base + w_ext + j)
                 } else {
                     let o = out_base + j * 2;
                     (o, o + 1)

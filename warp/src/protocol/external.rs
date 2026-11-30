@@ -61,6 +61,15 @@ pub trait ExternalCommittedCodeword<F: Field> {
 
     /// Underlying witness/message matched to `codeword`.
     fn witness(&self) -> &[F];
+
+    /// Optional explicit public instance for PESAT relations with `κ > 0`.
+    ///
+    /// When present, WARP binds these values before sampling the fresh
+    /// per-instance PESAT bundling point and uses them as the explicit
+    /// coordinates in `β = (τ, x)`. Instance-free relations return `None`.
+    fn explicit_instance(&self) -> Option<&[F]> {
+        None
+    }
 }
 
 /// Transcript binding for an external commitment.
@@ -194,7 +203,7 @@ where
 /// Fresh inputs may arrive from one PCS while the merged WARP accumulator uses
 /// another commitment format. This trait isolates the accumulator side so the
 /// same WARP algebra can use either Plonky3's local [`ExtensionMmcs`] or a
-/// backend supplied by the root proof compiler.
+/// backend supplied by the terminal root system.
 pub trait AccumulatorCommitmentBackend<F, EF, Challenger>
 where
     F: Field,
@@ -220,7 +229,7 @@ where
     /// is already available to the prover.
     ///
     /// The default implementation preserves existing backends. WHIR-backed
-    /// single-RS root compilers can override this to avoid decoding a systematic
+    /// single-RS root systems can override this to avoid decoding a systematic
     /// message from the same codeword again.
     fn commit_with_message(
         &self,

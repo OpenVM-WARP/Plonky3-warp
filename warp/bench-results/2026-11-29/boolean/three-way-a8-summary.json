@@ -1,0 +1,1028 @@
+[
+  {
+    "k": 8,
+    "n": 8,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 1299385,
+        "verify_ns": 1380884,
+        "proof_bytes": 82113,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 428419050,
+        "verify_ns": 7950542,
+        "proof_bytes": 257077,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 1287082,
+        "verify_ns": 1002268,
+        "proof_bytes": 50857,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17821
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0095588315274395,
+        "verify_ns": 1.3777592420390554,
+        "proof_bytes": 1.6145859960280788
+      },
+      "recursive_over_warp": {
+        "prove_ns": 332.86072682237807,
+        "verify_ns": 7.932550974390083,
+        "proof_bytes": 5.054899030615254
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 15,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 2113227,
+        "verify_ns": 2588661,
+        "proof_bytes": 153780,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 910560592,
+        "verify_ns": 8169217,
+        "proof_bytes": 276759,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 2373053,
+        "verify_ns": 2287647,
+        "proof_bytes": 122290,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17901
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.8905098200503739,
+        "verify_ns": 1.1315823638874354,
+        "proof_bytes": 1.2575026576171395
+      },
+      "recursive_over_warp": {
+        "prove_ns": 383.7084936577481,
+        "verify_ns": 3.5710129228853926,
+        "proof_bytes": 2.2631368059530623
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 22,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 3576451,
+        "verify_ns": 3787812,
+        "proof_bytes": 225514,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 1024811354,
+        "verify_ns": 7719554,
+        "proof_bytes": 278232,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 3840805,
+        "verify_ns": 3549769,
+        "proof_bytes": 193857,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17869
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9311722412358867,
+        "verify_ns": 1.0670587297370617,
+        "proof_bytes": 1.1633007835672686
+      },
+      "recursive_over_warp": {
+        "prove_ns": 266.822021425196,
+        "verify_ns": 2.1746637598108496,
+        "proof_bytes": 1.4352435042325014
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 29,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 4603677,
+        "verify_ns": 5007612,
+        "proof_bytes": 297162,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 1919417486,
+        "verify_ns": 8067079,
+        "proof_bytes": 294809,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 4908460,
+        "verify_ns": 4865146,
+        "proof_bytes": 265246,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17873
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9379065939215151,
+        "verify_ns": 1.0292829855465797,
+        "proof_bytes": 1.1203260369619146
+      },
+      "recursive_over_warp": {
+        "prove_ns": 391.0427070812434,
+        "verify_ns": 1.6581370836558655,
+        "proof_bytes": 1.1114550266545018
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 36,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 6042464,
+        "verify_ns": 6223015,
+        "proof_bytes": 368824,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 2124011327,
+        "verify_ns": 7912929,
+        "proof_bytes": 292057,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 6179059,
+        "verify_ns": 6135835,
+        "proof_bytes": 336774,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17922
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9778938831948359,
+        "verify_ns": 1.014208335132871,
+        "proof_bytes": 1.0951676792151412
+      },
+      "recursive_over_warp": {
+        "prove_ns": 343.7434934672092,
+        "verify_ns": 1.2896254544002568,
+        "proof_bytes": 0.8672195597047277
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 43,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 7132773,
+        "verify_ns": 7507241,
+        "proof_bytes": 440347,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 2253774427,
+        "verify_ns": 7901597,
+        "proof_bytes": 292248,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 7616353,
+        "verify_ns": 7689585,
+        "proof_bytes": 408358,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17851
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9365076697469248,
+        "verify_ns": 0.9762868867435629,
+        "proof_bytes": 1.078335676048957
+      },
+      "recursive_over_warp": {
+        "prove_ns": 295.91254856491025,
+        "verify_ns": 1.0275713188683135,
+        "proof_bytes": 0.7156661556771264
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 50,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 8445404,
+        "verify_ns": 8658849,
+        "proof_bytes": 512033,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 2388287539,
+        "verify_ns": 7998656,
+        "proof_bytes": 292121,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 9254296,
+        "verify_ns": 8777109,
+        "proof_bytes": 479948,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17903
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.912592810949639,
+        "verify_ns": 0.9865263152138136,
+        "proof_bytes": 1.0668509921908207
+      },
+      "recursive_over_warp": {
+        "prove_ns": 258.0733898072852,
+        "verify_ns": 0.9113087236355387,
+        "proof_bytes": 0.6086513538966721
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 57,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 9687940,
+        "verify_ns": 9866517,
+        "proof_bytes": 583813,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4192355188,
+        "verify_ns": 8236128,
+        "proof_bytes": 310618,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 10333504,
+        "verify_ns": 10072557,
+        "proof_bytes": 551468,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17835
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9375270963266671,
+        "verify_ns": 0.9795444195550346,
+        "proof_bytes": 1.058652541942597
+      },
+      "recursive_over_warp": {
+        "prove_ns": 405.70509170945303,
+        "verify_ns": 0.8176799595177272,
+        "proof_bytes": 0.5632566168843886
+      }
+    }
+  },
+  {
+    "k": 8,
+    "n": 64,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 10728952,
+        "verify_ns": 11085205,
+        "proof_bytes": 655588,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4410945386,
+        "verify_ns": 8266126,
+        "proof_bytes": 310330,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 11532485,
+        "verify_ns": 11241468,
+        "proof_bytes": 622979,
+        "samples": 15,
+        "terminal_root_proof_bytes": 17893
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9303243836866035,
+        "verify_ns": 0.9860994133506407,
+        "proof_bytes": 1.0523436584539767
+      },
+      "recursive_over_warp": {
+        "prove_ns": 382.48004536749886,
+        "verify_ns": 0.7353244255999305,
+        "proof_bytes": 0.49813878156406555
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 8,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 9275528,
+        "verify_ns": 5488979,
+        "proof_bytes": 362544,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 960027017,
+        "verify_ns": 7833725,
+        "proof_bytes": 277367,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 6233045,
+        "verify_ns": 2075544,
+        "proof_bytes": 109084,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63499
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.4881214558855262,
+        "verify_ns": 2.6445977536491636,
+        "proof_bytes": 3.3235304902643836
+      },
+      "recursive_over_warp": {
+        "prove_ns": 154.02215401942388,
+        "verify_ns": 3.774299653488435,
+        "proof_bytes": 2.5426918704851307
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 15,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 17151395,
+        "verify_ns": 10287975,
+        "proof_bytes": 680015,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 2000427833,
+        "verify_ns": 8072840,
+        "proof_bytes": 291927,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 11109292,
+        "verify_ns": 3779445,
+        "proof_bytes": 204449,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63263
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.5438783137575285,
+        "verify_ns": 2.7220861793199793,
+        "proof_bytes": 3.3260862122094017
+      },
+      "recursive_over_warp": {
+        "prove_ns": 180.06798570061892,
+        "verify_ns": 2.1359855746015617,
+        "proof_bytes": 1.427871987635058
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 22,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 24280330,
+        "verify_ns": 15079959,
+        "proof_bytes": 997443,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 2276853690,
+        "verify_ns": 8091626,
+        "proof_bytes": 292664,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 16027561,
+        "verify_ns": 5399304,
+        "proof_bytes": 300098,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63444
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.5149110959552736,
+        "verify_ns": 2.7929449795751453,
+        "proof_bytes": 3.3237242500783077
+      },
+      "recursive_over_warp": {
+        "prove_ns": 142.05865072046834,
+        "verify_ns": 1.4986424176153075,
+        "proof_bytes": 0.9752280921565621
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 29,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 32554603,
+        "verify_ns": 19869558,
+        "proof_bytes": 1315133,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4297054168,
+        "verify_ns": 8400296,
+        "proof_bytes": 310298,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 20014961,
+        "verify_ns": 7210244,
+        "proof_bytes": 395523,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63401
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.6265134366237337,
+        "verify_ns": 2.755740027660645,
+        "proof_bytes": 3.325048100868976
+      },
+      "recursive_over_warp": {
+        "prove_ns": 214.69210796863408,
+        "verify_ns": 1.1650501702854994,
+        "proof_bytes": 0.7845258050732827
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 36,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 41173984,
+        "verify_ns": 24674216,
+        "proof_bytes": 1632530,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4589224662,
+        "verify_ns": 8401935,
+        "proof_bytes": 310842,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 24637635,
+        "verify_ns": 8878406,
+        "proof_bytes": 491077,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63454
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.671182481597767,
+        "verify_ns": 2.7791267937059874,
+        "proof_bytes": 3.324387010591007
+      },
+      "recursive_over_warp": {
+        "prove_ns": 186.26887937904755,
+        "verify_ns": 0.9463337225173077,
+        "proof_bytes": 0.6329801640068665
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 43,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 46944681,
+        "verify_ns": 29481039,
+        "proof_bytes": 1950323,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4760943508,
+        "verify_ns": 8217555,
+        "proof_bytes": 311066,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 29949719,
+        "verify_ns": 10646853,
+        "proof_bytes": 586665,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63469
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.5674497981099589,
+        "verify_ns": 2.7689908933653915,
+        "proof_bytes": 3.324423648930821
+      },
+      "recursive_over_warp": {
+        "prove_ns": 158.96454681260948,
+        "verify_ns": 0.7718294786262194,
+        "proof_bytes": 0.5302276426921667
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 50,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 57490717,
+        "verify_ns": 34275377,
+        "proof_bytes": 2267592,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4996292811,
+        "verify_ns": 8335054,
+        "proof_bytes": 309978,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 33628710,
+        "verify_ns": 12365593,
+        "proof_bytes": 682465,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63543
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.7095724754235295,
+        "verify_ns": 2.7718344765188374,
+        "proof_bytes": 3.322649513161847
+      },
+      "recursive_over_warp": {
+        "prove_ns": 148.5722411296776,
+        "verify_ns": 0.6740521057097707,
+        "proof_bytes": 0.4542035122680284
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 57,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 57756554,
+        "verify_ns": 39090666,
+        "proof_bytes": 2585361,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 9164927441,
+        "verify_ns": 8643103,
+        "proof_bytes": 328571,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 37890123,
+        "verify_ns": 14230939,
+        "proof_bytes": 778051,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63470
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.524316878042333,
+        "verify_ns": 2.7468788953420433,
+        "proof_bytes": 3.3228682952659914
+      },
+      "recursive_over_warp": {
+        "prove_ns": 241.8817020203392,
+        "verify_ns": 0.6073459383108872,
+        "proof_bytes": 0.422300080585977
+      }
+    }
+  },
+  {
+    "k": 12,
+    "n": 64,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 72281264,
+        "verify_ns": 43862851,
+        "proof_bytes": 2902663,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 9420957427,
+        "verify_ns": 8550910,
+        "proof_bytes": 328059,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 46958998,
+        "verify_ns": 15976141,
+        "proof_bytes": 873381,
+        "samples": 15,
+        "terminal_root_proof_bytes": 63290
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.5392420426006534,
+        "verify_ns": 2.7455222759989413,
+        "proof_bytes": 3.323478527698679
+      },
+      "recursive_over_warp": {
+        "prove_ns": 200.62092097876535,
+        "verify_ns": 0.5352300032905318,
+        "proof_bytes": 0.37561957496212994
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 8,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 55397660,
+        "verify_ns": 8135633,
+        "proof_bytes": 541834,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 1055075159,
+        "verify_ns": 8100854,
+        "proof_bytes": 276823,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 50632818,
+        "verify_ns": 3899459,
+        "proof_bytes": 143729,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85640
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0941058030781539,
+        "verify_ns": 2.0863491576652042,
+        "proof_bytes": 3.7698307230969395
+      },
+      "recursive_over_warp": {
+        "prove_ns": 20.837772825521977,
+        "verify_ns": 2.0774302281419037,
+        "proof_bytes": 1.926006581831085
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 15,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 103121204,
+        "verify_ns": 15235401,
+        "proof_bytes": 1016178,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 2233950102,
+        "verify_ns": 8010879,
+        "proof_bytes": 290488,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 103180218,
+        "verify_ns": 5999119,
+        "proof_bytes": 263361,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85703
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 0.9994280492797564,
+        "verify_ns": 2.539606398872901,
+        "proof_bytes": 3.858498410926447
+      },
+      "recursive_over_warp": {
+        "prove_ns": 21.65095349963304,
+        "verify_ns": 1.3353425728011064,
+        "proof_bytes": 1.1030031022057176
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 22,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 167217159,
+        "verify_ns": 22341472,
+        "proof_bytes": 1490899,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 3424834303,
+        "verify_ns": 7962945,
+        "proof_bytes": 296537,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 151904588,
+        "verify_ns": 8171221,
+        "proof_bytes": 383007,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85786
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.1008038743372255,
+        "verify_ns": 2.7341656773204397,
+        "proof_bytes": 3.892615539663766
+      },
+      "recursive_over_warp": {
+        "prove_ns": 22.545956959509347,
+        "verify_ns": 0.9745110308483885,
+        "proof_bytes": 0.7742338912865823
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 29,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 212930235,
+        "verify_ns": 29457974,
+        "proof_bytes": 1965186,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 4691353416,
+        "verify_ns": 8315751,
+        "proof_bytes": 311226,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 203092335,
+        "verify_ns": 10335778,
+        "proof_bytes": 502853,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85758
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0484405282946794,
+        "verify_ns": 2.8500973995377996,
+        "proof_bytes": 3.908072538097615
+      },
+      "recursive_over_warp": {
+        "prove_ns": 23.099608441647984,
+        "verify_ns": 0.8045597535086376,
+        "proof_bytes": 0.6189204399695338
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 36,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 264393708,
+        "verify_ns": 36538415,
+        "proof_bytes": 2439444,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 6959742192,
+        "verify_ns": 8269269,
+        "proof_bytes": 316955,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 255200030,
+        "verify_ns": 12540544,
+        "proof_bytes": 622249,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85632
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0360253797775807,
+        "verify_ns": 2.9136228061557774,
+        "proof_bytes": 3.9203662842366964
+      },
+      "recursive_over_warp": {
+        "prove_ns": 27.27171384736906,
+        "verify_ns": 0.6594027340440733,
+        "proof_bytes": 0.5093700431820702
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 43,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 315571816,
+        "verify_ns": 43639577,
+        "proof_bytes": 2913712,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 7389924192,
+        "verify_ns": 8328594,
+        "proof_bytes": 317883,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 300831928,
+        "verify_ns": 14634884,
+        "proof_bytes": 741783,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85745
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0489970865060574,
+        "verify_ns": 2.9818874546597023,
+        "proof_bytes": 3.9279843296489676
+      },
+      "recursive_over_warp": {
+        "prove_ns": 24.56495971398355,
+        "verify_ns": 0.5690919039740937,
+        "proof_bytes": 0.4285390740957935
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 50,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 356682006,
+        "verify_ns": 50771748,
+        "proof_bytes": 3388233,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 9737037731,
+        "verify_ns": 8523432,
+        "proof_bytes": 330075,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 352181860,
+        "verify_ns": 16777969,
+        "proof_bytes": 861527,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85698
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0127779040067537,
+        "verify_ns": 3.026096186016317,
+        "proof_bytes": 3.9328227670171683
+      },
+      "recursive_over_warp": {
+        "prove_ns": 27.64775485881073,
+        "verify_ns": 0.5080133358215169,
+        "proof_bytes": 0.3831278648260589
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 57,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 433071684,
+        "verify_ns": 58034294,
+        "proof_bytes": 3862664,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 10094518072,
+        "verify_ns": 8507350,
+        "proof_bytes": 329595,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 398419084,
+        "verify_ns": 20031423,
+        "proof_bytes": 981159,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85704
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0869752514164206,
+        "verify_ns": 2.897162822631223,
+        "proof_bytes": 3.936837964081255
+      },
+      "recursive_over_warp": {
+        "prove_ns": 25.336432107253177,
+        "verify_ns": 0.42470023223013165,
+        "proof_bytes": 0.33592414685081623
+      }
+    }
+  },
+  {
+    "k": 16,
+    "n": 64,
+    "arity": 8,
+    "lanes": {
+      "independent_whir_boolean": {
+        "prove_ns": 458709552,
+        "verify_ns": 65017376,
+        "proof_bytes": 4336870,
+        "samples": 15
+      },
+      "recursive_stark_whir_upstream": {
+        "prove_ns": 10292531367,
+        "verify_ns": 8602774,
+        "proof_bytes": 329308,
+        "samples": 3
+      },
+      "warp_terminal": {
+        "prove_ns": 455218136,
+        "verify_ns": 21873432,
+        "proof_bytes": 1100740,
+        "samples": 15,
+        "terminal_root_proof_bytes": 85624
+      }
+    },
+    "ratios": {
+      "indep_over_warp": {
+        "prove_ns": 1.0076697647213246,
+        "verify_ns": 2.972435967067262,
+        "proof_bytes": 3.9399585733234006
+      },
+      "recursive_over_warp": {
+        "prove_ns": 22.610108326176178,
+        "verify_ns": 0.393297860162045,
+        "proof_bytes": 0.29916964950851244
+      }
+    }
+  }
+]

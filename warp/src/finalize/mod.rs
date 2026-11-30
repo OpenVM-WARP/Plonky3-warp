@@ -28,26 +28,13 @@
 //! - [`witness::WitnessFinalizer`]: bundles `acc.w` into the proof so any
 //!   third party can re-run the four decider checks. Linear-size in `n`,
 //!   not succinct, but transmissible.
-//! - [`whir::WhirAccumulatorOpeningProtocol`]: fail-closed precommitted
-//!   multilinear opening layer for the accumulator claim `f_hat(α) = µ`.
-//! - [`whir::WhirBooleanPesatProtocol`]: WHIR-native sumcheck plus
-//!   systematic-RS openings for the Boolean PESAT decider claim
-//!   `Pb(β, w) = η`.
-//! - [`whir::WhirPrecommittedBooleanWarpFinalizerProtocol`]: composed finalizer
-//!   proof for both decider claims, using a caller-provided backend that opens
-//!   the accumulator's existing commitment `rt`. Creating a fresh unrelated
-//!   WHIR commitment is not a sound WARP finalizer.
+//!
+//! The compact, witness-free root proof lives in [`crate::terminal`].
 
 pub mod local;
-pub mod whir;
 pub mod witness;
 
 pub use local::LocalDeciderFinalizer;
-pub use whir::{
-    AccumulatorPointOpeningBackend, PrecommittedAccumulatorPcs, WhirAccumulatorOpeningProof,
-    WhirAccumulatorOpeningProtocol, WhirBooleanPesatProtocol, WhirBooleanWarpFinalizerProtocol,
-    WhirPesatProof, WhirPrecommittedBooleanWarpFinalizerProtocol, WhirWarpFinalizerProof,
-};
 pub use witness::{WitnessFinalizer, WitnessProof};
 
 use p3_commit::Mmcs;

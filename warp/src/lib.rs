@@ -17,6 +17,12 @@
 //! multilinear-constraint batching § 8.2). The
 //! [`decider`](protocol::WarpDecider) re-checks `f̂(α) == µ`,
 //! `Pb(β, w) == η`, and `f == C(w)`.
+//!
+//! Three finalizers turn the last accumulator into a verdict:
+//! [`LocalDeciderFinalizer`] (local decider, no transmissible proof),
+//! [`WitnessFinalizer`] (witness-carrying fallback), and the compact
+//! [`terminal`] lane, whose Merkle-authenticated shift openings and
+//! terminal-only WHIR root proof avoid shipping the witness.
 
 #![no_std]
 
@@ -29,10 +35,9 @@ pub mod finalize;
 pub mod protocol;
 pub mod relation;
 pub mod root;
-pub mod root_iop;
 pub mod sumcheck;
+pub mod terminal;
 pub mod transcript;
-pub mod whir_compiler;
 
 pub use accumulator::{
     Accumulator, AccumulatorInstance, AccumulatorWitness, WarpProof, WarpProofCommitted,
@@ -41,11 +46,7 @@ pub use accumulator::{
 pub use code::{ReedSolomonCode, ReedSolomonEncoding};
 pub use error::{DeciderError, FinalizerError, VerifierError, WarpError};
 pub use finalize::{
-    AccumulatorFinalizer, AccumulatorPointOpeningBackend, Finalizer, LocalDeciderFinalizer,
-    PrecommittedAccumulatorPcs, WhirAccumulatorOpeningProof, WhirAccumulatorOpeningProtocol,
-    WhirBooleanPesatProtocol, WhirBooleanWarpFinalizerProtocol, WhirPesatProof,
-    WhirPrecommittedBooleanWarpFinalizerProtocol, WhirWarpFinalizerProof, WitnessFinalizer,
-    WitnessProof,
+    AccumulatorFinalizer, Finalizer, LocalDeciderFinalizer, WitnessFinalizer, WitnessProof,
 };
 pub use protocol::{
     AccumulatorBatchOpeningBackend, AccumulatorCommitmentBackend, CommittedCodeword,
@@ -54,26 +55,19 @@ pub use protocol::{
     ExternalCommittedCodeword, MmcsExternalOpeningVerifier, WarpDecider, WarpParams, WarpProver,
     WarpVerifier,
 };
-pub use relation::{BooleanPesat, BundledPesat, PesatShape};
+pub use relation::{AirPesat, AirPesatError, BooleanPesat, BundledPesat, PesatShape};
 pub use root::{
     WarpExternalRootClaim, WarpExternalRootProof, WarpExternalRootProofBatched,
     WarpExternalRootReceipt, WarpExternalRootStep, WarpExternalRootStepBatched, WarpRootClaim,
     WarpRootProof, WarpRootProver, WarpRootReceipt, WarpRootStep, WarpRootVerifier,
     WitnessRootProof,
 };
-pub use root_iop::{
-    RootIopBoundAccumulatorProverData, RootIopBoundCommitment, RootIopBoundCommittedCodeword,
-    RootIopBoundProofSystem, RootIopBoundProver, RootIopBoundTranscript, RootIopBoundVerifier,
-    RootIopCommitment, RootIopCommittedCodeword, RootIopError, RootIopOpeningClaim,
-    RootIopOpeningPoint, RootIopOpeningProof, RootIopOpeningValue, RootIopOracleField,
-    RootIopOracleValues, RootIopProofSystem, RootIopProver, RootIopTranscript, RootIopVerifier,
-    RootIopWarpFinalizerProof, RootIopWarpRootProof, WitnessRootIopBoundProof, WitnessRootIopProof,
-};
-pub use whir_compiler::{
-    NativeWarpWhirClaimCompileError, NativeWarpWhirCompiler, NativeWarpWhirEvalClaim,
-    NativeWarpWhirLinearOpeningProof, NativeWarpWhirLinearOpeningProofSystem,
-    NativeWarpWhirOracleStatement, NativeWarpWhirRootBaseProverData, NativeWarpWhirRootCommitment,
-    NativeWarpWhirRootOracleProverData, NativeWarpWhirRootProof, NativeWarpWhirRootProofError,
-    NativeWarpWhirRootProofSystem, NativeWarpWhirRootProverData, NativeWarpWhirRootReductionError,
-    eval_claims_from_parts,
+pub use terminal::{
+    AirRowReduction, AirTerminalFinalizer, AirTerminalProof, BooleanTerminalFinalizer,
+    BooleanTerminalProof, MleWeightDelegation, MleWeightProof, RootClaim, RootClaimPoint,
+    RootLinearOpeningProof, TerminalAccumulator, TerminalFinalizer, TerminalRootError,
+    TerminalRootSystem, WarpTerminalConfig, WarpTerminalProof, WarpTerminalStep,
+    WarpTerminalSystem, WhirLeafAccumulatorBackend, WhirLeafError, WhirLeafOpening,
+    air_row_reduction_prove, air_row_reduction_verify, eval_delegated_summand,
+    next_row_weight_eval, prove_mle_weight, verify_mle_weight,
 };

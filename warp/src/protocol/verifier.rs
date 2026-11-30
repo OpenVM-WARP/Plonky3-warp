@@ -26,7 +26,7 @@ use crate::code::ReedSolomonCode;
 use crate::error::VerifierError;
 use crate::relation::BundledPesat;
 use crate::sumcheck::verify_sumcheck;
-use crate::transcript::{bind_protocol, sample_indices};
+use crate::transcript::{bind_step, sample_indices};
 
 use super::WarpParams;
 use super::prover::boolean_point;
@@ -68,11 +68,6 @@ where
         params: WarpParams,
     ) -> Self {
         assert_eq!(
-            pesat.shape().explicit_len,
-            0,
-            "p3-warp v1 supports instance-free PESAT only (κ = 0)"
-        );
-        assert_eq!(
             code.msg_len(),
             pesat.shape().witness_len(),
             "RS message length must equal PESAT witness length"
@@ -99,7 +94,6 @@ where
     /// - `new_instance` — verifier-visible part of the new accumulator
     ///   produced by the prover.
     /// - `proof` — the prover's transcript record.
-    #[instrument(skip_all, name = "warp::verify")]
     pub fn verify<Challenger>(
         &self,
         challenger: &mut Challenger,
@@ -112,6 +106,38 @@ where
         Challenger:
             FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<MT::Commitment>,
     {
+        let ext_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
+        self.verify_with_accumulator_backend(
+            challenger,
+            &ext_mmcs,
+            num_fresh,
+            prior_instances,
+            new_instance,
+            proof,
+        )
+    }
+
+    /// Verify one accumulation step produced by
+    /// [`WarpProver::prove_with_accumulator_backend`](crate::protocol::WarpProver::prove_with_accumulator_backend).
+    ///
+    /// The stacked fresh root `rt_0` is opened and checked with this
+    /// verifier's `Mmcs`. Every shift-query opening of a prior accumulator is
+    /// authenticated by `acc_backend` against that accumulator's `rt`.
+    #[instrument(skip_all, name = "warp::verify")]
+    pub fn verify_with_accumulator_backend<Challenger, AccBackend>(
+        &self,
+        challenger: &mut Challenger,
+        acc_backend: &AccBackend,
+        num_fresh: usize,
+        prior_instances: &[AccumulatorInstance<EF, AccBackend::Commitment>],
+        new_instance: &AccumulatorInstance<EF, AccBackend::Commitment>,
+        proof: &WarpProof<F, EF, MT::Commitment, MT::Proof, AccBackend::Proof>,
+    ) -> Result<(), VerifierError>
+    where
+        Challenger:
+            FieldChallenger<F> + GrindingChallenger<Witness = F> + CanObserve<MT::Commitment>,
+        AccBackend: AccumulatorCommitmentBackend<F, EF, Challenger>,
+    {
         let l1 = num_fresh;
         let l2 = prior_instances.len();
         let l = l1 + l2;
@@ -121,6 +147,7 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -147,6 +174,8 @@ where
                 field: "mu_fresh count",
             });
         }
+        let fresh_explicit_instances =
+            validate_fresh_explicit_instances(&proof.fresh_explicit_instances, l1, explicit_len)?;
         if proof.fresh_shift_answers.len() != self.params.num_shift_queries
             || proof.fresh_merkle_proofs.len() != self.params.num_shift_queries
         {
@@ -179,7 +208,7 @@ where
         }
 
         // ---------- 1. Bind protocol parameters into the transcript. ----------
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -188,6 +217,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         // ---------- 2. Replay observe/sample of rt_0, fresh µ_i, prior accs. ----------
@@ -195,8 +225,9 @@ where
         for &mu_i in &proof.mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for inst in prior_instances {
-            challenger.observe(inst.rt.clone());
+            acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
                 challenger.observe_algebra_element(a);
             }
@@ -218,7 +249,11 @@ where
             .collect();
 
         let mut all_alphas: Vec<Vec<EF>> = (0..l1).map(|_| vec![EF::ZERO; log_n]).collect();
-        let mut all_betas: Vec<Vec<EF>> = fresh_taus.clone();
+        let mut all_betas: Vec<Vec<EF>> = fresh_taus
+            .iter()
+            .zip(fresh_explicit_instances.iter())
+            .map(|(tau, explicit)| fresh_beta(tau, explicit))
+            .collect();
         let mut all_mus: Vec<EF> = proof.mu_fresh.clone();
         let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
         for inst in prior_instances {
@@ -251,7 +286,7 @@ where
         let gamma = gamma_pt.as_slice().to_vec();
 
         // ---------- 6. Read merged commitment + ν₀ + η. ----------
-        challenger.observe(new_instance.rt.clone());
+        acc_backend.observe_commitment(challenger, &new_instance.rt);
         challenger.observe_algebra_element(proof.nu_0);
         challenger.observe_algebra_element(proof.eta);
 
@@ -294,12 +329,18 @@ where
         zetas.push(zeta_0);
         nus.push(proof.nu_0);
 
-        for k in 0..self.params.num_ood {
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
+        for _ in 0..self.params.num_ood {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
-            challenger.observe_algebra_element(proof.nu_ood[k]);
             zetas.push(zeta_k);
+        }
+        for k in 0..self.params.num_ood {
+            challenger.observe_algebra_element(proof.nu_ood[k]);
             nus.push(proof.nu_ood[k]);
         }
 
@@ -334,12 +375,7 @@ where
                 })?;
         }
 
-        // Verify each prior acc rt opening (one per shift index, each leaf is Vec<EF> of length 1).
-        let ext_mmcs = ExtensionMmcs::<F, EF, MT>::new(self.mmcs.clone());
-        let acc_dims = vec![Dimensions {
-            height: 1usize << log_n,
-            width: 1,
-        }];
+        // Verify each prior acc rt opening (one per shift index).
         for (j, inst) in prior_instances.iter().enumerate() {
             for (k_idx, &x_k) in shift_indices.iter().enumerate() {
                 let leaf = &proof.acc_shift_answers[j][k_idx];
@@ -349,17 +385,17 @@ where
                         reason: format!("expected single-element leaf, got {}", leaf.len()),
                     });
                 }
-                let opened = vec![leaf.clone()];
-                ext_mmcs
-                    .verify_batch(
+                acc_backend
+                    .verify_opening(
                         &inst.rt,
-                        &acc_dims,
+                        log_n,
                         x_k,
-                        BatchOpeningRef::new(&opened, &proof.acc_merkle_proofs[j][k_idx]),
+                        leaf[0],
+                        &proof.acc_merkle_proofs[j][k_idx],
                     )
-                    .map_err(|_| VerifierError::MerkleProof {
+                    .map_err(|err| VerifierError::MerkleProof {
                         index: x_k,
-                        reason: format!("prior acc {j} opening failed"),
+                        reason: format!("prior acc {j} opening failed: {err:?}"),
                     })?;
             }
         }
@@ -450,6 +486,7 @@ where
     {
         let external_proof = WarpProofExternal {
             mu_fresh: proof.mu_fresh.clone(),
+            fresh_explicit_instances: proof.fresh_explicit_instances.clone(),
             twin_constraint_sumcheck: proof.twin_constraint_sumcheck.clone(),
             nu_0: proof.nu_0,
             eta: proof.eta,
@@ -537,6 +574,7 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -563,6 +601,8 @@ where
                 field: "mu_fresh count",
             });
         }
+        let fresh_explicit_instances =
+            validate_fresh_explicit_instances(&proof.fresh_explicit_instances, l1, explicit_len)?;
         if proof.fresh_shift_answers.len() != self.params.num_shift_queries
             || proof.fresh_opening_proofs.len() != self.params.num_shift_queries
         {
@@ -595,7 +635,7 @@ where
         }
 
         // ---------- 1. Bind protocol parameters. ----------
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -604,6 +644,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         // ---------- 2. VARIANT: observe each fresh commitment individually. ----------
@@ -613,6 +654,7 @@ where
         for &mu_i in &proof.mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for inst in prior_instances {
             acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
@@ -636,7 +678,11 @@ where
             .collect();
 
         let mut all_alphas: Vec<Vec<EF>> = (0..l1).map(|_| vec![EF::ZERO; log_n]).collect();
-        let mut all_betas: Vec<Vec<EF>> = fresh_taus.clone();
+        let mut all_betas: Vec<Vec<EF>> = fresh_taus
+            .iter()
+            .zip(fresh_explicit_instances.iter())
+            .map(|(tau, explicit)| fresh_beta(tau, explicit))
+            .collect();
         let mut all_mus: Vec<EF> = proof.mu_fresh.clone();
         let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
         for inst in prior_instances {
@@ -709,12 +755,18 @@ where
         zetas.push(zeta_0);
         nus.push(proof.nu_0);
 
-        for k in 0..self.params.num_ood {
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
+        for _ in 0..self.params.num_ood {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
-            challenger.observe_algebra_element(proof.nu_ood[k]);
             zetas.push(zeta_k);
+        }
+        for k in 0..self.params.num_ood {
+            challenger.observe_algebra_element(proof.nu_ood[k]);
             nus.push(proof.nu_ood[k]);
         }
 
@@ -874,6 +926,7 @@ where
         let log_l = l.trailing_zeros() as usize;
         let shape = self.pesat.shape();
         let log_constraints = shape.log_constraints;
+        let explicit_len = shape.explicit_len;
         let log_n = self.code.log_codeword_len();
         let log_h = log_n - self.code.log_inv_rate();
         let beta_len = shape.beta_len();
@@ -900,6 +953,8 @@ where
                 field: "mu_fresh count",
             });
         }
+        let fresh_explicit_instances =
+            validate_fresh_explicit_instances(&proof.fresh_explicit_instances, l1, explicit_len)?;
         if proof.fresh_shift_answers.len() != self.params.num_shift_queries {
             return Err(VerifierError::ShiftQueryCount {
                 expected: self.params.num_shift_queries,
@@ -962,7 +1017,7 @@ where
             return Err(VerifierError::AccumulatorMismatch { field: "nu_ood" });
         }
 
-        bind_protocol::<F, _>(
+        bind_step::<F, _>(
             challenger,
             &self.pesat.description(),
             l1,
@@ -971,6 +1026,7 @@ where
             self.params.num_shift_queries,
             log_n,
             log_h,
+            self.code.encoding(),
         );
 
         for c in fresh_commitments {
@@ -979,6 +1035,7 @@ where
         for &mu_i in &proof.mu_fresh {
             challenger.observe_algebra_element(mu_i);
         }
+        observe_fresh_explicit_instances(challenger, &fresh_explicit_instances, explicit_len);
         for inst in prior_instances {
             acc_backend.observe_commitment(challenger, &inst.rt);
             for &a in &inst.alpha {
@@ -1000,7 +1057,11 @@ where
             .collect();
 
         let mut all_alphas: Vec<Vec<EF>> = (0..l1).map(|_| vec![EF::ZERO; log_n]).collect();
-        let mut all_betas: Vec<Vec<EF>> = fresh_taus.clone();
+        let mut all_betas: Vec<Vec<EF>> = fresh_taus
+            .iter()
+            .zip(fresh_explicit_instances.iter())
+            .map(|(tau, explicit)| fresh_beta(tau, explicit))
+            .collect();
         let mut all_mus: Vec<EF> = proof.mu_fresh.clone();
         let mut all_etas: Vec<EF> = vec![EF::ZERO; l1];
         for inst in prior_instances {
@@ -1067,12 +1128,18 @@ where
         zetas.push(zeta_0);
         nus.push(proof.nu_0);
 
-        for k in 0..self.params.num_ood {
+        // Batched schedule (WARP Construction 7.2 / Theorem 10.3): squeeze all
+        // ζ_1..ζ_s first, then observe all ν_1..ν_s. An interleaved schedule
+        // would let a prover grind each out-of-domain round separately, so the
+        // out-of-domain term would degrade from ε^s to about ε per round.
+        for _ in 0..self.params.num_ood {
             let zeta_k: Vec<EF> = (0..log_n)
                 .map(|_| challenger.sample_algebra_element())
                 .collect();
-            challenger.observe_algebra_element(proof.nu_ood[k]);
             zetas.push(zeta_k);
+        }
+        for k in 0..self.params.num_ood {
+            challenger.observe_algebra_element(proof.nu_ood[k]);
             nus.push(proof.nu_ood[k]);
         }
 
@@ -1164,4 +1231,64 @@ where
 
         Ok(())
     }
+}
+
+fn validate_fresh_explicit_instances<EF>(
+    proof_explicit: &[Vec<EF>],
+    num_fresh: usize,
+    explicit_len: usize,
+) -> Result<Vec<Vec<EF>>, VerifierError>
+where
+    EF: Clone,
+{
+    if explicit_len == 0 {
+        if !proof_explicit.is_empty() {
+            return Err(VerifierError::AccumulatorMismatch {
+                field: "fresh explicit instances",
+            });
+        }
+        return Ok(vec![Vec::new(); num_fresh]);
+    }
+    if proof_explicit.len() != num_fresh {
+        return Err(VerifierError::AccumulatorMismatch {
+            field: "fresh explicit instance count",
+        });
+    }
+    for explicit in proof_explicit {
+        if explicit.len() != explicit_len {
+            return Err(VerifierError::AccumulatorMismatch {
+                field: "fresh explicit instance width",
+            });
+        }
+    }
+    Ok(proof_explicit.to_vec())
+}
+
+fn observe_fresh_explicit_instances<F, EF, Challenger>(
+    challenger: &mut Challenger,
+    fresh_explicit_instances: &[Vec<EF>],
+    explicit_len: usize,
+) where
+    F: TwoAdicField,
+    EF: ExtensionField<F>,
+    Challenger: FieldChallenger<F>,
+{
+    if explicit_len == 0 {
+        return;
+    }
+    for explicit in fresh_explicit_instances {
+        for &x in explicit {
+            challenger.observe_algebra_element(x);
+        }
+    }
+}
+
+fn fresh_beta<EF>(fresh_tau: &[EF], explicit_instance: &[EF]) -> Vec<EF>
+where
+    EF: Copy,
+{
+    let mut beta = Vec::with_capacity(fresh_tau.len() + explicit_instance.len());
+    beta.extend_from_slice(fresh_tau);
+    beta.extend_from_slice(explicit_instance);
+    beta
 }

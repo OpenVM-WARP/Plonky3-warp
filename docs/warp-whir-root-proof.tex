@@ -1,0 +1,4020 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\emergencystretch=2em
+
+\newtheorem{definition}{Definition}
+\newtheorem{construction}{Construction}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{claim}{Claim}
+\newtheorem{assumption}{Assumption}
+\newtheorem{remark}{Remark}
+
+\DeclareMathOperator{\Open}{Open}
+\DeclareMathOperator{\Com}{Com}
+\DeclareMathOperator{\FS}{FS}
+\DeclareMathOperator{\RS}{RS}
+\DeclareMathOperator{\CRS}{CRS}
+\DeclareMathOperator{\eq}{eq}
+\DeclareMathOperator{\Eval}{Eval}
+\DeclareMathOperator{\VACC}{VACC}
+\DeclareMathOperator{\DACC}{DACC}
+\DeclareMathOperator{\PACC}{PACC}
+\DeclareMathOperator{\IOP}{IOP}
+\DeclareMathOperator{\WHIR}{WHIR}
+\DeclareMathOperator{\ord}{ord}
+\DeclareMathOperator{\supp}{supp}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\K}{\mathbb{K}}
+\newcommand{\Bool}{\{0,1\}}
+\newcommand{\transcript}{\mathsf{T}}
+\newcommand{\oracle}{\mathcal{O}}
+\newcommand{\claims}{\mathcal{Q}}
+\newcommand{\commit}{\mathsf{com}}
+\newcommand{\rootproof}{\pi_{\mathsf{root}}}
+\newcommand{\redproof}{\pi_{\mathsf{red}}}
+\newcommand{\whirproof}{\pi_{\mathsf{whir}}}
+\newcommand{\acc}{\mathsf{acc}}
+\newcommand{\inst}{\mathsf{x}}
+\newcommand{\wit}{\mathsf{w}}
+\newcommand{\msg}{\mathsf{m}}
+\newcommand{\cw}{\mathsf{c}}
+\newcommand{\wt}{\mathsf{a}}
+\newcommand{\target}{\mathsf{s}}
+\newcommand{\lin}{\mathsf{L}}
+\newcommand{\pcs}{\mathsf{PCS}}
+\newcommand{\bb}{\mathbf{b}}
+\newcommand{\rr}{\mathbf{r}}
+\newcommand{\zz}{\mathbf{z}}
+\newcommand{\inner}[2]{\left\langle #1,#2\right\rangle}
+
+\title{A WHIR-Backed Succinct Root Proof for WARP Accumulation}
+\author{Plonky3 WARP/WHIR Project Report}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report specifies a WHIR-backed root proof for WARP accumulation and its
+role in a three-way WHIR/WARP aggregation benchmark. The construction records
+WARP's linear codeword-index claims and carried codeword-evaluation claims,
+compiles those linear claims into one linear-\(\Sigma\) front-end reduction, and
+discharges the resulting grouped residual opening with WHIR. The nonlinear
+terminal PESAT condition is not a linear opening claim and must be handled by
+WARP's decider relation or by a
+separate polynomial-IOP/sumcheck layer. The key protocol invariant is that
+WARP and WHIR use one Reed--Solomon encoding convention throughout: WARP
+speaks about codeword entries and codeword multilinear evaluations, while the
+root/MMCS layer commits to oracle tables over the same RS evaluation domain. In
+honest executions those tables are the RS codewords \(f=C_{\mathrm{RS}}(w)\).
+For malicious executions, WHIR proximity/extraction supplies the constrained-RS
+codeword used in the analysis, and exact table equality is a separate bridge.
+WARP's codeword claims are turned into WHIR-compatible linear constraints by
+the adjoint of the same RS encoder.
+The benchmark compares three aggregation strategies on the same synthetic
+Boolean witness family:
+\(N\) independent native WHIR proofs, recursive aggregation of those native
+WHIR proofs inside a WHIR-native outer proof, and the succinct WARP root lane.
+The construction is anchored in
+WARP~\cite{WARP2025} and WHIR~\cite{WHIR2024}; it is a concrete composition
+argument for this protocol, not a verbatim restatement of either source and
+not a general claim that WARP replaces arbitrary zkVM recursion. In particular,
+any concrete terminal-finalizer bound is relation-specific and must be proved
+for the actual PESAT/finalizer protocol being used.
+\end{abstract}
+
+\section{Research Contribution and Claim Boundary}
+
+The project has two separable contributions.
+
+\paragraph{Succinct WARP root protocol.}
+The protocol contribution is a WHIR-backed root proof for WARP accumulation.
+WARP supplies the semantic accumulation interface
+\[
+  \mathrm{ACC}=(I_{\mathrm{ACC}},\PACC,\VACC,\DACC)
+\]
+and the algebraic verifier/decider obligations for PESAT instances. WHIR
+supplies the constrained Reed--Solomon proximity/opening machinery and the
+linear-\(\Sigma\) compilation viewpoint. The Plonky3 construction connects
+them by recording every WARP root oracle obligation, lowering every WARP
+codeword claim to a linear constraint on the Boolean representation of the
+same honest or extracted RS codeword, batching those claims through a single
+quadratic sumcheck, and proving the terminal residual query with one
+precommitted WHIR proof.
+
+\paragraph{Controlled aggregation benchmark.}
+The experimental contribution is a reproducible three-way comparison between
+independent WHIR verification, recursive WHIR aggregation, and WARP root
+aggregation. The independent lane constructs and verifies \(N\) full native
+WHIR PCS proofs with no aggregation. The recursive lane verifies those
+\(N\) native WHIR proofs inside a WHIR-native outer proof. The WARP lane
+accumulates the same Boolean witness workload through \(\VACC/\DACC\) and then
+adds one WHIR-backed root proof. All three lanes operate on the same Boolean
+witness family. The benchmark is not a claim that the internal proof objects
+are identical. It is a comparison of three strategies for the same workload
+and the same underlying Plonky3/WHIR/WARP implementation stack.
+
+\paragraph{Scope of defensible claims.}
+The strongest honest conclusion supported by this artifact has the following
+form:
+\begin{quote}
+WARP improves verifier time and proof size on the controlled WHIR/WARP Boolean
+aggregation benchmark, and is prover-competitive in some parameter regimes,
+while being prover-heavier for \(k=16\) in the reported runs.
+\end{quote}
+provided that the final machine-readable measurements are collected with full
+soundness enabled in the benchmark configuration.
+The report should not claim a general replacement for recursive zkVM proof
+composition. Such a claim would require a broader relation, a full
+application-level wrapper, concrete security parameters, and measurements over
+the intended production execution trace.
+
+\section{Status and Scope}
+
+The proof is neither plain WARP nor plain WHIR. It is the following
+composition:
+\[
+\begin{aligned}
+  &\text{WARP }(\PACC,\VACC)\text{ transcript obligations}
+    + \DACC\text{ finalizer} \\
+  &\qquad\longrightarrow
+    \text{a commitment-link projection to the same MMCS roots}\\
+  &\qquad\longrightarrow
+    \text{one batched linear-}\Sigma\text{ reduction over touched oracle-table slots}\\
+  &\qquad\longrightarrow
+    \text{one precommitted WHIR residual proof for the linear claims}.
+\end{aligned}
+\]
+
+WARP Construction~10.4 gives the unbounded accumulation scheme, and WARP
+Theorem~10.3 proves the WARP accumulation scheme for PESAT, assuming the
+code and security conditions imported from WARP Theorems~5.8 and~9.1
+hold~\cite{WARP2025}. WHIR Construction~7.4 gives the
+linear-\(\Sigma\) compiler, and WHIR Theorem~7.5 proves the corresponding
+constrained-RS IOPP soundness for the residual linear-\(\Sigma\) relation
+used after the root front-end reduction~\cite{WHIR2024}. The protocol in this note specializes both ingredients to WARP's
+twin-constrained RS setting, WHIR's smooth RS PCS, and a separate terminal
+finalizer for \(D_{\mathrm{ACC}}\), with the preselection/OOD-timing bridge
+made explicit below.
+It does not claim the smooth-RS specialization is linear-time in the headline
+sense of WARP's linear-time accumulation result: that headline requires a
+linear-time encodable code, while the ordinary smooth Reed--Solomon encoder is
+quasilinear. The safe claim here is a WARP-style accumulation/root
+construction over WHIR's smooth RS code family, with concrete costs measured
+separately in the benchmark section.
+
+\paragraph{Benchmarked protocol path.}
+The benchmarked construction uses the direct batched linear-opening path:
+\[
+  \rootproof = (\redproof,\whirproof),
+\]
+where \(\redproof\) is one multilinear sumcheck proving the batched
+linear-\(\Sigma\) reduction, and \(\whirproof\) is one precommitted WHIR proof
+for the grouped residual query at the residual point. The terminal decider
+proof is the separate finalizer proof.
+The report analyzes this direct path: every linear-opening proof uses the same
+WARP/WHIR Reed--Solomon code family and one direct batched opening over the
+touched committed oracle slots. ``One WHIR proof'' means one WHIR proximity
+invocation over a virtual linear combination; the source WHIR verifier still
+performs commitment/query work against the underlying
+\(s_{\mathrm{poly}}=|\mathcal A|\) oracle slots.
+
+\section{Formal Objects Proved}
+
+There are two different proof obligations in the construction, and they must
+not be conflated.
+
+\paragraph{Linear root-opening relation.}
+The WHIR-backed root proof proves a concrete linear-opening relation
+\[
+  R_{\mathsf{linear\text{-}open}}
+  \subseteq
+  \mathcal X_{\mathsf{linear\text{-}open}}
+  \times
+  \mathcal W_{\mathsf{linear\text{-}open}}.
+\]
+Its public input fixes WARP parameters, the ordered accumulation schedule,
+public accumulator instances, commitment metadata, and the reconstructed list
+of codeword-opening claims. Its witness fixes, for every touched oracle, the
+WHIR-extracted message representation, the encoded WARP codeword, the WARP
+Merkle/MMCS root, the WHIR/MMCS root, and the slot metadata:
+\[
+  w_{\mathsf{linear\text{-}open}}
+  =
+  \bigl(\mathsf T_j\bigr)_{j\in J},
+  \qquad
+  \mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j).
+\]
+For each oracle \(j\), \(\msg_j\) is the \(\K_{\mathrm{root}}\)-valued WHIR
+proximity/list-extracted Boolean representation and
+\[
+  \cw_j=C_{\K_{\mathrm{root}}}(\msg_j).
+\]
+This \(\cw_j\) is the RS codeword selected by the WHIR extraction analysis,
+not automatically the entire table committed under the MMCS root. The WARP
+source transcript is exact, so using WARP Theorem~10.3 additionally requires an
+exact-codeword bridge. For non-shared descriptors, that bridge asserts that
+the committed table is precisely \(\cw_j\). For
+\(\mathsf{SharedBase}(R,c,w)\), the committed object is instead the full
+width-\(w\) stacked row table \(\mathbf C_R\), and \(\cw_j\) is only the
+selected column \(\cw_{R,c}\). Equivalently, \(\msg_j\) is the
+Boolean-hypercube representation of the low-degree polynomial whose
+smooth-domain evaluations give the extracted RS word \(\cw_j\); it is not a
+second commitment. For base-field descriptors, the additional assertion that
+this \(\K_{\mathrm{root}}\)-word is the scalar extension of an \(\F\)-valued
+committed table is \(R_{\mathsf{alphabet}}\), not part of the direct
+\(\K_{\mathrm{root}}\)-linear relation.
+
+Thus the linear root relation is the conjunction
+\[
+  R_{\mathsf{linear\text{-}open}}
+  =
+  R_{\mathsf{replay\text{-}open}}
+  \wedge
+  R_{\mathsf{link}}
+  \wedge
+  R_{\mathsf{encode}}
+  \wedge
+  R_{\mathsf{linear\ claims}}
+  \wedge
+  R_{\mathsf{WHIR\ proximity}},
+\]
+where \(R_{\mathsf{replay\text{-}open}}\) says that WARP verifier replay
+reconstructs exactly the linear oracle-opening claims, \(R_{\mathsf{link}}\)
+binds \((rt_j,R_j,\mathsf{slot}_j)\) to the same committed MMCS object,
+\(R_{\mathsf{encode}}\) asserts \(\cw_j=C_{\K_{\mathrm{root}}}(\msg_j)\),
+\(R_{\mathsf{linear\ claims}}\) contains the adjoint-lowered WARP codeword
+equations over \(\cw_j\), and \(R_{\mathsf{WHIR\ proximity}}\) is the
+constrained-RS proximity/opening condition supplied by WHIR. This relation is
+proximal: it does not by itself assert that every entry of the committed MMCS
+table equals \(\cw_j\), nor that a base descriptor's extracted word has an
+\(\F\)-valued preimage.
+
+\paragraph{Terminal decider/finalizer relation.}
+The nonlinear terminal PESAT equation is not part of
+\(R_{\mathsf{linear\text{-}open}}\). It belongs to the finalizer relation
+\[
+  R_{\mathsf{FIN}}(\acc_{\mathrm{out}},\pi_{\mathrm{fin}}),
+\]
+which certifies the WARP decider statement for
+\(\acc_{\mathrm{out}}=(rt,\alpha,\mu,\beta,\eta)\). In witness form this is
+the WARP \(D_{\mathrm{ACC}}\) relation:
+\[
+  (rt,td)=\mathsf{MT.Commit}(\cw),\qquad
+  \cw=C(\msg),\qquad
+  \widehat{\cw}(\alpha)=\mu,\qquad
+  P_b(\beta,\msg)=\eta.
+\]
+The last equation is generally nonlinear in \(\msg\). It must be checked by
+WARP's decider, by a witness-carrying finalizer, or by a separate
+polynomial-IOP/sumcheck finalizer. It is not justified by the precommitted
+linear WHIR residual proof alone.
+
+\paragraph{End-to-end relation.}
+The complete statement is
+\[
+  R_{\mathsf{e2e}}
+  =
+  R_{\mathsf{WARP\ replay}}
+  \wedge
+  R_{\mathsf{link}}
+  \wedge
+  R_{\mathsf{exact}}
+  \wedge
+  R_{\mathsf{alphabet}}
+  \wedge
+  R_{\mathsf{linear\text{-}open}}
+  \wedge
+  R_{\mathsf{FIN}}.
+\]
+Here \(R_{\mathsf{WARP\ replay}}\) is the ordinary WARP verifier replay of all
+accumulation steps, \(R_{\mathsf{link}}\) identifies each WARP commitment and
+opening interface with the same WHIR/MMCS root and slot, \(R_{\mathsf{exact}}\)
+identifies the committed table with the WHIR-extracted RS codeword,
+\(R_{\mathsf{alphabet}}\) ensures base slots are genuine \(\F\)-valued tables
+and messages as in Definition~\ref{def:base-field-alphabet},
+\(R_{\mathsf{linear\text{-}open}}\) authenticates the recorded linear oracle
+openings, and \(R_{\mathsf{FIN}}\) proves the terminal decider relation.
+
+\begin{definition}[Exact-codeword bridge]
+\label{def:exact-codeword-bridge}
+Let \(R_{\mathsf{exact}}\) be the additional condition that the exact table
+committed under each projected WARP/MMCS root is the table selected by the
+WHIR extraction analysis, with the same stacking convention as the WARP
+source transcript.
+
+For a non-shared descriptor \(\mathsf{Base}(R)\) or \(\mathsf{Extension}(R)\),
+this means that the full table committed under
+\(rt_j=\pi_{\mathrm{MT}}(\commit_j)=R\) is entrywise equal to the RS codeword
+\(\cw_j=C_{\K_{\mathrm{root}}}(\msg_j)\), interpreted in
+\(\K_{\mathrm{root}}\). For a base descriptor, the fact that this exact table
+comes from an \(\F\)-valued alphabet and an \(\F\)-valued message is the
+separate \(R_{\mathsf{alphabet}}\) condition.
+For a shared descriptor \(\mathsf{SharedBase}(R,c,w)\), the exact object is
+not the single column \(\cw_j\). It is an ordered width-\(w\) stacked table
+\[
+  \mathbf C_R
+  =
+  (\cw_{R,0},\ldots,\cw_{R,w-1})
+  \in(\K_{\mathrm{root}}^{L_{\mathrm{root}}})^w,
+  \qquad
+  \mathbf C_R[x]=
+  (\cw_{R,0}[x],\ldots,\cw_{R,w-1}[x]).
+\]
+The bridge requires that the committed root recomputes to the shared row table
+as
+\[
+  R=\mathsf{MT.Commit}(\mathbf C_R),
+\]
+and that every touched descriptor \(\mathsf{SharedBase}(R,c,w)\) has
+\[
+  \cw_j=\cw_{R,c}=C_{\K_{\mathrm{root}}}(\msg_j).
+\]
+When \(R_{\mathsf{alphabet}}\) also holds, this stacked
+\(\K_{\mathrm{root}}\)-table is the scalar extension of the \(\F\)-valued
+row-vector alphabet used by WARP Construction~10.4.
+Thus \(R\) is a commitment to the stacked row-valued table, not a separate
+commitment \(\mathsf{MT.Commit}(\cw_j)\) for each column, unless \(w=1\).
+Let \(\mathsf{Bad}_{\mathsf{exact}}\) be the proximity-to-exact failure event
+for the mechanism used to prove this condition, and let
+\[
+  \Pr[\mathsf{Bad}_{\mathsf{exact}}]\le \epsilon_{\mathsf{exact}}.
+\]
+
+WHIR proximity alone does not discharge \(R_{\mathsf{exact}}\): it extracts or
+list-decodes a nearby constrained-RS codeword, while this report's
+source-WARP projection bridge uses exact \(\mathsf{MT.Commit}\) and
+\(\mathsf{MT.Open}\) objects. Thus \(R_{\mathsf{exact}}\) is a
+composition-specific sufficient bridge for the end-to-end proof below: without
+it, the root proof authenticates claims about WHIR-extracted nearby RS
+codewords, not necessarily about the exact WARP Merkle tables used in the
+projected source transcript.
+\end{definition}
+
+\begin{definition}[Linear-opening adversarial game]
+\label{def:root-game}
+The adversary may choose arbitrary fresh instances, prior accumulators,
+commitments, WARP step messages, finalizer messages, and proof strings. The
+linear-opening verifier reconstructs \((\oracle,\claims)\) by replaying the
+linear codeword-index openings and carried codeword-evaluation claims recorded
+by WARP \(\VACC\) and by the configured finalizer, then accepts or rejects
+according to the root proof checks. The
+verifier does not run the knowledge extractor. Knowledge soundness states that,
+except with the stated error, the associated straightline extractor outputs
+linked tuples \((\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j)\) such that
+\(\cw_j=C(\msg_j)\), \(rt_j\) is the WARP root projected from the descriptor,
+\((R_j,\mathsf{slot}_j)\) is the WHIR/MMCS root slot in the same descriptor,
+and the codeword \(\cw_j\) satisfies every reconstructed linear WARP claim in
+the WHIR proximity/extraction sense. This game does not assert
+\(R_{\mathsf{exact}}\). The adversary wins this game if the verifier accepts
+but the extractor fails or outputs tuples for which
+\(R_{\mathsf{linear\text{-}open}}\) is false. Nonlinear PESAT failure is
+charged to the finalizer game, not to the linear-opening game.
+\end{definition}
+
+\section{One Reed--Solomon Code}
+
+\subsection{The shared RS object}
+
+Let \(B=\F\) be the base field and let \(\E/\F\) be the extension field used for
+Fiat--Shamir challenges and extension-valued accumulator messages. For
+\(\K\in\{\F,\E\}\), fix one smooth Reed--Solomon encoder
+\[
+  C_{\mathrm{RS},\K}:\K^{2^m}\longrightarrow \K^{L},
+  \qquad
+  \msg\longmapsto f=C_{\mathrm{RS},\K}(\msg),
+\]
+where \(L\subseteq\K\) is the smooth WHIR evaluation domain and
+\(\K^L\) denotes functions \(L\to\K\). More precisely,
+\[
+  L=gH\subseteq\K^\times,
+  \qquad
+  |H|=|L|=n,
+\]
+where \(H\) is a multiplicative subgroup of power-of-two order. The WHIR
+degree/message bound is \(2^m\), with \(2^m\le n\). If \(\widehat\msg\) is the
+multilinear extension of \(\msg\in\K^{2^m}\), then the common oracle is
+\[
+  f(x)=\widehat\msg(\operatorname{pow}(x,m)),
+  \qquad
+  \operatorname{pow}(x,m)=(x,x^2,x^{2^2},\ldots,x^{2^{m-1}}),
+  \qquad x\in L.
+\]
+In honest executions, this single encoded oracle is WARP's codeword
+\(C(\msg)\), WHIR's RS oracle \(f:L\to\K\), and the table bound by the
+root/MMCS commitment. In adversarial executions, the commitment first binds an
+oracle table over \(L\); WHIR supplies proximity to an RS codeword, and
+\(R_{\mathsf{exact}}\) is the separate condition identifying that RS codeword
+entrywise with the committed table. There is one RS encoding, not a WARP
+encoding followed by a WHIR encoding.
+
+WHIR is stated over smooth Reed--Solomon codes~\cite{WHIR2024}. The
+source-paper code is
+\[
+  \RS[\K,L,m]
+  =
+  \left\{
+    f:L\to\K\;:\;\exists \widehat f\in\K_{<2}[X_1,\ldots,X_m],
+    \ \forall x\in L,\ f(x)=\widehat f(\operatorname{pow}(x,m))
+  \right\}.
+\]
+The multilinear polynomial \(\widehat f\) has \(m\) variables because the
+message/degree bound is \(2^m\), not because the evaluation domain has size
+\(2^m\). It is the Boolean-hypercube message representation of the committed
+RS oracle, not a separate unencoded oracle commitment.
+
+WARP Definitions~5.6--5.7 and Section~5 define the accumulated relation
+through codewords satisfying evaluation and PESAT constraints~\cite{WARP2025}.
+The specialization studied here uses
+\[
+  C:\F^{2^m}\to\F^{L}
+\]
+as the same smooth RS encoder used by WHIR:
+\[
+  C=C_{\mathrm{RS},\F}\quad\text{over the base field},\qquad
+  C=C_{\mathrm{RS},\E}\quad\text{after extension-field lifting}.
+\]
+Thus WARP's codeword object and WHIR's proximity-tested object use the same RS
+encoding convention \(f=C_{\mathrm{RS}}(\msg)\), not two unrelated encodings.
+The statement that the committed table is exactly this RS oracle is an
+honest-execution fact, or else an \(R_{\mathsf{exact}}\) obligation.
+
+The following dimension convention avoids overloading the source-paper symbols.
+The WARP source code is stated for a general message length \(k\). This
+WHIR-backed specialization either restricts the WARP witness/message length to
+a power of two, or pads it to a power of two \(k=2^m\); any original PESAT
+witness of non-power-of-two length is embedded by adding dummy coordinates
+ignored by the PESAT relation.
+Below \(k\) denotes this padded length. The RS message and WHIR Boolean
+dimension is
+\[
+  m=m_{\mathrm{msg}}=\log k.
+\]
+The WARP codeword table has length \(n=|L|\), and its multilinear extension
+uses
+\[
+  m_{\mathrm{cw}}=\log n
+\]
+variables. The PESAT constraint count and bundling dimension are
+\[
+  M_{\mathrm{PESAT}}\in2^{\mathbb N}\text{ after padding if needed},
+  \qquad
+  m_{\mathrm{PESAT}}=\log M_{\mathrm{PESAT}}.
+\]
+Finally, \(M_{\mathrm{WHIR}}\) denotes the proximity-round count in WHIR
+Theorem~5.2.
+For the mixed precommitted root proof, the WHIR proof field is the extension field
+\[
+  \K_{\mathrm{root}}:=\E,
+  \qquad
+  L_{\mathrm{root}}:=\iota(L_\F)\subseteq \E,
+\]
+where \(\iota:\F\hookrightarrow\E\) is the canonical field embedding. This is
+the usual Plonky3 pattern: large oracles may be stored and committed over
+\(\F\), while batching coefficients, residual points, and final algebraic
+checks live in \(\K_{\mathrm{root}}\). A base-field oracle is therefore used in
+the precommitted WHIR residual through scalar extension \(\iota(f)\), while
+extension-field accumulator oracles are already \(\K_{\mathrm{root}}\)-valued.
+This scalar extension explains honest participation in one mixed residual
+proof only. Soundness for WARP's base PESAT relation still requires
+Definition~\ref{def:base-field-alphabet}: the base slots must be exact
+\(\F\)-valued committed tables, or a separate subfield/alphabet proof must
+show that the extracted \(\K_{\mathrm{root}}\)-message lies in
+\(\iota(\F)^{2^m}\).
+These spaces are independent: WARP codeword-evaluation points such as
+\(\alpha\) and \(\zeta_a\) live in \(\K_{\mathrm{root}}^{m_{\mathrm{cw}}}\),
+PESAT bundling points \(\tau_{\mathrm{PESAT}}\) live in
+\(\K_{\mathrm{root}}^{m_{\mathrm{PESAT}}}\), and WHIR constrained-RS checks sum
+over \(\Bool^m\).
+The WHIR message dimension \(m\) and the WARP codeword-MLE dimension
+\(m_{\mathrm{cw}}\) coincide only in the rate-one case \(|L|=2^m\).
+
+\paragraph{Coordinate convention.}
+The theorem is stated in WHIR's Boolean multilinear coordinates. Thus
+\[
+  \msg=(\widehat f(\bb))_{\bb\in\Bool^m}\in\K^{2^m}
+\]
+is the Boolean table of the multilinear polynomial whose smooth-domain
+evaluations define the RS oracle. The Boolean-basis RS encoder is the matrix
+\[
+  A_{\Bool}\in\K^{L\times \Bool^m},
+  \qquad
+  A_{\Bool}[x,\bb]=\eq(\operatorname{pow}(x,m),\bb),
+\]
+so
+\[
+  C_{\Bool}(\msg)(x)
+  =
+  (A_{\Bool}\msg)[x]
+  =
+  \sum_{\bb\in\Bool^m}
+    \eq(\operatorname{pow}(x,m),\bb)\msg[\bb].
+\]
+All source-theorem equations below use this Boolean-basis encoder unless a
+different coordinate map is explicitly displayed.
+
+Coefficient vectors or Plonky3 systematic vectors are implementation
+coordinates, not WHIR's source-theorem message basis. If an implementation
+stores a vector \(u\in\K^{2^m}\) in some coordinate system
+\(\mathsf{coord}\), it must provide an invertible linear map
+\[
+  T_{\mathsf{coord}}:\K^{2^m}\to\K^{\Bool^m},
+  \qquad
+  \msg=T_{\mathsf{coord}}u,
+\]
+from those coordinates to the WHIR Boolean table. The corresponding physical
+encoder is
+\[
+  A_{\mathsf{coord}}=A_{\Bool}T_{\mathsf{coord}},
+\]
+and every adjoint used by the root compiler must be composed as
+\[
+  A_{\mathsf{coord}}^\top q
+  =
+  T_{\mathsf{coord}}^\top A_{\Bool}^\top q.
+\]
+For coefficient storage, \(T_{\mathsf{coord}}\) is the evaluation map from
+degree-\(<2^m\) coefficients to the Boolean table. For Plonky3 systematic
+storage, \(T_{\mathsf{coord}}\) is the layout-specific map from the systematic
+subgroup evaluations to the WHIR Boolean table. The benchmark may exploit
+that map for fast paths, but the source-paper proof only uses the displayed
+Boolean-basis encoder and its composed adjoint.
+
+\begin{remark}[No double encoding]
+The protocol does not commit to \(C_{\mathrm{RS}}(\msg)\) as a new WHIR
+message to be encoded again. In the honest case, the committed table is already
+the RS oracle
+\[
+  f=C_{\mathrm{RS}}(\msg).
+\]
+WHIR proves proximity and constrained openings for the committed oracle table,
+and the proof analysis extracts or list-decodes the corresponding constrained-RS
+codeword. The vector \(\msg\) appears only as the Boolean-hypercube
+representation \(\widehat f|_{\Bool^m}\) of that honest or extracted RS
+codeword, and every WARP claim about \(f\) is rewritten as a linear constraint
+on that representation using the adjoint of the same Boolean-basis encoder, or
+the composed adjoint \(T_{\mathsf{coord}}^\top A_{\Bool}^\top\) when an
+implementation stores a different coordinate vector.
+\end{remark}
+
+\begin{lemma}[Scalar extension of base RS oracles]
+\label{lem:scalar-extension-rs}
+Let \(f\in\RS[\F,L_\F,m]\), and let
+\(\iota:\F\hookrightarrow\E\) be the canonical embedding. Define
+\[
+  f^{\mathrm{root}}(\iota(x))=\iota(f(x)),\qquad x\in L_\F.
+\]
+Then \(f^{\mathrm{root}}\in
+\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m]\).
+\end{lemma}
+
+\begin{proof}
+If \(f(x)=\widehat f(\operatorname{pow}(x,m))\) for a multilinear polynomial
+\(\widehat f\in\F_{<2}[X_1,\ldots,X_m]\), then applying \(\iota\) to its
+coefficients gives a multilinear polynomial
+\(\widehat f^{\mathrm{root}}\in
+\K_{\mathrm{root}}[X_1,\ldots,X_m]\) of individual degree \(<2\). For every
+\(x\in L_\F\),
+\[
+  f^{\mathrm{root}}(\iota(x))
+  =
+  \widehat f^{\mathrm{root}}(\operatorname{pow}(\iota(x),m)).
+\]
+Thus scalar extension preserves membership in the smooth RS code.
+\end{proof}
+
+This lemma is only an honest-membership statement. It does not say that a WHIR
+proof run over \(\K_{\mathrm{root}}=\E\) extracts an \(\F\)-valued base
+witness: the WHIR extractor may return a nearby \(\E\)-valued RS codeword
+unless an additional alphabet condition links the extracted word back to an
+exact \(\F\)-table.
+
+\begin{definition}[Base-field alphabet condition]
+\label{def:base-field-alphabet}
+Let \(R_{\mathsf{alphabet}}\) be the condition that every base-field slot
+\(\mathsf{Base}(R)\) or \(\mathsf{SharedBase}(R,c,w)\) is committed as a table
+\[
+  T_a\in\F^{L_\F}
+\]
+and that the exact-codeword bridge identifies the WHIR-extracted
+\(\K_{\mathrm{root}}\)-word with its scalar extension:
+\[
+  \cw_a=\iota(T_a)\in\E^{L_{\mathrm{root}}}.
+\]
+Moreover, the chosen RS message projection is required to commute with scalar
+extension. This commuting equation is part of
+\(R_{\mathsf{alphabet}}\) and the decoder/projection choice, not a consequence
+of Lemma~\ref{lem:scalar-extension-rs} alone. Equivalently, for the fixed
+\(\F\)-linear message map \(D_\F\) of the RS encoder and its scalar extension
+\(D_\E\),
+\[
+  D_\E(\iota(T_a))=\iota(D_\F(T_a)).
+\]
+Thus a base slot used in WARP's PESAT relation has a genuine base-field
+message \(\msg_a^\F=D_\F(T_a)\in\F^{2^m}\), and the WHIR-side message is only
+its scalar extension \(\msg_a=\iota(\msg_a^\F)\).
+
+Let \(\mathsf{Bad}_{\mathsf{alphabet}}\) be the failure event for the
+mechanism enforcing \(R_{\mathsf{alphabet}}\), with
+\[
+  \Pr[\mathsf{Bad}_{\mathsf{alphabet}}]
+  \le
+  \epsilon_{\mathsf{alphabet}}.
+\]
+In the native implementation this is intended to be a typed commitment
+condition: base roots are committed through an \(\F\)-valued MMCS table, and
+\(R_{\mathsf{exact}}\) identifies the WHIR-extracted word with that table. If
+an implementation instead commits all slots as \(\E\)-valued tables, it must
+provide a separate subfield/alphabet proof and charge its failure to
+\(\epsilon_{\mathsf{alphabet}}\).
+\end{definition}
+
+\begin{remark}[Claim types in the direct root relation]
+The direct root relation measured in the benchmarks uses RS codeword-index
+claims for base-field fresh oracles, and RS codeword-index plus carried MLE
+evaluation claims for extension-field accumulator oracles. These MLE claims are
+relation-level evaluation claims carried by the WARP reduction or finalizer, not
+direct shift-query Merkle openings. The adjoint formulas below are stated
+uniformly because all such claims reduce through the same transpose map after
+choosing the claim's scalar field. For a base-field table, an index claim
+\(\cw[i]=y\) has \(y\in\F\). A base-field MLE claim at an extension-field point
+\(\zz\in\K_{\mathrm{root}}^{m_{\mathrm{cw}}}\), however, generally has
+\(\widehat\cw(\zz)\in\K_{\mathrm{root}}\), not in \(\F\). Such a claim must be
+checked after scalar-extending the base table and message to
+\(\K_{\mathrm{root}}\). It uses the \(\K_{\mathrm{root}}\)-linear lowering
+\[
+  \inner{q_{\zz}}{\iota(\cw^\F)}
+  =
+  \inner{A_{\K_{\mathrm{root}}}^{\top}q_{\zz}}{\iota(\msg^\F)}
+  =
+  y\in\K_{\mathrm{root}}.
+\]
+Only the special case \(\zz\in\F^{m_{\mathrm{cw}}}\) permits the target to be
+required in \(\F\).
+Fresh WARP statements also define \(\mu_i=\widehat f_i(0^{m_{\mathrm{cw}}})\).
+If a root relation authenticates every carried fresh evaluation explicitly, it
+must include these as base/scalar-extended MLE claims; otherwise those values
+are handled only inside the WARP reduction/finalizer being projected.
+\end{remark}
+
+\subsection{Adjoint lowering of WARP codeword claims}
+
+Let \(A=A_{\Bool}\in\K^{n\times 2^m}\) be the Boolean-basis matrix of
+\(C_{\Bool}\), with rows indexed by \(x\in L\) and columns indexed by
+\(\bb\in\Bool^m\), so
+\[
+  \cw=A\msg.
+\]
+WARP records claims about the codeword vector \(\cw=f\). WHIR receives a
+commitment to the corresponding oracle table over \(L\); in honest executions
+or after successful extraction this table is represented by the same RS
+codeword. WHIR's constrained-RS predicates are written in terms of the
+multilinear polynomial \(\widehat f\), whose Boolean evaluations are the
+message representation \(\msg\). The compiler therefore uses the adjoint
+\(A^\top\) to turn WARP codeword claims into linear constraints on the WHIR
+Boolean table \(\msg\). If the implementation stores another coordinate
+vector \(u\), the linear constraint is transported through
+\(T_{\mathsf{coord}}^\top A^\top\) as described above.
+
+\paragraph{Index openings.}
+For a WARP codeword-index claim
+\[
+  \cw[i]=y,
+\]
+let \(e_i\in\K^n\) be the \(i\)-th unit vector. The codeword-domain linear
+claim is
+\[
+  \inner{e_i}{\cw}
+  =
+  \inner{e_i}{A\msg}
+  =
+  y.
+\]
+The equivalent Boolean-representation linear claim is obtained by the transpose
+identity
+\[
+  \inner{e_i}{A\msg}
+  =
+  \inner{A^\top e_i}{\msg},
+\]
+and is therefore
+\[
+  \inner{A^\top e_i}{\msg}=y.
+\]
+For the Boolean-basis encoder, if \(x_i\) is the \(i\)-th RS evaluation point,
+\[
+  (A^\top e_i)[\bb]
+  =
+  \eq(\operatorname{pow}(x_i,m),\bb),
+  \qquad
+  \bb\in\Bool^m.
+\]
+The monomial row
+\((1,x_i,x_i^2,\ldots,x_i^{k-1})\) is the coefficient-coordinate row and may
+be used only after composing with the coefficient-to-Boolean basis map
+\(T_{\mathsf{coeff}}\).
+
+\paragraph{Codeword MLE openings.}
+For a WARP codeword-MLE claim
+\[
+  \widehat{\cw}(\zz)=y,\qquad \zz\in\K_{\mathrm{root}}^{m_{\mathrm{cw}}},
+\]
+write
+\[
+  q_{\zz}[\bb]=\eq(\zz,\bb),\qquad \bb\in\Bool^{m_{\mathrm{cw}}}.
+\]
+Then
+\[
+  \widehat{\cw}(\zz)
+  =
+  \sum_{\bb\in\Bool^{m_{\mathrm{cw}}}}q_{\zz}[\bb]\cw[\bb]
+  =
+  \inner{q_{\zz}}{A\msg}
+  =
+  \inner{A^\top q_{\zz}}{\msg}.
+\]
+If \(\cw\) is a base-field codeword and \(\zz\notin\F^{m_{\mathrm{cw}}}\), this
+calculation is performed after scalar extension to \(\K_{\mathrm{root}}\). The
+target \(y\) is then a \(\K_{\mathrm{root}}\)-element even though the committed
+table entries remain \(\F\)-valued.
+In Boolean coordinates this means
+\[
+  (A^\top q_{\zz})[\bb]
+  =
+  \sum_{i=0}^{n-1}
+    q_{\zz}[i]\,
+    \eq(\operatorname{pow}(x_i,m),\bb).
+\]
+If coefficient or systematic FFT coordinates are used by an implementation,
+the transpose must be the composed map
+\[
+  A_{\mathsf{coord}}^\top q
+  =
+  T_{\mathsf{coord}}^\top A^\top q,
+\]
+with the same \(T_{\mathsf{coord}}\) and FFT normalization used by the
+committed encoder. The construction does not rely on an implicit paper
+convention for coefficient order, FFT normalization, coset order, or
+systematic-coordinate embedding.
+Thus WARP's multilinear codeword constraints and WHIR's constrained-RS
+predicates use the same RS encoder in one declared basis. Identifying the full
+committed table with the WHIR-extracted codeword is the separate
+\(R_{\mathsf{exact}}\) condition.
+
+\section{WARP Step Mathematics}
+
+\subsection{PESAT and bundled constraints}
+
+WARP Definition~5.2 introduces the PESAT relation~\cite{WARP2025}. A PESAT
+index is
+\[
+  i=(\widehat p,M_{\mathrm{PESAT}},N_{\mathrm{PESAT}},k_{\mathrm{wit}}),
+\]
+where
+\(\widehat p=(\widehat p_0,\ldots,\widehat p_{M_{\mathrm{PESAT}}-1})\) is a
+list of constant-degree polynomials in \(N_{\mathrm{PESAT}}\) variables. A
+public instance is \(x\in\F^{N_{\mathrm{PESAT}}-k_{\mathrm{wit}}}\), a witness
+is \(w\in\F^{k_{\mathrm{wit}}}\), and
+\[
+  z=(x,w)\in\F^{N_{\mathrm{PESAT}}}.
+\]
+The relation requires
+\[
+  \widehat p_c(z)=0
+  \qquad\text{for every }c\in[M_{\mathrm{PESAT}}].
+\]
+As in WARP, the displayed bundling notation assumes
+\[
+  M_{\mathrm{PESAT}}\in 2^{\mathbb N},
+  \qquad
+  m_{\mathrm{PESAT}}=\log M_{\mathrm{PESAT}}.
+\]
+If a concrete PESAT instance has a non-power-of-two number of constraints, it
+must first be padded to
+\[
+  M'_{\mathrm{PESAT}}=2^{\lceil\log_2 M_{\mathrm{PESAT}}\rceil}
+\]
+with dummy constraints \(\widehat p_c\equiv0\), and
+\(m_{\mathrm{PESAT}}\) then denotes \(\log M'_{\mathrm{PESAT}}\).
+
+WARP Definition~5.5 bundles the PESAT constraints using the zero-evader
+construction~\cite{WARP2025}. In the root proof the PESAT polynomials and
+assignments are scalar-extended from \(\F\) to the proof field
+\(\K_{\mathrm{root}}\). Thus \(x\) and \(w\) below denote their embedded
+values when they appear inside \(P_b\). With
+\[
+  \mathrm{ZE}:\K_{\mathrm{root}}^{m_{\mathrm{PESAT}}}
+  \to\K_{\mathrm{root}}^{M_{\mathrm{PESAT}}},\qquad
+  \mathrm{ZE}(\tau_{\mathrm{PESAT}})_c=\eq(\tau_{\mathrm{PESAT}},c),
+\]
+the bundled polynomial is
+\[
+  P_b(\tau_{\mathrm{PESAT}},z)
+  =
+  \left\langle \mathrm{ZE}(\tau_{\mathrm{PESAT}}),\widehat p(z)\right\rangle
+  =
+  \sum_{c\in\Bool^{m_{\mathrm{PESAT}}}}
+    \eq(\tau_{\mathrm{PESAT}},c)\widehat p_c(z).
+\]
+This is the only PESAT expression the WARP verifier and prover need to
+accumulate.
+
+\paragraph{PESAT coordinate convention.}
+The report uses the concrete coordinate order required by the Claim~6.5-style
+evaluation: the first \(m_{\mathrm{PESAT}}\) coordinates of \(\beta\) are the
+PESAT bundling coordinates, and the remaining coordinates are the explicit
+public instance. Thus
+\[
+  \beta=(\beta_{\mathrm{bun}},\beta_{\mathrm{inst}})
+  =
+  (\tau_{\mathrm{PESAT}},x)
+  \in
+  \K_{\mathrm{root}}^{m_{\mathrm{PESAT}}}
+  \times
+  \K_{\mathrm{root}}^{N_{\mathrm{PESAT}}-k_{\mathrm{wit}}},
+\]
+where the public instance \(x\in\F^{N_{\mathrm{PESAT}}-k_{\mathrm{wit}}}\) is
+embedded into \(\K_{\mathrm{root}}\).
+We write
+\[
+  m_\beta
+  :=
+  m_{\mathrm{PESAT}}+N_{\mathrm{PESAT}}-k_{\mathrm{wit}}
+\]
+for the dimension of the full \(\beta\)-vector.
+Let
+\[
+  \pi_{\mathrm{bun}}(\beta)=\beta_{\mathrm{bun}},
+  \qquad
+  \pi_{\mathrm{inst}}(\beta)=\beta_{\mathrm{inst}}.
+\]
+Then the semantic shorthand \(P_b(\beta,w)\) always means
+\[
+  P_b(\beta,w)
+  :=
+  P_b\bigl(\pi_{\mathrm{bun}}(\beta),(\pi_{\mathrm{inst}}(\beta),w)\bigr).
+\]
+This convention resolves the source-paper notation clash by fixing the
+prover-time order used by the Claim~6.5 evaluation: the bundling coordinates
+are always the prefix of \(\beta\), and the public-instance coordinates are
+always the suffix.
+
+The displayed WARP Construction~10.4 pseudocode writes fresh PESAT points in
+the opposite order, \((x,\tau_{\mathrm{PESAT}})\), while Construction~5.10 and
+the Claim~6.5-style prover-time evaluation use
+\((\tau_{\mathrm{PESAT}},x)\). We therefore make the coordinate bridge explicit.
+Let
+\[
+  \Pi_\beta(\tau,x)=(x,\tau),
+  \qquad
+  \Pi_\beta^{-1}(x,\tau)=(\tau,x).
+\]
+All \(\beta\)-vectors in this report and in the Plonky3 implementation are in
+the internal order \((\tau_{\mathrm{PESAT}},x)\). This internal order matches
+the Construction~5.10 and Claim~6.5-style PESAT evaluation order, not the
+displayed fresh-point order in WARP Construction~10.4. When invoking a
+statement that is literally written in WARP Construction~10.4's displayed
+order, the projection applies \(\Pi_\beta\) consistently to every fresh
+\(\beta_i\), to the interpolated polynomial \(\widehat B(I)\), to the terminal
+\(\beta=\widehat B(\gamma)\), and to the finalizer check
+\(P_b(\beta,\msg)=\eta\). Equivalently, all algebra is performed in the
+internal order and then transported to the source-paper display by this fixed
+coordinate permutation.
+
+\subsection{Accumulator objects}
+
+A WARP accumulator instance has public part
+\[
+  \acc.\inst=(rt,\alpha,\mu,\beta,\eta)
+\]
+and witness part
+\[
+  \acc.\wit=(td,\cw,\msg),
+  \qquad
+  \cw=C_\E(\msg).
+\]
+The intended relation is
+\[
+  \Com(td,\cw)=rt,\qquad
+  \widehat{\cw}(\alpha)=\mu,\qquad
+  P_b(\beta,\msg)=\eta.
+\]
+This is the twin-constrained RS relation: one constraint is a codeword-MLE
+opening, and the other is the PESAT/bundled polynomial constraint over the
+message.
+
+WARP Definitions~5.6--5.7 combine the multilinear evaluation constraint and
+the bundled PESAT constraint into the twin-constrained relation~\cite{WARP2025}.
+In the notation of this report, the constrained code is
+\[
+  C[(\alpha,\mu),(P_b,\beta,\eta)]
+  =
+  \left\{
+    u\in C:
+    \widehat u(\alpha)=\mu
+    \ \wedge\
+    P_b(\beta,C^{-1}(u))=\eta
+  \right\},
+\]
+and its multi-evaluation variant
+\[
+  C[(\alpha_i,\mu_i)_{i\in[r]},(P_b,\beta,\eta)]
+  =
+  \bigcap_{i\in[r]}C[(\alpha_i,\mu_i),(P_b,\beta,\eta)].
+\]
+The relation \(R_{C,r}\) is the statement that the implicit oracle is such a
+codeword \(u\) together with the explicit tuple
+\[
+  ((\alpha_i,\mu_i)_{i\in[r]},\beta,\eta).
+\]
+The linear root proof records and proves the codeword evaluation part of these
+constraints. The bundled PESAT part is carried through WARP's step sumchecks
+and is checked at the terminal accumulator by the configured finalizer.
+
+\subsection{Fresh PESAT inputs}
+
+For fresh statements \((x_i,w_i)_{i\in[\ell_1]}\), the prover-side WARP
+Construction~10.4 step sets
+\[
+  \cw_i=C_\F(w_i),\qquad
+  \alpha_i=0^{m_{\mathrm{cw}}},\qquad
+  \mu_i=\widehat{\cw_i}(\alpha_i).
+\]
+It commits to the fresh codewords in WARP's transcript and samples
+\(\tau^{\mathrm{PESAT}}_i\in
+\K_{\mathrm{root}}^{m_{\mathrm{PESAT}}}\). The corresponding PESAT points are
+displayed in WARP Construction~10.4 as
+\[
+  \Pi_\beta(\beta_i)=(\iota(x_i),\tau^{\mathrm{PESAT}}_i),
+  \qquad \eta_i=0,
+\]
+where this report's internal coordinates are
+\[
+  \beta_i=(\tau^{\mathrm{PESAT}}_i,\iota(x_i)),\qquad \eta_i=0.
+\]
+Thus the displayed WARP value is \(\Pi_\beta(\beta_i)\), not \(\beta_i\)
+itself. The permutation bridge in the previous subsection is part of the
+source-WARP projection obligation whenever WARP Theorem~10.3 is invoked.
+Prior accumulators contribute existing tuples
+\[
+  (\cw_i,w_i,\alpha_i,\mu_i,\beta_i,\eta_i).
+\]
+All fresh and prior objects are indexed by \(i\in\Bool^{\log\ell}\), where
+\(\ell=\ell_1+\ell_2\) is padded to a power of two.
+
+\subsection{Batched twin-constraint reduction}
+
+WARP Construction~6.3 reduces \(\ell\) twin-constrained code claims to one
+batched twin-constrained pseudo-batched claim~\cite{WARP2025}. It batches the
+constraints but not the codeword oracles: Construction~6.3 is an IOR from
+\(R_C^\ell\) to \(R_{C,1,\ell}\), not to \(R_C\). The new merged oracle is sent
+later by WARP Construction~7.2, and the complete \(R_C^\ell\to R_C\)
+accumulation step is WARP Construction~9.4, used inside
+Construction~10.4~\cite{WARP2025}. The input claims are
+\[
+  \widehat{\cw_i}(\alpha_i)=\mu_i,\qquad
+  P_b(\beta_i,C^{-1}(\cw_i))=\eta_i,
+  \qquad i\in\Bool^{\log\ell}.
+\]
+After the verifier samples the WARP selector challenge
+\((\tau_{\mathrm{ACC}},\omega)\), with
+\(\tau_{\mathrm{ACC}}\in\E^{\log\ell}\), the initial sumcheck target is
+\[
+  \sum_{i\in\Bool^{\log\ell}}
+    \eq(\tau_{\mathrm{ACC}},i)\bigl(\mu_i+\omega\eta_i\bigr).
+\]
+After the sumcheck challenge \(\gamma\), Construction~6.3 has fixed the
+pseudo-batched selector and constraints. In the following Construction~7.2
+codeword-batching step, equivalently in the lifted Construction~9.4
+description, the prover sends the new oracle. In the honest case its codeword
+and message are
+\[
+  \cw=\sum_i\eq(\gamma,i)\cw_i,\qquad
+  \msg=\sum_i\eq(\gamma,i)C^{-1}(\cw_i),
+\]
+and the corresponding targets are
+\[
+\begin{aligned}
+  \zeta_0&=\widehat A(\gamma),\qquad
+  \beta=\widehat B(\gamma),\qquad
+  \beta_{\mathrm{bun}}=\pi_{\mathrm{bun}}(\beta),\qquad
+  \beta_{\mathrm{inst}}=\pi_{\mathrm{inst}}(\beta),\\
+  \nu_0&=\widehat\cw(\zeta_0),\qquad
+  \eta=P_b(\beta,\msg)
+  =
+  P_b(\beta_{\mathrm{bun}},(\beta_{\mathrm{inst}},\msg)).
+\end{aligned}
+\]
+The verifier's terminal equation is
+\[
+  h^{(1)}_{\log\ell}(\gamma_{\log\ell})
+  =
+  \eq(\tau_{\mathrm{ACC}},\gamma)(\nu_0+\omega\eta).
+\]
+
+For the lifted WARP Construction~9.4 description, whose first phase is the
+Construction~6.3 pseudo-batching sumcheck, define multilinear tables over
+\(I\in\Bool^{\log\ell}\):
+\[
+\begin{aligned}
+  \widehat F(I) &= \sum_i \eq(I,i)\cw_i \in \E^n,\\
+  \widehat W(I) &= \sum_i \eq(I,i)w_i \in \E^k,\\
+  \widehat A(I) &= \sum_i \eq(I,i)\alpha_i \in \E^{m_{\mathrm{cw}}},\\
+  \widehat B(I) &= \sum_i \eq(I,i)\beta_i \in \E^{m_\beta}.
+\end{aligned}
+\]
+The interpolation of \(\widehat B\) is coordinate-wise and preserves the
+\(\beta=(\beta_{\mathrm{bun}},\beta_{\mathrm{inst}})\) layout:
+\[
+  \pi_{\mathrm{bun}}(\widehat B(I))
+  =
+  \sum_i\eq(I,i)\pi_{\mathrm{bun}}(\beta_i),
+  \qquad
+  \pi_{\mathrm{inst}}(\widehat B(I))
+  =
+  \sum_i\eq(I,i)\pi_{\mathrm{inst}}(\beta_i).
+\]
+Thus the Claim~6.5-style PESAT evaluation splits \(B\) into its bundling
+prefix and explicit-instance suffix before evaluating
+\(P_b(B,W)=P_b(B_{\mathrm{bun}},(B_{\mathrm{inst}},W))\).
+Let
+\[
+  \widehat G(F,W,A,B)
+  =
+  \left(\sum_{\bb\in\Bool^{m_{\mathrm{cw}}}}\eq(A,\bb)F_{\bb}\right)
+  + \omega P_b(B,W),
+\]
+where \((\tau_{\mathrm{ACC}},\omega)\gets\FS\) is sampled after the inputs and prior
+accumulator public parts are bound. The initial sumcheck target is
+\[
+  \sigma^{(1)}
+  =
+  \sum_{i\in\Bool^{\log\ell}}
+    \eq(\tau_{\mathrm{ACC}},i)(\mu_i+\omega\eta_i).
+\]
+For \(j=1,\ldots,\log\ell\), the prover sends a round polynomial
+\[
+\begin{aligned}
+  h^{(1)}_j(X)
+  &=
+  \sum_{u\in\Bool^{\log\ell-j}}
+  \eq\!\left(\tau_{\mathrm{ACC}},(\gamma_1,\ldots,\gamma_{j-1},X,u)\right)\\
+  &\qquad\cdot
+  \widehat G\!\left(
+    \widehat F(\gamma_{<j},X,u),
+    \widehat W(\gamma_{<j},X,u),
+    \widehat A(\gamma_{<j},X,u),
+    \widehat B(\gamma_{<j},X,u)
+  \right).
+\end{aligned}
+\]
+The verifier checks the usual sumcheck equations
+\[
+  h^{(1)}_1(0)+h^{(1)}_1(1)=\sigma^{(1)},
+\]
+and for \(j<\log\ell\),
+\[
+  h^{(1)}_{j+1}(0)+h^{(1)}_{j+1}(1)=h^{(1)}_j(\gamma_j),
+\]
+then finally
+\[
+  h^{(1)}_{\log\ell}(\gamma_{\log\ell})
+  =
+  \eq(\tau_{\mathrm{ACC}},\gamma)\bigl(\nu_0+\omega\eta\bigr).
+\]
+WARP Claim~6.5 gives the linear-time evaluation method~\cite{WARP2025}. It
+avoids materializing a dense table for the inner expression. Algebraically, it
+gives an efficient evaluation of expressions of the form
+\[
+  Q(X)=\sum_{\bb\in\Bool^m}\eq(c(X),\bb)q_{\bb}(X),
+\]
+where \(c(X)=(c_1(X),\ldots,c_m(X))\) is a vector of linear polynomials and
+each \(q_{\bb}(X)\) is low degree. This computes the PESAT contribution to
+\(h^{(1)}_j(X)\) in time linear in the table size times the constraint degree,
+rather than by expanding the whole multilinear table.
+
+\subsection{Merged accumulator}
+
+After the first sumcheck challenge vector \(\gamma\) is fixed, WARP
+Construction~7.2, as lifted into Construction~9.4, introduces the merged
+codeword oracle. In the honest case it is
+\[
+\begin{aligned}
+  \cw &= \sum_{i\in\Bool^{\log\ell}}\eq(\gamma,i)\cw_i,\\
+  \msg &= \sum_{i\in\Bool^{\log\ell}}\eq(\gamma,i)w_i,\\
+  \zeta_0 &= \widehat A(\gamma),\\
+  \beta &= \widehat B(\gamma),\\
+  \beta_{\mathrm{bun}}&=\pi_{\mathrm{bun}}(\beta),\qquad
+  \beta_{\mathrm{inst}}=\pi_{\mathrm{inst}}(\beta),\\
+  \nu_0 &= \widehat{\cw}(\zeta_0),\\
+  \eta &= P_b(\beta,\msg)
+  =
+  P_b(\beta_{\mathrm{bun}},(\beta_{\mathrm{inst}},\msg)).
+\end{aligned}
+\]
+Linearity of the shared RS encoder gives
+\[
+  \cw=\sum_i\eq(\gamma,i)C(w_i)
+     =C\!\left(\sum_i\eq(\gamma,i)w_i\right)
+     =C(\msg).
+\]
+In the honest WHIR-root pipeline this is the codeword
+\(\cw=f=C(\msg)\) committed under the root. The compiler records WARP's
+codeword claims and rewrites them, via \(A^\top\), as linear constraints on
+the Boolean representation \(\msg\). The soundness theorem uses
+\(R_{\mathsf{exact}}\) when it must identify the full committed table with this
+extracted RS codeword.
+
+\subsection{OOD and shift claims}
+
+After \(rt,\nu_0,\eta\) are bound, the lifted WARP Construction~9.4 step
+invokes the Construction~7.2 codeword-batching subprotocol and samples
+\(s_{\mathrm{WARP}}\) OOD points
+\[
+  \zeta_1,\ldots,\zeta_{s_{\mathrm{WARP}}}\in\E^{m_{\mathrm{cw}}}
+\]
+and the prover answers
+\[
+  \nu_a=\widehat{\cw}(\zeta_a),\qquad a=1,\ldots,s_{\mathrm{WARP}}.
+\]
+Then the same lifted Construction~9.4/Construction~7.2 substep samples shift
+indices
+\[
+  x_1,\ldots,x_{t_{\mathrm{WARP}}}\in[n].
+\]
+Following WARP Construction~8.2 and Theorem~8.1, the Boolean-indexed batching
+step below requires
+\[
+  r:=1+s_{\mathrm{WARP}}+t_{\mathrm{WARP}}\in 2^{\mathbb N}.
+\]
+Under this parameter choice the verifier samples a batching challenge
+\(\xi\in\E^{\log r}\). For shift index \(x_q\),
+\[
+  \zeta_{s_{\mathrm{WARP}}+q}=\mathrm{bin}(x_q),
+  \qquad
+  \nu_{s_{\mathrm{WARP}}+q}=
+  \sum_{i\in\Bool^{\log\ell}}\eq(\gamma,i)\cw_i[x_q].
+\]
+These shift claims are what bind the merged accumulator codeword to the prior
+codeword commitments.
+
+\subsection{Batched multilinear-opening reduction}
+
+WARP Construction~8.2 reduces \(r\) multilinear evaluation claims on the same
+codeword to one multilinear evaluation claim for \(r\in 2^{\mathbb N}\)
+\cite{WARP2025}. In this report, \(r=1+s_{\mathrm{WARP}}+t_{\mathrm{WARP}}\) is therefore assumed to be a
+power of two when citing Construction~8.2 verbatim. If the implementation
+chooses arbitrary \(s_{\mathrm{WARP}},t_{\mathrm{WARP}}\), it must instead pad to
+\[
+  r'=2^{\lceil\log_2(1+s_{\mathrm{WARP}}+t_{\mathrm{WARP}})\rceil}
+\]
+with dummy evaluation claims and use \(r'\) throughout the Boolean-indexed
+batching reduction. Given claims
+\[
+  \widehat\cw(\zeta_a)=\nu_a,\qquad a\in\Bool^{\log r},
+\]
+the verifier samples \(\xi\) and defines
+\[
+  \xi_a=\eq(\xi,a),\qquad
+  \eq^\star(X)=\sum_a\xi_a\eq(\zeta_a,X),\qquad
+  \sigma^{(2)}=\sum_a\xi_a\nu_a.
+\]
+The checked sum is
+\[
+  \sum_{\bb\in\Bool^{m_{\mathrm{cw}}}}\eq^\star(\bb)\widehat\cw(\bb)
+  =
+  \sigma^{(2)}.
+\]
+After the sumcheck challenge \(\alpha\), the output claim is
+\[
+  \widehat\cw(\alpha)=\mu,
+  \qquad
+  h^{(2)}_{m_{\mathrm{cw}}}(\alpha_{m_{\mathrm{cw}}})
+  =
+  \eq^\star(\alpha)\mu.
+\]
+
+Let
+\[
+  \xi_a=\eq(\xi,a),\qquad a\in\Bool^{\log r}.
+\]
+Define
+\[
+  \eq^\star(X)=\sum_{a\in\Bool^{\log r}}\xi_a\eq(\zeta_a,X),
+  \qquad
+  \sigma^{(2)}=\sum_{a\in\Bool^{\log r}}\xi_a\nu_a.
+\]
+The prover and verifier run a quadratic sumcheck for
+\[
+  \sum_{\bb\in\Bool^{m_{\mathrm{cw}}}}\eq^\star(\bb)\widehat{\cw}(\bb)
+  =
+  \sigma^{(2)}.
+\]
+For \(j=1,\ldots,m_{\mathrm{cw}}\), the round polynomial is
+\[
+  h^{(2)}_j(X)
+  =
+  \sum_{u\in\Bool^{m_{\mathrm{cw}}-j}}
+    \eq^\star(\alpha_1,\ldots,\alpha_{j-1},X,u)
+    \widehat{\cw}(\alpha_1,\ldots,\alpha_{j-1},X,u).
+\]
+The verifier checks
+\[
+  h^{(2)}_1(0)+h^{(2)}_1(1)=\sigma^{(2)},
+\]
+\[
+  h^{(2)}_{j+1}(0)+h^{(2)}_{j+1}(1)=h^{(2)}_j(\alpha_j),
+\]
+and finally
+\[
+  h^{(2)}_{m_{\mathrm{cw}}}(\alpha_{m_{\mathrm{cw}}})
+  =
+  \eq^\star(\alpha)\mu,
+\]
+where \(\alpha=(\alpha_1,\ldots,\alpha_{m_{\mathrm{cw}}})\) and
+\[
+  \mu=\widehat{\cw}(\alpha).
+\]
+The new accumulator is therefore
+\[
+  \acc.\inst=(rt,\alpha,\mu,\beta,\eta),
+  \qquad
+  \acc.\wit=(td,\cw,\msg).
+\]
+
+\subsection{Final decider obligations}
+
+WARP Construction~10.4 defines the unbounded accumulation
+algorithm~\cite{WARP2025}:
+\[
+  \mathrm{ACC}=(I_{\mathrm{ACC}},P_{\mathrm{ACC}},V_{\mathrm{ACC}},D_{\mathrm{ACC}}).
+\]
+The prover \(P_{\mathrm{ACC}}\) takes fresh PESAT witnesses and prior
+accumulators, runs the PESAT and multilinear-opening reductions, runs the OOD
+and shift-query phase, and outputs
+\[
+  \acc.\inst=(rt,\alpha,\mu,\beta,\eta),
+  \qquad
+  \acc.\wit=(td,\cw,\msg).
+\]
+The verifier \(V_{\mathrm{ACC}}\) checks the two sumchecks, commitment
+openings at shift indices, and the derived target equations. The decider
+\(D_{\mathrm{ACC}}\) checks the terminal relation
+\[
+  \widehat\cw(\alpha)=\mu,\qquad
+  P_b(\beta,\msg)=\eta,\qquad
+  \cw=C(\msg).
+\]
+Only the opening equations in these checks are linear oracle claims. The
+equation \(P_b(\beta,\msg)=\eta\) is generally degree \(d>1\) in \(\msg\) and
+is not a linear opening.
+
+The final WARP decider checks the terminal relation
+\[
+  (rt,td)=\mathsf{MT.Commit}(\cw),\qquad
+  \cw=C(\msg),\qquad
+  \widehat{\cw}(\alpha)=\mu,\qquad
+  P_b(\beta,\msg)=\eta,
+\]
+so it recomputes or verifies the Merkle commitment to the full terminal
+codeword \(\cw\) using \(td\); it does not merely check an opening at \(rt\).
+A final decider alone is not a proof of
+the whole chain: a malicious prover could present a locally consistent terminal
+object that was not obtained through the claimed WARP steps. Conversely, the
+WHIR-root opening proof alone is not a final decider proof: it authenticates
+the recorded linear oracle openings, while the nonlinear PESAT equation is
+handled by the configured finalizer. The complete root composition verifies
+both parts.
+
+\section{Root Transcript and Claims}
+
+The root transcript layer replays WARP's verifier obligations and emits
+\[
+  \transcript=(\oracle,\claims).
+\]
+Each oracle descriptor has the form
+\[
+  O_j=(j,\log n,\mathsf{field}_j,\commit_j),
+\]
+where \(\mathsf{field}_j\in\{\F,\E\}\). The commitment descriptor records
+whether the oracle is a base-field table over the RS evaluation domain, a
+column of a shared base-field table root, or an extension-field table over the
+RS evaluation domain:
+\[
+\begin{array}{ll}
+\mathsf{Base}(R): &
+  \text{one base-field WHIR/MMCS oracle-table root},\\
+\mathsf{SharedBase}(R,c,w): &
+  \text{column }c\text{ of a shared width-}w\text{ base-table root},\\
+\mathsf{Extension}(R): &
+  \text{one extension-field WHIR/MMCS oracle-table root}.
+\end{array}
+\]
+For a shared root, the logical commitment is the triple \((R,c,w)\), not just
+the Merkle root \(R\). The transcript absorbs the column and width so that
+column swaps are Fiat--Shamir visible. The tag \(\mathsf{field}_j\) records
+the alphabet/commitment field of the table, not the target field of every
+opening claim. For example, an \(\F\)-valued table evaluated as an MLE at
+\(\zz\in\K_{\mathrm{root}}^{m_{\mathrm{cw}}}\) has a
+\(\K_{\mathrm{root}}\)-valued target after scalar extension.
+
+\begin{definition}[WARP/MMCS commitment link]
+\label{def:commitment-link}
+For a root commitment descriptor define the WARP-side MMCS root projection
+\[
+\begin{array}{rcl}
+  \pi_{\mathrm{MT}}(\mathsf{Base}(R)) &=& R,\\
+  \pi_{\mathrm{MT}}(\mathsf{SharedBase}(R,c,w)) &=& R,\\
+  \pi_{\mathrm{MT}}(\mathsf{Extension}(R)) &=& R.
+\end{array}
+\]
+For \(\mathsf{SharedBase}(R,c,w)\), the slot metadata is
+\(\mathsf{slot}=(c,w)\); for \(\mathsf{Base}(R)\) and
+\(\mathsf{Extension}(R)\), the slot metadata is empty. For shared base roots,
+\(R\) is the WARP/MMCS commitment to the whole width-\(w\) row table; the
+column \(c\) selects the logical oracle used by the root opening relation. A
+linked oracle witness has the form
+\[
+  \mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j).
+\]
+The commitment-link relation \(R_{\mathsf{link}}\) holds for a replayed WARP
+transcript, a root oracle list, and linked witnesses
+\((\mathsf T_j)_{j\in J}\) if all of the following are true.
+\begin{enumerate}
+  \item The descriptor fixes the WHIR/MMCS root and slot:
+  if \(\commit_j=\mathsf{Base}(R)\) or \(\mathsf{Extension}(R)\), then
+  \(R_j=R\), \(\mathsf{slot}_j=\bot\), and \(rt_j=R\); if
+  \(\commit_j=\mathsf{SharedBase}(R,c,w)\), then
+  \(R_j=R\), \(\mathsf{slot}_j=(c,w)\), and \(rt_j=R\).
+  \item WHIR proximity/list extraction for \((R_j,\mathsf{slot}_j)\) supplies
+  a \(\K_{\mathrm{root}}\)-valued RS codeword \(\cw_j\) and message
+  representation \(\msg_j\) satisfying
+  \[
+    \cw_j=C_{\K_{\mathrm{root}}}(\msg_j).
+  \]
+  This is a proximity/extraction statement; it is not an entrywise equality
+  statement about the full MMCS table committed under \(R_j\), and for base
+  descriptors it is not a subfield-membership statement.
+  \item Every WARP commitment absorbed by the replay for oracle \(j\) is
+  exactly \(rt_j=\pi_{\mathrm{MT}}(\commit_j)\). For
+  \(\mathsf{SharedBase}(R,c,w)\), this is the shared stack root \(R\), not a
+  per-column root. If \(R_{\mathsf{exact}}\) also holds, then WARP
+  step-verifier equations are equations about the exact source-WARP committed
+  object: a single codeword table for non-shared descriptors, and the
+  \(c\)-th column of the stacked width-\(w\) table for shared descriptors.
+  \item For shared base roots, the verifier also binds \((c,w)\), and every
+  WARP leaf value for oracle \(j\) is the \(c\)-th column of the width-\(w\)
+  row opened under \(R_j\).
+  \item For extension roots, \(R_j\) is interpreted through the same
+  extension-MMCS layout used by WARP for accumulator codewords.
+  \item The terminal finalizer verifies against the terminal accumulator root
+  \(rt_{\mathrm{out}}=\pi_{\mathrm{MT}}(\commit_{\mathrm{out}})\), with the
+  same linked codeword/message pair used in \(D_{\mathrm{ACC}}\).
+\end{enumerate}
+Base descriptors retain a separate alphabet obligation \(R_{\mathsf{alphabet}}\):
+the table committed under \(R_j\) must be \(\F\)-valued, and the base witness
+used by WARP's PESAT relation must be obtained by the \(\F\)-linear message
+projection before scalar extension to \(\K_{\mathrm{root}}\). This obligation is
+not part of \(R_{\mathsf{link}}\) or \(R_{\mathsf{linear\text{-}open}}\); it is
+charged separately in the end-to-end theorem.
+Thus an accepted root transcript is not assumed to be literally the source
+WARP transcript. It must first project to a WARP-compatible transcript whose
+commitments, codeword oracles, WHIR/MMCS roots, and slot metadata are linked by
+\(R_{\mathsf{link}}\).
+\end{definition}
+
+Each recorded claim has the form
+\[
+  q=(j,p,y),
+\]
+where \(p\) is a typed point:
+\[
+\begin{array}{ll}
+\mathsf{RsCodewordIndex}(i): & \cw_j[i]=C(\msg_j)[i]=y,\\
+\mathsf{Mle}(\zz):           & \widetilde{\cw_j}(\zz)=\widehat{C(\msg_j)}(\zz)=y.
+\end{array}
+\]
+Shift-query obligations use \(\mathsf{RsCodewordIndex}\) claims. Extension
+codeword-MLE claims are carried accumulator/finalizer evaluation claims, not
+direct source-WARP shift openings. The direct root relation includes only these
+two codeword point types. A finalizer may emit
+additional terminal linear openings only after typing them explicitly. For
+example, a Boolean-message opening such as \(\msg[b]=y\) or
+\(\widehat\msg(\mathbf{s})=y\) is not a \(\mathsf{RsCodewordIndex}\) or codeword-MLE
+claim for a general smooth-RS encoder. It may be included either by extending
+the root claim language with message-basis points
+\(\mathsf{MessageIndex}(b)\) and \(\mathsf{MessageMle}(\mathbf{s})\), compiled as
+WHIR linear constrained-RS weights, or by proving a systematic embedding
+\(\sigma\) for the committed encoder such that \(C(\msg)[\sigma(b)]=\msg[b]\)
+and then recording the claim as
+\(\mathsf{RsCodewordIndex}(\sigma(b))\). The nonlinear equation
+\(P_b(\beta,\msg)=\eta\) is not itself an element of \(\claims\). The verifier
+does not trust prover-sent linear weights: all weights are recomputed from the
+public point type and the shared RS code. A base-field target restriction
+\(y\in\F\) is imposed only for literal in-domain
+\(\mathsf{RsCodewordIndex}(i)\) openings of \(\F\)-valued tables. If a future
+protocol asks for a base table at an extension-valued MLE point, the claim
+target is instead \(\K_{\mathrm{root}}\)-valued after scalar extension.
+
+\section{WHIR Linear-\(\Sigma\) Compiler View}
+
+WHIR Definitions~4.5--4.6 and Section~5 define the constrained and
+multi-constrained Reed--Solomon objects~\cite{WHIR2024}. They allow conditions
+of the form
+\[
+  \CRS[\K,L,m,\widehat W,\sigma]
+  =
+  \left\{
+    f\in\RS[\K,L,m]:
+    \sum_{\bb\in\Bool^m}\widehat W(\widehat f(\bb),\bb)=\sigma
+  \right\},
+\]
+and the multi-constrained version, which requires a list of such equations
+\[
+  \sum_{\bb\in\Bool^m}\widehat W_q(\widehat f(\bb),\bb)=\sigma_q
+  \qquad\text{for every }q.
+\]
+The root proof uses the linear subcase
+\[
+  \widehat W_q(Z,\bb)=\wt_q(\bb)Z.
+\]
+
+WHIR Construction~7.4, the compiler from linear \(\Sigma\)-IOPs to
+constrained-RS IOPPs~\cite{WHIR2024}, can be summarized as follows. In WHIR's
+notation, a
+\(k_{\mathrm{poly}}\)-round linear
+\(\Sigma\)-IOP has prover oracle messages
+\[
+  f_{i,j}:L\to\K,\qquad
+  i\in[k_{\mathrm{poly}}],\ j\in[s_i],
+\]
+which are evaluations of multilinear polynomials
+\(\widehat f_{i,j}\in\K[X_1,\ldots,X_m]\). Its verifier queries each
+\(\widehat f_{i,j}\) only through weights
+\[
+  \widehat W\in W_{i,j}
+  \subseteq
+  \{\widehat W\in \K[Z,X_1,\ldots,X_m]:\deg_Z\widehat W<2\}.
+\]
+Construction~7.4 passes the strict degree parameter
+\[
+  d=1+\max_{i,j,\widehat W\in W_{i,j}}\deg\widehat W,
+\]
+so every weight used by the constrained-RS proximity phase has
+\(\deg\widehat W<d\). Here, as in WHIR, \(\deg\) is individual degree: the
+maximum degree in any one variable of the multivariate weight, not total
+degree.
+Writing every such query as
+\[
+  \widehat W(Z,X)=Z\widehat a(X)+\widehat c(X),
+\]
+the prover sends an array entry, denoted
+\(\widetilde A_{i,j}[\widehat W]\). In the honest case this entry is
+\[
+  A^{\mathrm{hon}}_{i,j}[\widehat W;f_{i,j}]
+  =
+  \sum_{\bb\in\Bool^m}
+    \widehat W\bigl(\widehat f_{i,j}(\bb),\bb\bigr).
+\]
+The compiler then samples a combination challenge \(\gamma\) and sets
+\[
+  \Gamma_{i,j}
+  =
+  \gamma^{j-1+\sum_{\ell<i}s_\ell}.
+\]
+For the ordered union of all queried weights
+\(\{\widehat W_1,\ldots,\widehat W_q\}\), it defines
+\[
+  \sigma_k
+  =
+  \sum_{i,j}\Gamma_{i,j}\widetilde A_{i,j}[\widehat W_k].
+\]
+If \(\widehat W_k(Z,X)=Z\widehat a_k(X)+\widehat c_k(X)\), the combined
+constrained-RS weight used by the WHIR compiler is
+\[
+  \widehat W'_k(Z,X)
+  =
+  Z\widehat a_k(X)
+  +
+  \left(\sum_{i,j}\Gamma_{i,j}\right)\widehat c_k(X).
+\]
+For the WARP-root specialization below, every lowered claim has
+\(\widehat c_k=0\).
+The honest virtual polynomial is
+\[
+  \widehat g(X)=\sum_{i,j}\Gamma_{i,j}\widehat f_{i,j}(X).
+\]
+The constrained-RS phase checks the corresponding combined constraints against
+\(\widehat g\), while WHIR answers queries to \(g:L\to\K\) virtually as
+\[
+  g(z)=\sum_{i,j}\Gamma_{i,j}f_{i,j}(z).
+\]
+The WARP root path uses this virtual-query principle by keeping the original
+committed oracle-table roots over the RS evaluation domain and proving one
+Fiat--Shamir-determined virtual linear combination of their openings.
+
+WHIR's constrained RS code accepts linear constraints of the form
+\[
+  \sum_{\bb\in\Bool^m}\widehat W(\widehat f(\bb),\bb)=\sigma,
+  \qquad
+  \deg_Z \widehat W < 2,
+\]
+and the linear case is
+\[
+  \widehat W(Z,\bb)=\wt(\bb)Z.
+\]
+This gives the constraint
+\[
+  \sum_{\bb\in\Bool^m}\wt(\bb)\widehat f(\bb)=\sigma.
+\]
+WHIR Construction~7.4 compiles such linear \(\Sigma\)-IOPs to ordinary IOPPs
+by combining prover polynomials with verifier challenges and invoking a
+constrained-RS proximity proof~\cite{WHIR2024}. The
+non-interactive Fiat--Shamir version obtains those verifier challenges through
+a domain-separated transcript, as in the WARP oracle-model presentation and
+the BCS-style compilation setting referenced by WHIR.
+
+In honest executions, each committed WHIR oracle table is the RS codeword
+\[
+  f_j=\cw_j=C(\msg_j):L\to\K.
+\]
+For malicious executions, the commitment binds an oracle table over \(L\), and
+WHIR's proximity/extraction theorem supplies the constrained-RS codeword used
+in the analysis; entrywise equality with the committed table is exactly the
+separate \(R_{\mathsf{exact}}\) bridge. The polynomial \(\widehat f_j\) below
+therefore denotes the multilinear representation of an honest or extracted RS
+codeword, and \(\msg_j=\widehat f_j|_{\Bool^m}\) is the corresponding Boolean
+message table. A WARP index claim is first a codeword-domain equation
+\[
+  f_j[i]=C(\msg_j)[i]
+  =
+  \inner{e_i}{A\msg_j}
+  =
+  y_{j,c},
+\]
+which lowers by adjunction to the Boolean-representation linear equation
+\[
+  \inner{A^\top e_i}{\msg_j}=y_{j,c}.
+\]
+Similarly, a WARP MLE claim is first
+\[
+  \widehat{C(\msg_j)}(\zz)
+  =
+  \inner{q_{\zz}}{A\msg_j}
+  =
+  y_{j,c},
+\]
+and lowers to
+\[
+  \inner{A^\top q_{\zz}}{\msg_j}=y_{j,c}.
+\]
+Both cases are summarized as
+\[
+  \inner{\wt_{j,c}}{\msg_j}=y_{j,c},
+\]
+where
+\[
+  \wt_{j,c}=A^\top e_i
+  \quad\text{or}\quad
+  \wt_{j,c}=A^\top q_{\zz}.
+\]
+Equivalently, if \(\widehat{\wt}_{j,c}\) denotes the multilinear extension of
+the vector \(\wt_{j,c}\), the corresponding constrained-RS query for this
+claim is
+\[
+  \widehat W_{j,c}(Z,X)=Z\widehat{\wt}_{j,c}(X),
+  \qquad
+  \sum_{\bb\in\Bool^m}
+    \widehat W_{j,c}\bigl(\widehat f_j(\bb),\bb\bigr)
+  =y_{j,c}.
+\]
+This has \(\deg_Z\widehat W_{j,c}=1\) and zero constant term, so it is in the
+linear \(\Sigma\)-IOP fragment secured by WHIR.
+
+The direct root proof then performs an explicit polynomial-IOP reduction
+before calling WHIR. After local and global Fiat--Shamir batching, it proves
+\[
+  \sum_{\bb\in\Bool^m}
+    g(\bb)
+  =S_0,
+  \qquad
+  g(X)=
+  \sum_{j\in J}
+    \rho^{\ord(j)}
+    \widehat{\wt_j}(X)\widehat f_j(X),
+\]
+by an \(m\)-round sumcheck over the degree-two polynomial \(g\). Here
+\(g(\bb)\) is evaluated on Boolean points for the initial sum, but \(g\) itself
+is not the multilinear extension of that Boolean table. If the sumcheck
+challenge is \(\rr\in\K_{\mathrm{root}}^m\), the terminal check is the residual
+linear query
+\[
+  V=g(\rr)
+   =
+   \sum_{j\in J}
+     \theta_j\widehat f_j(\rr),
+  \qquad
+  \theta_j=\rho^{\ord(j)}\widehat{\wt_j}(\rr).
+\]
+Since
+\[
+  \widehat f_j(\rr)
+  =
+  \sum_{\bb\in\Bool^m}\eq(\rr,\bb)\widehat f_j(\bb),
+\]
+the WHIR query actually discharged at the root is
+\[
+  \sum_{j\in J}
+  \sum_{\bb\in\Bool^m}
+    \widehat W_j\bigl(\widehat f_j(\bb),\bb\bigr)
+  =
+  V,
+  \qquad
+  \widehat W_j(Z,X)=\theta_j\eq(\rr,X)Z.
+\]
+This is again a WHIR-linear query with \(\deg_Z=1\). The scalar equation is
+not, by itself, the WHIR Construction~7.4 transcript: the source construction
+also contains per-oracle answer arrays, a \(V_{\mathrm{poly}}\) decision using
+those arrays, out-of-domain sample consistency, and WHIR's independent
+combination challenge for the constrained-RS proximity phase. Thus the
+contribution of this project is not a new WHIR compiler theorem; it is a
+WARP-specific front-end that converts all recorded WARP linear oracle-opening
+obligations into the linear-\(\Sigma\)-IOP interface that WHIR's
+constrained-RS compiler secures.
+
+\begin{definition}[Precommitted root residual linear-\(\Sigma\)-IOP]
+\label{def:precommitted-root-sigma-iop}
+After the root reduction fixes \(\rr\), \(V\), and
+\((\theta_j)_{j\in J}\), expand the touched commitment list into oracle slots
+\(\mathcal A\). A non-shared root contributes one slot \(a=j\). A shared
+base root \(R\) of width \(w_R\) contributes one slot \(a=(R,c)\) for each
+column \(c\in\{0,\ldots,w_R-1\}\) touched by the reduction. Let
+\(\phi:J\to\mathcal A\) map each original claim-oracle index to its slot, and
+define
+\[
+  \Theta_a=\sum_{\substack{j\in J:\\ \phi(j)=a}}\theta_j.
+\]
+The committed oracle table attached to \(a\) is
+\[
+  f_a:L_{\mathrm{root}}\to\K_{\mathrm{root}}.
+\]
+In an honest execution this table is an element of
+\(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m]\), with base-field codewords
+first scalar-extended as in Lemma~\ref{lem:scalar-extension-rs}. For a
+malicious prover, no RS membership is assumed at commitment time; WHIR's
+proximity/extraction analysis is what associates the accepted transcript with
+a constrained-RS codeword. The one-round polynomial IOP supplied to WHIR
+Construction~7.4 has
+\[
+  k_{\mathrm{poly}}=1,\qquad
+  s_1=s_{\mathrm{poly}}=|\mathcal A|,
+  \qquad
+  f_{1,a}=f_a\quad(a\in\mathcal A).
+\]
+Its polynomial-IOP verifier \(V_{\mathrm{poly}}\) has public input
+\((\rr,V,(\Theta_a)_{a\in\mathcal A})\). For slot \(a\), the diagonal
+residual query used by \(V_{\mathrm{poly}}\) is the constrained-RS weight
+\[
+  Q^{\mathrm{res}}_{1,a}
+  =
+  \{\widehat W^{\mathrm{res}}_a\},
+  \qquad
+  \widehat W^{\mathrm{res}}_a(Z,X)
+  =
+  \Theta_a\,\eq(\rr,X)\,Z,
+\]
+whose honest answer is
+\[
+  A^{\mathrm{hon}}_{1,a}[\widehat W^{\mathrm{res}}_a;f_a]
+  =
+  \sum_{\bb\in\Bool^m}
+    \widehat W^{\mathrm{res}}_a(\widehat f_a(\bb),\bb)
+  =
+  \Theta_a\widehat f_a(\rr).
+\]
+The actual source transcript contains prover-sent array entries
+\(\widetilde A_{1,a}[\widehat W]\). For an honest prover
+\[
+  \widetilde A_{1,a}[\widehat W]
+  =
+  A^{\mathrm{hon}}_{1,a}[\widehat W;f_a],
+\]
+but a malicious prover may send arbitrary field elements. WHIR
+Construction~7.4 is the mechanism that binds those arrays to the committed
+oracle tables and their extracted constrained-RS codewords, up to the
+soundness terms of Theorem~7.5.
+The source \(V_{\mathrm{poly}}\) decision is the explicit array check
+\[
+  V_{\mathrm{poly}}=1
+  \quad\Longleftrightarrow\quad
+  \sum_{a\in\mathcal A}
+    \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]
+  =
+  V,
+\]
+with all source queries answered through the prover-sent arrays. Their honest
+values would be
+\[
+  A^{\mathrm{hon}}_{1,a}[\widehat W;f_a]
+  =
+  \sum_{\bb\in\Bool^m}
+    \widehat W(\widehat f_a(\bb),\bb).
+\]
+
+WHIR Construction~7.4 also samples an out-of-domain point
+\(z_{\mathrm{WHIR}}\in\K_{\mathrm{root}}\), receives
+\(y_{1,a}=\widehat f_a(\operatorname{pow}(z_{\mathrm{WHIR}},m))\), and checks
+the consistency array entry
+\[
+  \widetilde A_{1,a}[Z\eq(\operatorname{pow}(z_{\mathrm{WHIR}},m),X)]
+  =
+  y_{1,a}.
+\]
+Write the global source-theorem query family for the linear-\(\Sigma\)-IOP part
+as
+\[
+  Q^{\mathrm{root}}
+  =
+  \{\widehat W^{\mathrm{res}}_b:\ b\in\mathcal A\}
+  \cup
+  \{Z\eq(\operatorname{pow}(z_{\mathrm{WHIR}},m),X)\}.
+\]
+For every slot \(a\), the query family passed to WHIR Construction~7.4 is
+\[
+  Q_{1,a}=Q^{\mathrm{root}}.
+\]
+Thus each slot provides array entries for every residual weight in the global
+ordered union, not only for its own diagonal residual weight. The
+\(V_{\mathrm{poly}}\) decision uses only the diagonal entries
+\(\widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]\), while WHIR's combined
+constrained-RS targets use all entries
+\(\widetilde A_{1,a}[\widehat W]\) with
+\(\widehat W\in Q^{\mathrm{root}}\).
+Fix an arbitrary transcript order on \(\mathcal A\) and write \(\ord(a)\) for
+the position of slot \(a\) in that order. After these arrays are sent, WHIR
+samples its own combination challenge
+\(\gamma_{\WHIR}\), sets
+\[
+  \Gamma_a=\gamma_{\WHIR}^{\ord(a)},
+  \qquad
+  \widehat g(X)=\sum_{a\in\mathcal A}\Gamma_a\widehat f_a(X),
+\]
+forms the combined constrained-RS targets
+\[
+  \sigma_k=\sum_{a\in\mathcal A}\Gamma_a
+    \widetilde A_{1,a}[\widehat W_k]
+\]
+for the ordered union \(Q=\{\widehat W_1,\ldots,\widehat W_q\}\), and runs
+WHIR's constrained-RS proximity phase on the virtual oracle table
+\[
+  g(z)=\sum_{a\in\mathcal A}\Gamma_a f_a(z).
+\]
+Thus the WARP residual scalar \(V\) is checked by \(V_{\mathrm{poly}}\) through
+the arrays \(\widetilde A_{1,a}[\cdot]\); WHIR's proximity phase then binds
+those arrays to the committed oracle tables and the extracted constrained-RS
+codewords through its own
+\(\gamma_{\WHIR}\)-combination,
+out-of-domain consistency, and constrained-RS checks. The WARP OOD/shift
+queries and WHIR's OOD/proximity checks are separate subprotocols even though
+both ultimately constrain the same committed oracle tables over the RS
+evaluation domain.
+\end{definition}
+
+\section{Algebraic Compiler Lemmas}
+
+The following lemmas are the precise algebra used by the root compiler. They
+are not additional cryptographic assumptions; they are linear-algebra and
+Schwartz--Zippel reductions over the Boolean representation of the honest or
+extracted RS codeword.
+
+\begin{lemma}[Adjoint lowering is exact]
+\label{lem:adjoint-lowering}
+Let \(C_\K:\K^k\to\K^n\) be the shared RS encoder with matrix \(A\), and let
+\(\cw=A\msg\). For any index \(i\in[n]\), target \(y\in\K\), MLE point
+\(\zz\in\K^{m_{\mathrm{cw}}}\), and
+\(q_{\zz}[\bb]=\eq(\zz,\bb)\) for \(\bb\in\Bool^{m_{\mathrm{cw}}}\), the
+following equivalences hold:
+\[
+  \cw[i]=y
+  \quad\Longleftrightarrow\quad
+  \inner{e_i}{\cw}
+  =
+  \inner{e_i}{A\msg}
+  =
+  y
+  \quad\Longleftrightarrow\quad
+  \inner{A^\top e_i}{\msg}=y,
+\]
+and
+\[
+  \widehat{\cw}(\zz)=y
+  \quad\Longleftrightarrow\quad
+  \inner{q_{\zz}}{\cw}
+  =
+  \inner{q_{\zz}}{A\msg}
+  =
+  y
+  \quad\Longleftrightarrow\quad
+  \inner{A^\top q_{\zz}}{\msg}=y.
+\]
+Consequently, proving all lowered Boolean-representation linear claims proves
+the original WARP codeword-index and codeword-MLE claims for the same RS
+codeword oracle.
+\end{lemma}
+
+\begin{proof}
+The first identity is
+\[
+  \cw[i]=\inner{e_i}{A\msg}=\inner{A^\top e_i}{\msg}.
+\]
+For the MLE claim,
+\[
+  \widehat{\cw}(\zz)
+  =
+  \sum_{\bb\in\Bool^{m_{\mathrm{cw}}}}\eq(\zz,\bb)\cw[\bb]
+  =
+  \inner{q_{\zz}}{A\msg}
+  =
+  \inner{A^\top q_{\zz}}{\msg}.
+\]
+Both directions follow because the equalities are identities in \(\K\).
+\end{proof}
+
+\begin{lemma}[Local claim batching]
+\label{lem:local-batching}
+Fix one honest or extracted RS codeword \(f_j=C(\msg_j)\) and claims
+\[
+  \inner{\wt_{j,c}}{\msg_j}=y_{j,c},
+  \qquad c=0,\ldots,q_j-1.
+\]
+After \(\gamma_j\gets\K_{\mathrm{root}}\), define
+\[
+  \wt_j=\sum_{c=0}^{q_j-1}\gamma_j^c\wt_{j,c},
+  \qquad
+  \target_j=\sum_{c=0}^{q_j-1}\gamma_j^c y_{j,c}.
+\]
+If the batched equation
+\[
+  \inner{\wt_j}{\msg_j}=\target_j
+\]
+holds while at least one original claim is false, then this event has
+probability at most \((q_j-1)/|\K_{\mathrm{root}}|\) over \(\gamma_j\).
+\end{lemma}
+
+\begin{proof}
+Let
+\[
+  \Delta_c=\inner{\wt_{j,c}}{\msg_j}-y_{j,c}.
+\]
+If at least one original claim is false, then
+\[
+  P_j(X)=\sum_{c=0}^{q_j-1}\Delta_c X^c
+\]
+is a nonzero polynomial of degree at most \(q_j-1\). The batched equation is
+exactly \(P_j(\gamma_j)=0\). The claimed bound is Schwartz--Zippel.
+\end{proof}
+
+\begin{lemma}[Global oracle batching and residual reduction]
+\label{lem:global-batching}
+Let \(J\) be the ordered set of touched oracles after local batching and let
+\(s_{\mathrm{root}}=|J|\). After \(\rho\gets\K_{\mathrm{root}}\), define
+\[
+  S_0=\sum_{j\in J}\rho^{\ord(j)}\target_j
+\]
+and
+\[
+  g(X)=
+  \sum_{j\in J}
+    \rho^{\ord(j)}
+    \widehat{\wt_j}(X)\widehat f_j(X).
+\]
+If at least one local batched equation is false, then the global equation
+\[
+  \sum_{\bb\in\Bool^m}g(\bb)=S_0
+\]
+holds with probability at most \((s_{\mathrm{root}}-1)/|\K_{\mathrm{root}}|\)
+over \(\rho\). If the global
+equation is false, the \(m\)-round quadratic sumcheck for \(g\) accepts an
+incorrect residual value with probability at most
+\(2m/|\K_{\mathrm{root}}|\).
+\end{lemma}
+
+\begin{proof}
+The difference between the left and right sides is
+\[
+  P(\rho)=
+  \sum_{j\in J}\rho^{\ord(j)}
+  \left(
+    \sum_{\bb\in\Bool^m}
+      \widehat{\wt_j}(\bb)\widehat f_j(\bb)
+    -\target_j
+  \right).
+\]
+If some local batched equation is false, then \(P\) is nonzero of degree at
+most \(s_{\mathrm{root}}-1\), giving the first bound by Schwartz--Zippel. The second bound is
+the standard sumcheck soundness bound for an \(m\)-variate polynomial of degree
+at most \(2\) in each round.
+\end{proof}
+
+\begin{lemma}[Grouped residual equals the precommitted WHIR query]
+\label{lem:grouped-residual}
+Let \(\rr\in\K_{\mathrm{root}}^m\) be the sumcheck point and
+\[
+  \theta_j=\rho^{\ord(j)}\widehat{\wt_j}(\rr).
+\]
+The terminal sumcheck equation is equivalent to the precommitted source query
+of Definition~\ref{def:precommitted-root-sigma-iop}:
+\[
+  V=\sum_{a\in\mathcal A}\Theta_a\widehat f_a(\rr).
+\]
+Equivalently, expanding the slot map \(\phi:J\to\mathcal A\) gives the original
+\(J\)-indexed residual
+\[
+  \sum_{a\in\mathcal A}\Theta_a\widehat f_a(\rr)
+  =
+  \sum_{j\in J}\theta_j\widehat f_{\phi(j)}(\rr).
+\]
+\end{lemma}
+
+\begin{proof}
+At the sumcheck point,
+\[
+  g(\rr)
+  =
+  \sum_{j\in J}\rho^{\ord(j)}
+    \widehat{\wt_j}(\rr)\widehat f_j(\rr)
+  =
+  \sum_{j\in J}\theta_j\widehat f_{\phi(j)}(\rr).
+\]
+By Definition~\ref{def:precommitted-root-sigma-iop},
+\(\Theta_a=\sum_{\phi(j)=a}\theta_j\). Re-indexing the last sum by
+\(a\in\mathcal A\) is only collection of like terms for equal committed
+oracle slots, so it preserves the same scalar equation.
+\end{proof}
+
+\section{Direct Batched Root Protocol}
+
+\begin{construction}[Direct WHIR-backed linear-opening proof]
+\label{cons:root}
+The prover receives WARP segment witnesses and/or prior accumulators and
+produces
+\[
+  \rootproof=(\redproof,\whirproof).
+\]
+
+\begin{enumerate}
+  \item \textbf{Run WARP and record obligations.}
+  Execute the WARP accumulation chain. For each step, record every codeword
+  query required by \(\VACC\). At the end, record only the terminal linear
+  opening queries required by the configured finalizer, such as
+  \(\widehat\cw(\alpha)=\mu\). The nonlinear PESAT equation
+  \(P_b(\beta,\msg)=\eta\) is not inserted into \(\claims\); it is proved by
+  the finalizer. The linear-opening transcript is
+  \(\transcript=(\oracle,\claims)\).
+
+  \item \textbf{Commit the one-RS codewords.}
+  For each fresh base segment, compute the single RS codeword
+  \(f_i=C_{\mathrm{RS}}(w_i)\) and commit to that oracle. Several fresh
+  codewords may be committed as columns under one shared WHIR/MMCS root; in
+  the source-WARP projection, that shared root is the commitment to the whole
+  stacked row-valued table \((f_0,\ldots,f_{w-1})\), not a separate root for
+  each column. For each new accumulator, commit to the merged extension-field codeword
+  \(f=C_{\mathrm{RS}}(\msg)\). In the honest execution, the message vector
+  \(\msg\) is the Boolean-hypercube representation of that RS oracle, not a
+  second committed object; in soundness, exact table equality is the separate
+  \(R_{\mathsf{exact}}\) bridge. The WARP commitment used in the replay is the
+  projection \(\pi_{\mathrm{MT}}(\commit_j)\) from
+  Definition~\ref{def:commitment-link}.
+
+  \item \textbf{Bind oracle metadata.}
+  For every touched oracle \(j\), absorb
+  \[
+    (j,\log n,\mathsf{field}_j,\commit_j)
+  \]
+  into the Fiat--Shamir transcript. For a shared root, \(\commit_j=(R,c,w)\);
+  the column and width are part of the commitment link and are not inferred from
+  \(R\) alone.
+
+  \item \textbf{Batch all claims on each oracle.}
+  Suppose oracle \(j\) has claims
+  \[
+    \inner{\wt_{j,c}}{\msg_j}=y_{j,c},
+    \qquad c=0,\ldots,q_j-1.
+  \]
+  After the claim metadata is absorbed, sample
+  \[
+    \gamma_j\gets\FS.
+  \]
+  Define
+  \[
+    \wt_j=\sum_{c=0}^{q_j-1}\gamma_j^c\wt_{j,c},
+    \qquad
+    \target_j=\sum_{c=0}^{q_j-1}\gamma_j^c y_{j,c}.
+  \]
+  The oracle-local statement is
+  \[
+    \inner{\wt_j}{\msg_j}=\target_j.
+  \]
+
+  \item \textbf{Batch all touched oracles.}
+  Let \(J\) be the ordered list of touched oracles. Sample
+  \[
+    \rho\gets\FS,\qquad \rho_j=\rho^{\ord(j)}.
+  \]
+  The global target is
+  \[
+    S_0=\sum_{j\in J}\rho_j\target_j.
+  \]
+  The global degree-two polynomial is
+  \[
+    g(X)=\sum_{j\in J}\rho_j\widehat{\wt_j}(X)\widehat f_j(X).
+  \]
+  The prover and verifier run one quadratic sumcheck for
+  \[
+    \sum_{\bb\in\Bool^m}g(\bb)=S_0.
+  \]
+  If the sumcheck point is \(\rr\in\K_{\mathrm{root}}^m\), the residual claim is
+  \[
+    V=\sum_{j\in J}\theta_j\widehat f_j(\rr),
+    \qquad
+    \theta_j=\rho_j\widehat{\wt_j}(\rr).
+  \]
+  The reduction proof \(\redproof\) consists of this sumcheck transcript and
+  the value \(V\).
+
+  \item \textbf{Prove the precommitted WHIR residual IOP.}
+  Form the oracle-slot set \(\mathcal A\) from
+  Definition~\ref{def:precommitted-root-sigma-iop}. For shared roots,
+  coefficients are accumulated per column:
+  \[
+    \Theta_{R,c}
+    =
+    \sum_{\substack{j\in J:\\ \commit_j=(R,c,w)}}\theta_j.
+  \]
+  Together with the coefficients \(\Theta_j=\theta_j\) for non-shared slots,
+  these values define the one-round linear-\(\Sigma\)-IOP diagonal residual
+  weights
+  \[
+    \widehat W^{\mathrm{res}}_a(Z,X)=\Theta_a\eq(\rr,X)Z
+    \qquad (a\in\mathcal A).
+  \]
+  The full WHIR source query family is the global union
+  \(Q^{\mathrm{root}}\) of all residual weights and the WHIR out-of-domain
+  weight, and every slot has \(Q_{1,a}=Q^{\mathrm{root}}\).
+  The prover invokes the precommitted specialization of WHIR
+  Construction~7.4 on the original oracle-table roots over the RS evaluation
+  domain. In the induced source
+  linear-\(\Sigma\)-IOP, the prover sends the answer arrays
+  \(\widetilde A_{1,a}[\widehat W]\). The polynomial-IOP verifier
+  \(V_{\mathrm{poly}}\) checks
+  \[
+    \sum_{a\in\mathcal A}
+      \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]
+    =
+    V.
+  \]
+  WHIR then performs its own out-of-domain consistency checks, samples its
+  independent combination challenge \(\gamma_{\WHIR}\), and runs the
+  constrained-RS proximity phase for the virtual codeword
+  \(g=\sum_{a\in\mathcal A}\gamma_{\WHIR}^{\ord(a)}f_a\).
+\end{enumerate}
+\end{construction}
+
+\section{Verification Equations}
+
+The verifier receives the public WARP inputs, public accumulator instances,
+public commitments, and \(\rootproof=(\redproof,\whirproof)\). It reconstructs
+the expected root transcript by replaying WARP's verifier logic, then checks
+the following equations.
+
+\subsection{V0: shape checks}
+
+Let
+\[
+  \mathcal C=\{O_j=(j,\log n,\mathsf{field}_j,\commit_j)\}
+  \quad\text{and}\quad
+  \mathcal Q=\{(j,p,y)\}
+\]
+be the reconstructed oracles and claims. The verifier checks:
+\[
+  j\ne j'\text{ for distinct }O_j,O_{j'}\in\mathcal C,
+  \qquad
+  \forall (j,p,y)\in\mathcal Q,\; O_j\in\mathcal C,
+\]
+and
+\[
+  p=\mathsf{RsCodewordIndex}(i)\ \wedge\ \mathsf{field}_j=\F
+  \Rightarrow y\in\F,
+  \qquad
+  \text{otherwise } y\in\K_{\mathrm{root}}.
+\]
+Thus the verifier may enforce an \(\F\)-target for base-field index openings,
+but it must allow \(\K_{\mathrm{root}}\)-targets for MLE openings at
+\(\K_{\mathrm{root}}\)-valued points, even when the committed table alphabet is
+\(\F\).
+The construction considered here contains only the direct batched opening
+\((\redproof,\whirproof)\), so there are no per-oracle fallback reductions or
+fallback openings for the verifier to select.
+
+\subsection{V1: rebuild linear functionals}
+
+For every claim \((j,p,y)\), the verifier computes a weight vector in the
+Boolean-representation domain over the claim target field. Base-field tables
+are scalar-extended to \(\K_{\mathrm{root}}\) whenever the claim target field is
+\(\K_{\mathrm{root}}\):
+\[
+  \wt_{j,c}=
+  \begin{cases}
+    A^\top e_i, & p=\mathsf{RsCodewordIndex}(i),\\
+    A^\top q_{\zz}, & p=\mathsf{Mle}(\zz).
+  \end{cases}
+\]
+It then has the public linear statement
+\[
+  \inner{\wt_{j,c}}{\msg_j}=y_{j,c}.
+\]
+This equation is interpreted over \(\F\) only for base-field index openings
+whose targets are in \(\F\); otherwise it is interpreted over
+\(\K_{\mathrm{root}}\), with base messages embedded by \(\iota:\F\hookrightarrow
+\K_{\mathrm{root}}\).
+No prover-provided weight is trusted: the verifier derives all linear
+functionals from the public claim type, the public point, and the fixed
+Reed--Solomon encoder.
+
+\subsection{V2: local batching}
+
+For each touched oracle \(j\), the verifier absorbs the statement shape and
+targets:
+\[
+  m,\quad q_j,\quad (p_{j,0},y_{j,0}),\ldots,(p_{j,q_j-1},y_{j,q_j-1}),
+\]
+then samples
+\[
+  \gamma_j\gets\FS.
+\]
+It computes
+\[
+  \wt_j=\sum_{c=0}^{q_j-1}\gamma_j^c\wt_{j,c},
+  \qquad
+  \target_j=\sum_{c=0}^{q_j-1}\gamma_j^c y_{j,c}.
+\]
+Thus one touched oracle contributes the single constraint
+\[
+  \sum_{\bb\in\Bool^m}\widehat{\wt_j}(\bb)\widehat f_j(\bb)=\target_j.
+\]
+
+\subsection{V3: global batched sumcheck}
+
+The verifier samples
+\[
+  \rho\gets\FS,\qquad \rho_j=\rho^{\ord(j)}
+\]
+and sets
+\[
+  S_0=\sum_{j\in J}\rho_j\target_j.
+\]
+The claimed sum is
+\[
+  S_0
+  =
+  \sum_{\bb\in\Bool^m}
+    \sum_{j\in J}\rho_j
+      \widehat{\wt_j}(\bb)\widehat f_j(\bb).
+\]
+
+The proof \(\redproof\) contains one pair
+\[
+  (c_{\ell,0},c_{\ell,\infty})
+  \qquad \ell=1,\ldots,m.
+\]
+This is the Plonky3/WHIR compact form for a degree-\(\le2\) round polynomial
+\(h_\ell(X)\). If \(S_{\ell-1}\) is the previous claimed sum, then
+\[
+  h_\ell(0)=c_{\ell,0},\qquad
+  h_\ell(1)=S_{\ell-1}-c_{\ell,0},\qquad
+  h_\ell(\infty)=c_{\ell,\infty}.
+\]
+The verifier checks the sumcheck identity implicitly:
+\[
+  h_\ell(0)+h_\ell(1)=S_{\ell-1}.
+\]
+After absorbing \((c_{\ell,0},c_{\ell,\infty})\), it samples
+\[
+  r_\ell\gets\FS
+\]
+and updates
+\[
+  S_\ell
+  =
+  h_\ell(r_\ell)
+  =
+  \operatorname{Interp}_{0,1,\infty}
+  \bigl(c_{\ell,0},S_{\ell-1}-c_{\ell,0},c_{\ell,\infty}\bigr)(r_\ell).
+\]
+At the end, \(\rr=(r_1,\ldots,r_m)\). The verifier absorbs the proof's value
+\(V\) and checks
+\[
+  S_m=V.
+\]
+
+\subsection{V4: residual coefficients}
+
+The verifier computes
+\[
+  \theta_j=\rho_j\widehat{\wt_j}(\rr).
+\]
+For an individual codeword-index claim \(\mathsf{RsCodewordIndex}(i)\), the
+layout-independent residual coefficient is
+\[
+  \widehat{A^\top e_i}(\rr)
+  =
+  \inner{A^\top e_i}{e_\rr}
+  =
+  \inner{e_i}{Ae_\rr}
+  =
+  (Ae_\rr)[i],
+\]
+where \(e_\rr[\bb]=\eq(\rr,\bb)\). Thus the verifier may evaluate every index
+coefficient by encoding the message equality vector \(e_\rr\) with the same RS
+encoder \(A\) and reading coordinate \(i\). For a WARP codeword-MLE claim with
+query vector \(q\), the same adjoint identity gives
+\[
+  \widehat{A^\top q}(\rr)
+  =
+  \inner{A^\top q}{e_\rr}
+  =
+  \inner{q}{Ae_\rr},
+\]
+so one encoded equality vector
+\[
+  C(e_\rr)=Ae_\rr
+\]
+lets the verifier evaluate all index and codeword-MLE weights:
+\[
+  \widehat{A^\top e_i}(\rr)=(Ae_\rr)[i],
+  \qquad
+  \widehat{A^\top q_{\zz}}(\rr)=\widehat{Ae_\rr}(\zz).
+\]
+For an index opening at the RS-domain point \(x_i\), the first identity can be
+evaluated directly as
+\[
+  \widehat{A^\top e_i}(\rr)
+  =
+  \eq(\rr,\operatorname{pow}(x_i,m)),
+\]
+where \(\operatorname{pow}(x_i,m)\in\K_{\mathrm{root}}^m\) need not be a Boolean
+point.
+If a concrete systematic implementation exposes an embedding
+\[
+  \sigma:\{i:\ i\text{ is a systematic codeword coordinate}\}\to\Bool^m
+\]
+such that \(C(\msg)[i]=\widehat\msg(\sigma(i))\), equivalently its actual
+evaluation point satisfies \(\operatorname{pow}(x_i,m)=\sigma(i)\), then the
+special case
+\[
+  \widehat{A^\top e_i}(\rr)=\eq(\rr,\sigma(i))
+\]
+may be used. This shortcut is an implementation-layout fact, not a consequence
+of WARP or WHIR, and it must use the implementation's actual FFT/coset order
+and Boolean-index convention. The layout-independent equation is
+\(\widehat{A^\top e_i}(\rr)=(Ae_\rr)[i]\), or equivalently
+\(\eq(\rr,\operatorname{pow}(x_i,m))\) for a literal RS-domain index opening.
+
+For a shared root, the verifier groups coefficients by root and column:
+\[
+  \Theta_{R,c}
+  =
+  \sum_{\substack{j\in J:\\ \commit_j=(R,c,w)}}\theta_j.
+\]
+
+\subsection{V5: precommitted WHIR verification}
+
+The verifier constructs the oracle-slot set \(\mathcal A\), coefficients
+\((\Theta_a)_{a\in\mathcal A}\), residual weights, and
+\(V_{\mathrm{poly}}\) decision predicate from
+Definition~\ref{def:precommitted-root-sigma-iop}. The polynomial-IOP part is
+the array check
+\[
+  \sum_{a\in\mathcal A}
+    \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]
+  =
+  V,
+\]
+where, in WHIR's constraint notation, each slot \(a\) receives the residual
+query weight
+\[
+  \widehat W^{\mathrm{res}}_a(Z,\bb)=\Theta_a\eq(\rr,\bb)Z.
+\]
+The WHIR verifier then checks Construction~7.4's out-of-domain consistency,
+parses the answer arrays \(\widetilde A_{1,a}[\cdot]\), samples the WHIR combination
+challenge \(\gamma_{\WHIR}\), and checks the constrained-RS proximity phase
+for the virtual combination \(g=\sum_a\gamma_{\WHIR}^{\ord(a)}f_a\), as in
+WHIR Definitions~4.5--4.6 and Theorem~7.5~\cite{WHIR2024}. The verifier
+accepts only if this WHIR proof accepts against the same oracle-table roots
+over the RS evaluation domain that were absorbed before \(\gamma_j,\rho,\rr\)
+were sampled.
+
+\section{Fiat--Shamir Order}
+\label{sec:fiat-shamir-order}
+
+The relevant binding order has two nested transcripts: WARP's own transcript
+and the root compiler transcript.
+
+\subsection{WARP step transcript}
+\label{subsec:warp-fs-order}
+
+For each WARP step, this report uses the prover-side WARP/Plonky3
+Fiat--Shamir order: the fresh commitment \(rt_0\) and the fresh code
+evaluations \((\mu_i)_{i\in[\ell_1]}\) are absorbed before the fresh PESAT
+bundling randomness is sampled. This is the order implemented by the current
+WARP prover and verifier, and it matches the \(P_{\mathrm{ACC}}\) pseudocode in
+WARP Construction~10.4.
+\[
+\begin{array}{rcl}
+\text{parameters, fresh instances, prior accumulator public parts}
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\text{fresh commitment }rt_0\text{ and fresh evaluations }(\mu_i)_{i\in[\ell_1]}
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\tau_i^{\mathrm{PESAT}}
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+(\tau_{\mathrm{ACC}},\omega)
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+h^{(1)}_j
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\gamma_j
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+(rt,\nu_0,\eta)
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\zeta_1,\ldots,\zeta_{s_{\mathrm{WARP}}}
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+\nu_1,\ldots,\nu_{s_{\mathrm{WARP}}}
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+(x_1,\ldots,x_{t_{\mathrm{WARP}}},\xi)
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+h^{(2)}_j
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\alpha_j
+  &\xleftarrow{\mathrm{squeeze}}& \FS.
+\end{array}
+\]
+This order prevents the prover from choosing commitments after seeing the
+queries that will be checked, and the fresh PESAT challenges remain random
+conditioned on the already committed fresh codewords and declared
+\(\mu_i\)-values. The WARP source text displays a different order in the
+\(V_{\mathrm{ACC}}\) pseudocode, where \(rt_0\) is absorbed, the fresh
+\(\tau_i^{\mathrm{PESAT}}\) values are sampled, and only then the
+\(\mu_i\)-values are absorbed. Because WARP Theorem~10.3 is stated for
+Construction~10.4 despite this prover/verifier display mismatch, the
+end-to-end theorem in this report treats Fiat--Shamir schedule compatibility
+for the implemented prover-side order as an explicit condition. A fully formal
+paper should either use a source-paper erratum identifying the intended order,
+or prove a ROM/Fiat--Shamir lemma for the implemented order with the same, or
+explicitly adjusted, \(\kappa_{\mathrm{ACC}}\) loss.
+
+\subsection{Root compiler transcript}
+
+After WARP has determined the root claims, the compiler transcript is:
+\[
+\begin{array}{rcl}
+\text{touched root commitments and claim metadata}
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\gamma_j
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+\rho
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+(c_{\ell,0},c_{\ell,\infty})
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+r_\ell
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+V
+  &\xrightarrow{\mathrm{absorb}}& \FS,\\
+\text{WHIR queries}
+  &\xleftarrow{\mathrm{squeeze}}& \FS,\\
+\text{WHIR responses}
+  &\xleftarrow{\whirproof}& \text{committed oracle-table roots}.
+\end{array}
+\]
+The root compiler samples \(\gamma_j,\rho,\rr\) only after all relevant roots
+and claims are fixed. WHIR then samples its own proximity/opening randomness
+after the residual opening target \(V\) is fixed.
+
+\section{Formal Soundness Statement}
+
+\subsection{Source-paper parameters and hypotheses}
+
+This section treats WARP and WHIR as source-paper primitives and states only
+the additional composition facts needed by the direct root proof. WARP
+Theorem~10.3 proves that WARP Construction~10.4 is an accumulation scheme
+\[
+  \mathrm{ACC}=(I_{\mathrm{ACC}},P_{\mathrm{ACC}},
+  V_{\mathrm{ACC}},D_{\mathrm{ACC}})
+\]
+for the PESAT relation \(R^\circ(\F)\) in the random oracle model, provided
+the security conditions labelled Equations~1, 12, and~13 in WARP
+Theorems~5.8 and~9.1 hold~\cite{WARP2025}. In the notation of WARP
+Theorem~10.3~\cite{WARP2025}, the variables in the bound are:
+\begin{itemize}
+  \item \(\lambda_{\mathrm{ro}}\): random-oracle security parameter.
+  \item \(t_{\mathrm{ro}}\): adversary query bound to the joint WARP random
+  oracle \(\mathsf{ro}=(\mathsf{ro}_{\mathrm{MT}},\mathsf{ro}_{\FS})\).
+  \item \(n_i,n_x,n_{\mathrm{acc}}\): size bounds for the WARP index,
+  ordinary instances, and accumulator instances.
+  \item \(\ell_1,\ell_2\): number of ordinary statements and input
+  accumulators; \(\ell=\ell_1+\ell_2\).
+  \item \(n\): block length of the linear code \(C\).
+  \item \(\lambda\): WARP round-by-round soundness parameter, so
+  \(\epsilon_{\mathrm{rbr}}\le 2^{-\lambda}\).
+  \item \(t_{\FS}\): adversary query bound to WARP's Fiat--Shamir random
+  oracle \(\mathsf{ro}_{\FS}\), not the number of honest transcript
+  absorb/squeeze calls.
+  \item \(\sigma_{\mathrm{MT}}\): Merkle random-oracle security parameter.
+  \item \(t_{\mathrm{MT}}\): adversary query bound to WARP's Merkle random
+  oracle \(\mathsf{ro}_{\mathrm{MT}}\), not the number of honest Merkle
+  invocations.
+  \item \(\kappa_{\mathrm{MT}},\kappa_{\FS}\): WARP's Merkle-tree and
+  Fiat--Shamir error functions.
+  \item \(dec_C,ecor_C\): decoding and erasure-correction costs for \(C\).
+  \item \(et_{\mathrm{MT}},et_{\FS}\): source-paper extraction times for the
+  Merkle-tree and Fiat--Shamir layers.
+\end{itemize}
+WARP keeps these oracle budgets separate for concrete security; in its notation
+\(t_{\mathrm{MT}}+t_{\FS}\le t_{\mathrm{ro}}\). Honest transcript call counts,
+if tracked for implementation cost, must use separate symbols and must not be
+substituted for \(t_{\FS}\) or \(t_{\mathrm{MT}}\) in the security bound below.
+With these variables, WARP's straightline knowledge-soundness error is bounded
+by
+\[
+\begin{aligned}
+  \kappa_{\mathrm{ACC}}
+  (\lambda_{\mathrm{ro}},t_{\mathrm{ro}},n_i,n_x,n_{\mathrm{acc}},
+   \ell_1,\ell_2)
+  &\le
+  (t_{\FS}+\log\ell+\log n+4)\,2^{-\lambda}\\
+  &\quad+
+  \kappa_{\mathrm{MT}}
+  (\sigma_{\mathrm{MT}},t_{\mathrm{MT}},n,t_{\FS}(\ell_2+2),\ell_2+2)
+  +
+  \kappa_{\FS}(t_{\FS}),
+\end{aligned}
+\]
+Here the Merkle argument \(t_{\FS}(\ell_2+2)\) is WARP's source-theorem bound
+on the number of Merkle commitments produced by the reduction over at most
+\(t_{\FS}\) Fiat--Shamir oracle queries, not an honest-protocol commitment
+count.
+The corresponding extractor time satisfies
+\[
+\begin{aligned}
+  et_{\mathrm{ACC}}
+  &\le
+  O(\ell_1\cdot dec_C+\ell\cdot ecor_C)
+  +
+  et_{\mathrm{MT}}(\sigma_{\mathrm{MT}},\F^{\ell_1},n,
+    t_{\mathrm{MT}},t_{\FS}(\ell_2+2))\\
+  &\quad+
+  et_{\FS}(t_{\FS},\ell_1 n_x+\ell_2 n_{\mathrm{acc}}).
+\end{aligned}
+\]
+The report uses WARP Definition~10.2's straightline extractor convention:
+the extractor is deterministic, receives the accepting transcript and oracle
+access, and does not rewind the adversary~\cite{WARP2025}.
+
+The root residual proof is a precommitted use of WHIR Construction~7.4, the
+compiler from a linear-\(\Sigma\)-IOP to a constrained-RS IOPP~\cite{WHIR2024}.
+The linear-\(\Sigma\)-IOP is the explicit one-round IOP of
+Definition~\ref{def:precommitted-root-sigma-iop}. However, this precommitted
+chronology is not a source-paper consequence by commitment binding alone:
+source WHIR samples its out-of-domain point before the later polynomial-IOP
+verifier randomness, while the direct root reduction samples
+\((\gamma_j)_j,\rho,\rr\) before forming the residual weights. Therefore the
+reduction to WHIR Theorem~7.5 is used only together with the root codeword
+preselection bridge of Definition~\ref{def:root-preselection}. That bridge
+accounts for source WHIR's OOD/list-selection timing, or charges the failure to
+\(\epsilon_{\mathsf{preselect}}\). The proximity protocol itself is obtained
+from WHIR Theorems~5.2 and~5.6~\cite{WHIR2024}.
+The symbol \(\F\) in the WHIR source theorem denotes that theorem's proof
+field. In this WARP/WHIR composition the mixed precommitted proof is
+instantiated over the single root proof field fixed above,
+\[
+  \K_{\mathrm{root}}=\E,
+\]
+so the root algebraic batching terms and the WHIR source terms below are both
+over \(\K_{\mathrm{root}}\). In particular, every WHIR field-size denominator
+is \(|\K_{\mathrm{root}}|\), and every WHIR code in the bound is a code over
+\(\K_{\mathrm{root}}\), not over WARP's base field \(\F\). The base-field
+oracles enter this \(\K_{\mathrm{root}}\)-field instance through
+Lemma~\ref{lem:scalar-extension-rs}, but scalar extension is only the honest
+membership bridge. To use the extracted objects in WARP's base-field PESAT
+relation, base slots must additionally satisfy
+\(R_{\mathsf{alphabet}}\) from
+Definition~\ref{def:base-field-alphabet}; otherwise a separate
+subfield/alphabet proof must be included and charged to
+\(\epsilon_{\mathsf{alphabet}}\).
+The following source-paper hypotheses are required for that instantiation:
+\begin{enumerate}
+  \item The precommitted root residual linear-\(\Sigma\)-IOP of
+  Definition~\ref{def:precommitted-root-sigma-iop} satisfies WHIR's syntactic
+  conditions: \(k_{\mathrm{poly}}=1\),
+  \(s_1=s_{\mathrm{poly}}=|\mathcal A|\), oracle-table messages
+  \(f_{1,a}=f_a:L_{\mathrm{root}}\to\K_{\mathrm{root}}\), query sets
+  \(Q_{1,a}\) as in Definition~\ref{def:precommitted-root-sigma-iop}, answer
+  arrays \(\widetilde A_{1,a}[\widehat W]\), and a polynomial-IOP verifier
+  \(V_{\mathrm{poly}}\) that accepts exactly when
+  \(\sum_a \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]=V\). Following
+  WHIR's notation, \(\deg \widehat W\) means individual degree: the maximum
+  degree in any one variable of \(Z,X_1,\ldots,X_m\), not total degree. All
+  source weights satisfy
+  \[
+    \deg_Z \widehat W<2,
+    \qquad
+    \deg_{\mathrm{ind}}\widehat W<d_{\mathrm{root}},
+  \]
+  where
+  \[
+    d_{\mathrm{root}}
+    :=
+    1+\max_{a,\widehat W\in Q_{1,a}}\deg_{\mathrm{ind}} \widehat W.
+  \]
+  For the direct residual weights
+  \(\widehat W^{\mathrm{res}}_a(Z,X)=\Theta_a\eq(\rr,X)Z\), every variable
+  has degree at most \(1\). Thus \(d_{\mathrm{root}}=2\) is sufficient for the
+  residual and out-of-domain weights in the direct linear-opening path.
+  \item The root residual relation is over the smooth Reed--Solomon code
+  \(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m]\), with
+  \[
+    \operatorname{char}(\K_{\mathrm{root}})\ne2,
+  \]
+  and \(L_{\mathrm{root}}\subseteq\K_{\mathrm{root}}^\times\) is a smooth
+  multiplicative coset of power-of-two order satisfying
+  \(|L_{\mathrm{root}}|\ge 2^m\). The WHIR proximity parameter
+  \(\delta\) satisfies \(\delta<B^*\).
+  \item Base-field slots satisfy the base-field alphabet condition
+  \(R_{\mathsf{alphabet}}\). In the native typed setting this condition is
+  enforced by \(\F\)-valued base commitments plus the exact-codeword bridge; in
+  an untyped \(\E\)-only commitment setting it must be proved separately with
+  error \(\epsilon_{\mathsf{alphabet}}\).
+  \item For the WHIR Construction~7.4 commitment-combination step, the generator
+  \[
+    \mathrm{Gen}(s_{\mathrm{poly}};\alpha)
+    =(1,\alpha,\ldots,\alpha^{s_{\mathrm{poly}}-1})
+  \]
+  is a proximity generator with mutual correlated agreement for
+  \(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m]\), with bound \(B^*\) and error
+  \(\mathrm{err}^*(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m],
+  s_{\mathrm{poly}},\delta)\). Here \(s_{\mathrm{poly}}\) is the number of
+  prover oracle functions combined into the virtual codeword
+  \(g=\sum_a\gamma^{\ord(a)}f_a\), not a list-decoding list-size parameter.
+  \item \(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m]\) is
+  \((\ell_{\mathrm{list}},\delta)\)-list decodable with list-decoding time
+  \(et_{\RS}\), and the \(s_{\mathrm{poly}}\)-interleaved code is
+  \((\ell_{s_{\mathrm{poly}}},\delta)\)-list decodable.
+  \item For the WHIR proximity schedule of Theorem~5.2, the parameters
+  \[
+    (M_{\mathrm{WHIR}},(k_i,m_i,L_i,t_i)_{0\le i<M_{\mathrm{WHIR}}},d^*,d),
+    \qquad
+    (\delta_i)_{0\le i<M_{\mathrm{WHIR}}},
+    \qquad
+    (\ell_{i,s})
+  \]
+  satisfy the theorem's mutual-correlated-agreement and list-decodability
+  hypotheses, including the relevant \(\mathrm{Gen}(2;\alpha)=(1,\alpha)\)
+  mutual-correlated-agreement assumptions for the folded CRS combinations.
+\end{enumerate}
+These are inherited assumptions from WHIR, not new claims proved by this
+report. When the chosen WHIR parameters are in the list-decoding regime beyond
+unique decoding, the mutual-correlated-agreement hypothesis is the conditional
+WHIR source-paper assumption, namely the Conjecture~1 regime of
+WHIR~\cite{WHIR2024}; the end-to-end theorem should therefore be read under
+that same source-paper condition.
+
+\subsection{Root-to-source parameter map}
+
+The WHIR source relation for the Construction~7.4 call is not the full
+unbatched \(R_{\mathsf{linear\text{-}open}}\) relation. It is the residual
+linear-\(\Sigma\) relation
+\[
+  R_{\mathsf{resid}}(\rr,V,(\Theta_a)_{a\in\mathcal A}),
+\]
+whose honest oracle messages satisfy
+\[
+  V=\sum_{a\in\mathcal A}\Theta_a\widehat f_a(\rr).
+\]
+Its \(V_{\mathrm{poly}}\) decision is the answer-array check
+\(\sum_a\widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]=V\). The implication
+from the original recorded linear claims to this residual relation is supplied
+by the local batching, global batching, and quadratic sumcheck reductions; the
+failure probability of that front-end reduction is
+\(\epsilon_{\mathrm{alg}\text{-}\mathrm{root}}\).
+
+The precommitted source transcript induced from the direct root proof uses the
+following WHIR Construction~7.4 parameters:
+\[
+\begin{array}{c|c}
+\text{WHIR Construction~7.4 parameter} & \text{Root instantiation}\\ \hline
+R & R_{\mathsf{resid}}(\rr,V,(\Theta_a)_{a\in\mathcal A})\\
+k_{\mathrm{poly}} & 1\\
+s_1=s_{\mathrm{poly}} & |\mathcal A|\text{ explicit oracle slots}\\
+f_{1,a} &
+  \begin{gathered}
+  f_a:L_{\mathrm{root}}\to\K_{\mathrm{root}},\ a\in\mathcal A\\
+  \text{oracle table; honest tables are RS codewords}
+  \end{gathered}\\
+Q_{1,a} &
+  \begin{gathered}
+  Q^{\mathrm{root}}=
+  \{\widehat W^{\mathrm{res}}_b:\ b\in\mathcal A\}\\
+  {}\cup\{Z\eq(\operatorname{pow}(z_{\mathrm{WHIR}},m),X)\},
+  \quad Q_{1,a}=Q^{\mathrm{root}}
+  \end{gathered}\\
+V_{\mathrm{poly}} &
+  \text{checks }\sum_a \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]=V
+  \text{ using the answer arrays}\\
+d & d_{\mathrm{root}}=
+  1+\max_{a,\widehat W\in Q_{1,a}}\deg\widehat W\\
+\K,L,m & \K_{\mathrm{root}},L_{\mathrm{root}},m
+\text{ for the mixed precommitted root proof}\\
+(P_{\mathrm{prx}},V_{\mathrm{prx}}) & \text{WHIR proximity, lifted to multi-CRS by Theorem~5.6.}
+\end{array}
+\]
+Thus WHIR Theorem~7.5 is applied to the residual relation
+\(R_{\mathsf{resid}}\). The full \(R_{\mathsf{linear\text{-}open}}\) statement
+is obtained only after composing this WHIR residual proof with the root
+front-end reduction of Lemmas~\ref{lem:local-batching}
+and~\ref{lem:global-batching}. The map to WHIR Theorem~7.5 is exact only after
+the precommitted-specialization reduction of
+Lemma~\ref{lem:precommitted-whir-specialization}, which includes the
+Construction~7.4 answer arrays and \(V_{\mathrm{poly}}\) decision. It is not
+an application of WHIR to a bare scalar residual equation.
+Lemma~\ref{lem:adjoint-lowering} lowers every recorded WARP codeword-index or
+carried codeword-evaluation claim to a linear claim over the Boolean
+representation of the same honest or extracted RS codeword.
+Lemma~\ref{lem:grouped-residual}
+identifies the terminal sumcheck claim with the diagonal residual weights
+\(\widehat W^{\mathrm{res}}_a\), and \(V_{\mathrm{poly}}\) checks the resulting
+array equation using the prover-sent entries. WHIR Construction~7.4 supplies
+the global query union, out-of-domain consistency queries, the
+\(\gamma_{\WHIR}\)-combination, and the constrained-RS proximity subprotocol.
+Base-field entries in the opening are first embedded into \(\K_{\mathrm{root}}\)
+by Lemma~\ref{lem:scalar-extension-rs}.
+
+The symbol \(s_{\mathrm{root}}=|J|\) used in the root algebraic batching bound
+is not a WARP or WHIR source parameter. It counts claim-oracle indices before
+commitment-slot coalescing. WARP's OOD/query batching parameter is denoted
+\(s_{\mathrm{WARP}}\) above, while the WHIR parameter \(s_{\mathrm{poly}}\)
+counts prover oracle polynomials in the source linear-\(\Sigma\)-IOP, hence
+here
+\[
+  s_{\mathrm{poly}}=s_1=|\mathcal A|.
+\]
+These quantities are equal only in the special case where every touched root
+claim corresponds to a distinct WHIR oracle slot.
+
+For the commitment layer, let
+\[
+  \mathsf{mmcs}_{\mathrm{root}}
+  =
+  \bigl((N_a,h_a,q_a,u_a)\bigr)_{a\in\mathcal A}
+\]
+where \(a\) ranges over the oracle slots opened by the precommitted WHIR proof,
+\(N_a\) is the number of leaves in the underlying MMCS object, \(h_a\) is the
+authentication height, \(q_a\) is the number of positions used either by WHIR
+query/proximity checks or by the WARP-link shift/finalizer openings for that
+same committed object, and \(u_a\) is the number of random-oracle calls charged
+to that object. The commitment
+binding/extraction loss for all such openings and for the commitment-link
+projection of Definition~\ref{def:commitment-link} is denoted
+\[
+  \kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}}).
+\]
+
+\subsection{Instantiated precommitted WHIR source terms}
+\label{subsec:grouped-whir-error}
+
+\begin{definition}[Instantiated precommitted WHIR source terms]
+\label{def:grouped-whir-error}
+Fix the precommitted residual source query
+\[
+  V=\sum_{a\in\mathcal A}\Theta_a\widehat f_a(\rr)
+\]
+over \(\K_{\mathrm{root}}\), where base-field slots \(f_a\) are read as their scalar
+extensions. By Lemma~\ref{lem:grouped-residual}, this is the same scalar
+equation as the original \(J\)-indexed terminal sumcheck residual. In the
+source transcript this equality is the \(V_{\mathrm{poly}}\) decision
+\(\sum_a \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]=V\), and WHIR
+Construction~7.4 subsequently binds those answer arrays to the committed
+oracles through its \(\gamma_{\WHIR}\)-combined constrained-RS proximity
+check. WHIR Theorem~7.5~\cite{WHIR2024} states the compiler contribution in the
+source-paper terms
+\[
+\sum_{i=1}^{k_{\mathrm{poly}}}
+  \bigl(\epsilon_i^{\mathrm{out,\Sigma}}+\epsilon_i^{\mathrm{piop}}\bigr)
+  +
+  \epsilon^{\mathrm{com}}
+  +
+\sum_{i=1}^{k_{\mathrm{prx}}}\epsilon_i^{\mathrm{prx}}(\delta).
+\]
+For this root instance, the same theorem gives
+\[
+\begin{aligned}
+  \epsilon_i^{\mathrm{out,\Sigma}}
+  &\le
+  \frac{s_i\,2^m\,\ell_{\mathrm{list}}^2}{2|\K_{\mathrm{root}}|},\\
+  \epsilon_i^{\mathrm{piop}}
+  &\le
+  \mathrm{err}^{\mathrm{poly}}_i,\\
+  \epsilon^{\mathrm{com}}
+  &\le
+  \mathrm{err}^*(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m],
+  s_{\mathrm{poly}},\delta)
+  +
+  \frac{(s_{\mathrm{poly}}-1)\ell_{s_{\mathrm{poly}}}}
+  {|\K_{\mathrm{root}}|},\\
+  \epsilon_i^{\mathrm{prx}}(\delta)
+  &\le
+  \mathrm{err}^{\mathrm{prx}}_i(\delta).
+\end{aligned}
+\]
+The notation \(\epsilon_i^{\mathrm{out,\Sigma}}\) is reserved for the
+Construction~7.4 poly-IOP out-of-domain check; it is distinct from the
+proximity-protocol out-of-domain terms \(\epsilon_i^{\mathrm{out,prx}}\)
+introduced below.
+The proximity term is instantiated in two steps. First apply WHIR
+Theorem~5.2 to the single-constraint proximity protocol. Then apply WHIR
+Theorem~5.6 to combine \(t_{\mathrm{CRS}}\) constraints~\cite{WHIR2024}:
+\[
+  \sum_{i=1}^{k_{\mathrm{prx}}}\epsilon_i^{\mathrm{prx}}(\delta)
+  \le
+  \frac{(t_{\mathrm{CRS}}-1)\ell_{\mathrm{list}}}{|\K_{\mathrm{root}}|}
+  +
+  \sum_{s=1}^{k_0}\epsilon^{\mathrm{fold}}_{0,s}
+  +
+  \sum_{i=1}^{M_{\mathrm{WHIR}}-1}\epsilon^{\mathrm{out,prx}}_i
+  +
+  \sum_{i=1}^{M_{\mathrm{WHIR}}-1}\epsilon^{\mathrm{shift}}_i
+  +
+  \sum_{i=1}^{M_{\mathrm{WHIR}}-1}\sum_{s=1}^{k_i}\epsilon^{\mathrm{fold}}_{i,s}
+  +
+  \epsilon^{\mathrm{fin}},
+\]
+where the Theorem~5.2 source-paper round errors satisfy
+\[
+\begin{aligned}
+  \epsilon^{\mathrm{fold}}_{0,s}
+  &\le
+  \frac{d^*\ell_{0,s-1}}{|\K_{\mathrm{root}}|}
+  +
+  \mathrm{err}^*(\CRS^{(0,s)},2,\delta_0),\\
+  \epsilon^{\mathrm{out,prx}}_i
+  &\le
+  \frac{2^{m_i}\ell_{i,0}^2}{2|\K_{\mathrm{root}}|},\\
+  \epsilon^{\mathrm{shift}}_i
+  &\le
+  (1-\delta_{i-1})^{t_{i-1}}
+  +
+  \frac{\ell_{i,0}(t_{i-1}+1)}{|\K_{\mathrm{root}}|},\\
+  \epsilon^{\mathrm{fold}}_{i,s}
+  &\le
+  \frac{d\ell_{i,s-1}}{|\K_{\mathrm{root}}|}
+  +
+  \mathrm{err}^*(\CRS^{(i,s)},2,\delta_i),\\
+  \epsilon^{\mathrm{fin}}
+  &\le
+  (1-\delta_{M_{\mathrm{WHIR}}-1})^{t_{M_{\mathrm{WHIR}}-1}}.
+\end{aligned}
+\]
+Here
+\(\CRS^{(i,s)}=\RS[\K_{\mathrm{root}},L_i^{(2^s)},m_i-s]\), matching the notation of
+WHIR Theorem~5.2 after renaming the source theorem's field to the root proof
+field \(\K_{\mathrm{root}}\). The terms \(\mathrm{err}^*\), \(\ell_{\mathrm{list}}\), and
+\(\ell_{s_{\mathrm{poly}}}\) are not estimated by this report; they are the
+list-decoding and mutual-correlated-agreement parameters required by WHIR over
+that root proof field.
+\end{definition}
+
+\begin{definition}[Root algebraic error]
+\label{def:root-alg-error}
+Let \(m_{\mathrm{root}}=\log k\), let \(J\) be the ordered set of touched root
+oracles, let \(s_{\mathrm{root}}=|J|\), and let \(q_j\) be the number of claims
+recorded on oracle \(j\). The root compiler samples \(\gamma_j\) after the commitment and
+claim metadata for oracle \(j\) have been absorbed, samples \(\rho\) after all
+oracle-local batched claims are fixed, and samples the sumcheck point
+\(\rr\in\K_{\mathrm{root}}^{m_{\mathrm{root}}}\) through the sumcheck transcript.
+Define
+\[
+  \epsilon_{\mathrm{alg}\text{-}\mathrm{root}}
+  :=
+  \frac{\sum_{j\in J}(q_j-1)+(s_{\mathrm{root}}-1)+2m_{\mathrm{root}}}
+  {|\K_{\mathrm{root}}|}.
+\]
+\end{definition}
+
+\begin{definition}[Root codeword preselection bridge]
+\label{def:root-preselection}
+Let \(\mathsf{Bad}_{\mathsf{preselect}}\) be the event that, for some touched
+oracle slot \(a\in\mathcal A\), the RS codeword used by the WHIR
+proximity/list-extraction analysis is not fixed independently of the root
+batching challenges \((\gamma_j)_{j\in J}\), the global batching challenge
+\(\rho\), and the sumcheck point \(\rr\). Define
+\[
+  \Pr[\mathsf{Bad}_{\mathsf{preselect}}]
+  \le
+  \epsilon_{\mathsf{preselect}}.
+\]
+Equivalently, on the complement of
+\(\mathsf{Bad}_{\mathsf{preselect}}\), each committed oracle table has a
+challenge-independent selected constrained-RS codeword
+\[
+  f_a^\star\in\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m]
+  \qquad(a\in\mathcal A)
+\]
+before the root algebraic batching challenges are sampled.
+
+This bridge is the extra obligation needed because the direct root transcript
+first performs local batching, global batching, and sumcheck, and only then
+forms the residual weights fed to WHIR. Source WHIR Construction~7.4 samples
+its out-of-domain point before the later polynomial-IOP verifier randomness,
+which is what fixes a nearby/list-decoded codeword in the source proof. The
+bridge can be discharged by reordering the implementation so that the relevant
+WHIR OOD/list-selection step occurs before root batching, by working in a
+unique-decoding or exact-codeword regime where the selected codeword is already
+unique from the committed table, or by proving a separate list-adaptivity
+lemma. Without such a bridge, the Schwartz--Zippel batching terms in
+Definition~\ref{def:root-alg-error} are not justified in the list-decoding
+regime.
+\end{definition}
+
+\subsection{Linear-opening relation and experiments}
+
+\begin{definition}[Recorded linear-opening relation]
+\label{def:lin-root-claim-relation}
+Fix a WARP verifier transcript replay that produces public oracle descriptors
+\[
+  \oracle=\{O_j=(j,\log n,\mathsf{field}_j,\commit_j)\}_{j\in J}
+\]
+and public opening claims
+\[
+  \claims=\{(j,p_{j,c},y_{j,c})\}_{j\in J,\ c\in[q_j]}.
+\]
+Let \(A_\K\) be the matrix of the shared RS encoder \(C_\K\). A family of
+linked oracle witnesses
+\[
+  \mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j)
+\]
+satisfies \(R_{\mathsf{linear\text{-}open}}(\oracle,\claims)\) if
+\(R_{\mathsf{link}}\) holds for the replay that generated \(\oracle\) and
+\((\mathsf T_j)_{j\in J}\), if
+\(\cw_j=A_{\K_{\mathrm{root}}}\msg_j\) over the root proof field, and if every
+recorded linear opening claim is true over the WARP codeword oracle
+\((rt_j,\cw_j)\) after scalar extension to the claim target field when needed:
+write \(\cw_j^{\K}\) for \(\cw_j\) if it is already \(\K_{\mathrm{root}}\)-valued
+and for \(\iota(\cw_j)\) if it is base-field-valued. Then
+\[
+  p_{j,c}=\mathsf{RsCodewordIndex}(i)
+  \Rightarrow
+  \cw_j[i]=y_{j,c},
+  \qquad
+  p_{j,c}=\mathsf{Mle}(\zz)
+  \Rightarrow
+  \widehat{\cw_j^{\K}}(\zz)=y_{j,c}
+  \quad(\zz\in\K_{\mathrm{root}}^{m_{\mathrm{cw}}}).
+\]
+Equivalently, after adjoint lowering,
+\[
+  \inner{\wt_{j,c}}{\msg_j}=y_{j,c},
+  \qquad
+  \wt_{j,c}=A^\top e_i
+  \text{ or }
+  A^\top q_{\zz}.
+\]
+For base-field MLE claims this last equation is over \(\K_{\mathrm{root}}\)
+with \(\msg_j\) replaced by \(\iota(\msg_j)\); the target is not required to
+lie in \(\F\) unless the MLE point itself is \(\F\)-valued and the protocol
+chooses to enforce that restriction.
+The relation intentionally excludes the nonlinear terminal PESAT equation
+\(P_b(\beta,\msg)=\eta\). That equation is part of
+\(R_{\mathsf{FIN}}\), not \(R_{\mathsf{linear\text{-}open}}\).
+\end{definition}
+
+\begin{definition}[Finalizer soundness error]
+\label{def:finalizer-error}
+Let \(V_{\mathrm{FIN}}\) be the configured finalizer verifier for the terminal
+accumulator \(\acc_{\mathrm{out}}=(rt,\alpha,\mu,\beta,\eta)\). Define
+\(\epsilon_{\mathrm{FIN}}\) as the probability that \(V_{\mathrm{FIN}}\)
+accepts a proof while no witness \((td,\cw,\msg)\) satisfies
+\[
+  (rt,td)=\mathsf{MT.Commit}(\cw),\qquad
+  \cw=C_\E(\msg),\qquad
+  \widehat\cw(\alpha)=\mu,\qquad
+  P_b(\beta,\msg)=\eta.
+\]
+The nonlinear part must be analyzed from the polynomial actually checked by the
+configured finalizer, not from WARP Theorem~10.3 alone. If a concrete finalizer
+uses a sumcheck with \(r_{\mathrm{FIN}}\) rounds over \(\K_{\mathrm{root}}\), and
+if the verifier's round polynomial in round \(u\) has degree at most
+\(d^{\mathrm{FIN}}_u\), then the algebraic sumcheck contribution is
+\[
+  \epsilon_{\mathrm{FIN\text{-}sc}}
+  \le
+  \frac{\sum_{u=1}^{r_{\mathrm{FIN}}}d^{\mathrm{FIN}}_u}
+       {|\K_{\mathrm{root}}|}.
+\]
+The full \(\epsilon_{\mathrm{FIN}}\) additionally includes the finalizer's
+PCS/MMCS opening error, Fiat--Shamir error, and any relation-specific
+algebraic reductions:
+\[
+  \epsilon_{\mathrm{FIN}}
+  \le
+  \epsilon_{\mathrm{FIN\text{-}sc}}
+  +\epsilon_{\mathrm{FIN\text{-}PCS}}
+  +\epsilon_{\mathrm{FIN\text{-}FS}}
+  +\epsilon_{\mathrm{FIN\text{-}rel}}.
+\]
+The displayed sumcheck term only certifies the finalizer's claimed algebraic
+sum modulo the oracle answers used by that finalizer; binding those answers to
+the WARP-committed terminal witness is charged to the PCS/MMCS and relation
+terms.
+For a Booleanity-only benchmark, this template may be instantiated only after
+the benchmark defines the actual PESAT family \(p_i\), the coordinate map from
+PESAT constraint indices to witness/message coordinates, and the finalizer
+protocol proving \(P_b(\beta,\msg)=\eta\) for that PESAT instance. The WARP
+point \(\beta\) is the terminal PESAT/bundling point; it is not, by default, a
+witness-index evaluation point for \(\msg\). Thus no bound of the form
+\(3|\beta|/|\K_{\mathrm{root}}|\) is claimed here. For a generic PESAT
+relation, \(\epsilon_{\mathrm{FIN}}\) must be supplied by the chosen
+polynomial-IOP or decider finalizer; it is not implied by the linear WHIR root
+proof.
+\end{definition}
+
+\begin{definition}[Root public parameters and transcript distribution]
+\label{def:root-public-params}
+The root public parameters are
+\[
+  \mathsf{pp}_{\mathrm{root}}
+  =
+  \bigl(
+    \F,\E,C_\F,C_\E,L_\F,L_\E,\mathsf{MT},\mathsf{FS},
+    \mathsf{WARPParams},\mathsf{WHIRParams},\mathsf{tags}
+  \bigr).
+\]
+The random oracle distribution is the domain-separated tuple
+\[
+  \mathcal D_{\mathrm{root}}(\lambda_{\mathrm{ro}})
+  :=
+  (\mathsf{ro}_{\mathrm{MT}},
+   \mathsf{ro}_{\mathrm{FS,WARP}},
+   \mathsf{ro}_{\mathrm{FS,root}},
+   \mathsf{ro}_{\mathrm{FS,WHIR}}).
+\]
+This is the WARP Theorem~10.3 oracle distribution \(\mathcal D(\lambda_{\mathrm{ro}})\)
+with additional domain separators for the root and WHIR transcripts. Any loss
+from this domain-separated Fiat--Shamir use outside WARP's own
+\(\kappa_{\FS}(t_{\FS})\) is charged to
+\(\kappa_{\FS}^{\mathrm{root}}(t_{\FS}^{\mathrm{root}})\).
+\end{definition}
+
+\begin{definition}[Linear-opening extraction experiment]
+\label{def:root-experiment}
+For an adversary \(\mathcal A\) making at most \(t_{\mathrm{ro}}\) random
+oracle queries and a deterministic straightline extractor \(\mathsf E_{\mathrm{root}}\),
+define
+\[
+\begin{array}{l}
+\mathsf{Exp}^{\mathrm{root}}_{\mathcal A,\mathsf E_{\mathrm{root}}}
+  (\lambda_{\mathrm{ro}})=1
+\quad\text{iff}\\[0.4em]
+\quad
+  \mathsf{ro}\gets\mathcal D_{\mathrm{root}}(\lambda_{\mathrm{ro}}),\\[0.2em]
+\quad
+  (x_{\mathrm{root}},\rootproof,\mathsf{aux})
+  \gets\mathcal A^{\mathsf{ro}}(\mathsf{pp}_{\mathrm{root}}),\\[0.2em]
+\quad
+  V_{\mathrm{root}}^{\mathsf{ro}}(\mathsf{pp}_{\mathrm{root}},
+  x_{\mathrm{root}},\rootproof)=1,\\[0.2em]
+\quad
+  (\mathsf T_j)_{j\in J}
+  \gets
+  \mathsf E_{\mathrm{root}}^{\mathsf{ro}}
+  (\mathsf{pp}_{\mathrm{root}},x_{\mathrm{root}},\rootproof,\mathsf{aux}),\\[0.2em]
+\quad
+  \text{and either extraction fails or }
+  R_{\mathsf{linear\text{-}open}}(\oracle,\claims)
+  \text{ is false for }(\mathsf T_j)_{j\in J}.
+\end{array}
+\]
+The verifier first replays WARP \(V_{\mathrm{ACC}}\) and the configured
+finalizer's linear opening requests to recompute \((\oracle,\claims)\).
+Therefore an adversary cannot choose linear-opening claims independently of the
+WARP transcript.
+\end{definition}
+
+\begin{definition}[End-to-end extraction experiment]
+\label{def:e2e-experiment}
+Let \(\widehat D_{\mathrm{ACC}}\) be the relaxed decider from WARP
+Definition~10.2~\cite{WARP2025}. The event
+\(\mathsf{ValidWARP}(x_{\mathrm{root}},(\mathsf T_j)_{j\in J})\) holds if the
+linked tuples
+\(\mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j)\) and the witnesses
+returned by the WARP extractor define an accepting WARP accumulation chain for
+the claimed statements, input accumulators, and terminal accumulator under
+\(\widehat D_{\mathrm{ACC}}\), \(R_{\mathsf{link}}\) holds between that WARP
+transcript and the root oracle descriptors, \(R_{\mathsf{exact}}\) identifies
+the committed tables with the extracted RS codewords,
+\(R_{\mathsf{alphabet}}\) supplies genuine \(\F\)-valued witnesses for
+base-field slots, and the configured finalizer accepts a proof of the terminal
+\(D_{\mathrm{ACC}}\) relation. The end-to-end experiment accepts a forgery
+when the linear-opening verifier and finalizer verifier accept but
+\(\mathsf{ValidWARP}\) is false.
+\end{definition}
+
+\begin{assumption}[Instantiated source-paper hypotheses]
+\label{ass:formal-underlying}
+For the parameters above, assume:
+\begin{enumerate}
+  \item A WARP Fiat--Shamir schedule-compatibility statement holds for the
+  replay order fixed in Subsection~\ref{subsec:warp-fs-order}: either that
+  order is the source WARP order covered by Theorem~10.3, or a separate
+  ROM/Fiat--Shamir lemma gives the same, or explicitly adjusted,
+  \(\kappa_{\mathrm{ACC}}\) loss. The same source-WARP projection also includes
+  the fixed \(\Pi_\beta\)-coordinate transport: the prover, verifier,
+  interpolated \(\widehat B\), terminal \(\beta\), finalizer/decider check, and
+  Fiat--Shamir transcript encoding must all use either WARP Construction~10.4's
+  displayed \((x,\tau)\) coordinates or the transported internal
+  \((\tau,x)\) coordinates with
+  \(P_b^{\mathrm{int}}((\tau,x),w)=P_b^{\mathrm{WARP}}((x,\tau),w)\).
+  Subject to these compatibility conditions, WARP
+  Theorem~10.3 applies only after the source-WARP projection of
+  Lemma~\ref{lem:commitment-link} succeeds, including
+  \(R_{\mathsf{exact}}\), \(R_{\mathsf{alphabet}}\), and WARP Equations~1, 12,
+  and~13 from Theorems~5.8 and~9.1~\cite{WARP2025}, and after the WARP
+  Construction~8.2 condition
+  \(1+s_{\mathrm{WARP}}+t_{\mathrm{WARP}}\in 2^{\mathbb N}\) holds for the
+  multilinear-opening batch.
+  \item WHIR Theorems~5.2, 5.6, and~7.5 apply to the induced source WHIR
+  Construction~7.4 transcript of
+  Lemma~\ref{lem:precommitted-whir-specialization} under the parameter map
+  above~\cite{WHIR2024}.
+  \item The root codeword preselection bridge of
+  Definition~\ref{def:root-preselection} holds with failure probability
+  \(\epsilon_{\mathsf{preselect}}\). In a source-order implementation this is
+  discharged by running the relevant WHIR OOD/list-selection step before root
+  batching; in a unique-decoding or exact-codeword regime it may be zero; in a
+  list-decoding regime with the current chronology it requires a separate
+  list-adaptivity argument. WARP and WHIR do not supply this term for the
+  reordered/precommitted chronology.
+  \item The configured finalizer is sound for the terminal
+  \(D_{\mathrm{ACC}}\) relation with error \(\epsilon_{\mathrm{FIN}}\), as in
+  Definition~\ref{def:finalizer-error}. For arbitrary PESAT, and for any
+  Boolean benchmark whose concrete PESAT/finalizer protocol has not been fully
+  specified, this term remains abstract.
+  \item The exact-codeword bridge of
+  Definition~\ref{def:exact-codeword-bridge} is sound with error
+  \(\epsilon_{\mathsf{exact}}\).
+  \item The base-field alphabet condition of
+  Definition~\ref{def:base-field-alphabet} is enforced with error
+  \(\epsilon_{\mathsf{alphabet}}\), which is \(0\) for typed \(\F\)-valued
+  base commitments only conditional on the exact-codeword bridge identifying
+  the WHIR-extracted word with that typed table; otherwise it is the error of
+  the subfield/alphabet proof.
+  \item The MMCS layer has binding/extraction error
+  \(\kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}})\).
+  \item The root and WHIR Fiat--Shamir compilation, excluding WARP's own FS
+  term, has extraction/programming error
+  \(\kappa_{\FS}^{\mathrm{root}}(t_{\FS}^{\mathrm{root}})\).
+\end{enumerate}
+\end{assumption}
+
+\subsection{Reduction lemmas}
+
+\begin{lemma}[Root algebraic reduction soundness]
+\label{lem:root-algebraic-reduction}
+Conditioned on the commitments, claim metadata, and WARP replay transcript
+being fixed before the corresponding root challenges are sampled, and on the
+complement of \(\mathsf{Bad}_{\mathsf{preselect}}\), any accepting reduction
+proof for false recorded root claims fails to expose a false residual WHIR
+opening only with probability at most
+\[
+  \epsilon_{\mathrm{alg}\text{-}\mathrm{root}}.
+\]
+\end{lemma}
+
+\begin{proof}
+On the complement of \(\mathsf{Bad}_{\mathsf{preselect}}\), the relevant
+honest or extracted RS codewords and Boolean message representations are fixed
+independently of the local batching challenges \((\gamma_j)_j\), the global
+batching challenge \(\rho\), and the sumcheck point \(\rr\).
+Lemma~\ref{lem:adjoint-lowering} converts each recorded WARP oracle claim into
+an equivalent linear claim on the extracted Boolean representation.
+Lemma~\ref{lem:local-batching} bounds the
+probability that any false claim on oracle \(j\) survives the local challenge
+\(\gamma_j\) by \((q_j-1)/|\K_{\mathrm{root}}|\). Lemma~\ref{lem:global-batching} bounds the
+probability that a false oracle-local equation survives the global challenge
+\(\rho\) by \((s_{\mathrm{root}}-1)/|\K_{\mathrm{root}}|\), and bounds the quadratic sumcheck error by
+\(2m_{\mathrm{root}}/|\K_{\mathrm{root}}|\). Summing these mutually sufficient bad events gives
+the stated error.
+\end{proof}
+
+\begin{lemma}[Precommitted WHIR 7.4 specialization]
+\label{lem:precommitted-whir-specialization}
+Condition on the complement of the MMCS binding/extraction failure event
+charged to
+\[
+  \kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}}).
+\]
+Also condition on the complement of
+\(\mathsf{Bad}_{\mathsf{preselect}}\) from
+Definition~\ref{def:root-preselection}.
+An accepting precommitted root residual proof for
+Definition~\ref{def:precommitted-root-sigma-iop} induces an accepting source
+WHIR Construction~7.4 transcript for the one-round linear-\(\Sigma\)-IOP with
+committed oracle tables \((f_a)_{a\in\mathcal A}\), the selected source
+constrained-RS codewords \((f_a^\star)_{a\in\mathcal A}\) supplied by
+Definition~\ref{def:root-preselection}, query sets
+\((Q_{1,a})_{a\in\mathcal A}\), answer arrays
+\((\widetilde A_{1,a}[\widehat W])_{a,\widehat W}\), and
+\(V_{\mathrm{poly}}\) decision
+\[
+  \sum_{a\in\mathcal A}\widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]=V.
+\]
+\end{lemma}
+
+\begin{proof}
+Outside the MMCS failure event, each root commitment descriptor fixes a unique
+oracle table over the RS evaluation domain before the root challenges
+\(\gamma_j,\rho,\rr\) and the WHIR proximity challenges are sampled. Outside
+\(\mathsf{Bad}_{\mathsf{preselect}}\), the constrained-RS codeword used for
+the algebraic batching analysis is also fixed independently of those root
+challenges, as source WHIR's OOD/list-selection timing would require. The
+fixed oracle tables are the committed oracle component of the source WHIR
+transcript; the source polynomial/codeword component used in the algebraic
+analysis is \(f_a^\star\), with multilinear representation
+\(\widehat f_a^\star\). The reduction does not assume the committed tables
+\(f_a\) are already RS codewords; RS proximity and extraction are supplied by
+WHIR, with the preselection bridge accounting for the moved OOD/list-selection
+chronology. The root transcript supplies the
+residual constrained-RS weights
+\(\widehat W^{\mathrm{res}}_a(Z,X)=\Theta_a\eq(\rr,X)Z\), the global query
+set \(Q^{\mathrm{root}}\), and the per-slot query sets
+\(Q_{1,a}=Q^{\mathrm{root}}\). The induced source transcript uses the actual
+prover-sent arrays
+\[
+  \widetilde A_{1,a}[\widehat W]
+\]
+for every \(\widehat W\in Q_{1,a}\). These entries are not replaced by their
+honest values in the reduction. The \(V_{\mathrm{poly}}\) decision in
+Definition~\ref{def:precommitted-root-sigma-iop} is the diagonal array check
+\[
+  \sum_{a\in\mathcal A}
+    \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]
+  =
+  V.
+\]
+For honest provers this equals the terminal sumcheck residual equation because
+\(\widetilde A_{1,a}=A^{\mathrm{hon}}_{1,a}\), but this honest equality is not
+assumed for malicious provers.
+The WHIR verifier then performs the remaining source Construction~7.4 steps:
+out-of-domain consistency for the array entries, its independent
+\(\gamma_{\WHIR}\)-combination, the constrained-RS proximity interaction for
+the virtual oracle table \(g=\sum_a\gamma_{\WHIR}^{\ord(a)}f_a\) and its
+selected constrained-RS codeword, and the final decision that answers
+\(V_{\mathrm{poly}}\)'s queries from the arrays.
+Therefore the precommitted proof and the induced source transcript have the
+same commitments, query families \(Q_{1,a}\), answer arrays, verifier
+challenges, and acceptance predicate after the preselection bridge has supplied
+the source-order OOD/list-selection effect. The lemma does not claim that
+commitment binding alone makes arbitrary reordering of WHIR's OOD step
+harmless; that possible adaptivity is exactly the event
+\(\mathsf{Bad}_{\mathsf{preselect}}\).
+\end{proof}
+
+\begin{lemma}[WHIR instantiation soundness]
+\label{lem:whir-instantiation-soundness}
+Under Assumption~\ref{ass:formal-underlying}, and conditioned on the complement
+of \(\mathsf{Bad}_{\mathsf{preselect}}\), let
+\((f_a^\star)_{a\in\mathcal A}\) denote the constrained-RS codewords selected
+by the WHIR extraction/list-decoding analysis for the committed oracle tables
+\((f_a)_{a\in\mathcal A}\). If the residual equation
+\[
+  V=\sum_{a\in\mathcal A}\Theta_a\widehat f_a^\star(\rr)
+\]
+is false for those extracted RS codewords, then any induced source transcript
+either has \(V_{\mathrm{poly}}\) reject the prover-sent arrays, or has
+\(V_{\mathrm{poly}}\) accept arrays that are inconsistent with the committed
+oracle tables and the extracted constrained-RS codewords. Hence an accepting
+precommitted WHIR proof for a false extracted-codeword residual exists only
+with probability at most
+\[
+\begin{aligned}
+  &\sum_{i=1}^{k_{\mathrm{poly}}}
+    \bigl(\epsilon_i^{\mathrm{out,\Sigma}}+\epsilon_i^{\mathrm{piop}}\bigr)
+  +
+  \epsilon^{\mathrm{com}}
+  +
+  \sum_{i=1}^{k_{\mathrm{prx}}}\epsilon_i^{\mathrm{prx}}(\delta)\\
+  &\quad+
+  \kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}})
+  +
+  \kappa_{\FS}^{\mathrm{root}}(t_{\FS}^{\mathrm{root}}).
+\end{aligned}
+\]
+Equivalently, after substituting the WHIR Theorems~5.2, 5.6, and~7.5
+bounds~\cite{WHIR2024}, the WHIR part is at most
+\[
+\begin{aligned}
+	  &\sum_{i=1}^{k_{\mathrm{poly}}}
+	    \left(
+	      \frac{s_i\,2^m\,\ell_{\mathrm{list}}^2}{2|\K_{\mathrm{root}}|}
+	      +
+	      \mathrm{err}^{\mathrm{poly}}_i
+	    \right)
+	  +
+	  \mathrm{err}^*(\RS[\K_{\mathrm{root}},L_{\mathrm{root}},m],
+	  s_{\mathrm{poly}},\delta)
+	  +
+	  \frac{(s_{\mathrm{poly}}-1)\ell_{s_{\mathrm{poly}}}}
+	  {|\K_{\mathrm{root}}|}\\
+	  &\quad+
+	  \frac{(t_{\mathrm{CRS}}-1)\ell_{\mathrm{list}}}{|\K_{\mathrm{root}}|}
+	  +
+	  \sum_{r=1}^{k_0}
+	    \left(
+	      \frac{d^*\ell_{0,r-1}}{|\K_{\mathrm{root}}|}
+	      +
+	      \mathrm{err}^*(\CRS^{(0,r)},2,\delta_0)
+	    \right)\\
+	  &\quad+
+	  \sum_{i=1}^{M_{\mathrm{WHIR}}-1}
+	  \frac{2^{m_i}\ell_{i,0}^2}{2|\K_{\mathrm{root}}|}
+	  +
+	  \sum_{i=1}^{M_{\mathrm{WHIR}}-1}
+	    \left(
+	      (1-\delta_{i-1})^{t_{i-1}}
+	      +
+	      \frac{\ell_{i,0}(t_{i-1}+1)}{|\K_{\mathrm{root}}|}
+	    \right)\\
+	  &\quad+
+	  \sum_{i=1}^{M_{\mathrm{WHIR}}-1}\sum_{r=1}^{k_i}
+	    \left(
+	      \frac{d\ell_{i,r-1}}{|\K_{\mathrm{root}}|}
+	      +
+	      \mathrm{err}^*(\CRS^{(i,r)},2,\delta_i)
+	    \right)
+	  +
+	  (1-\delta_{M_{\mathrm{WHIR}}-1})^{t_{M_{\mathrm{WHIR}}-1}} .
+\end{aligned}
+\]
+\end{lemma}
+
+\begin{proof}
+Lemma~\ref{lem:grouped-residual} identifies the terminal sumcheck residual
+with the diagonal residual weights of
+Definition~\ref{def:precommitted-root-sigma-iop}. If all prover-sent diagonal
+entries equaled their honest values for the extracted RS codewords, then
+\[
+  \sum_{a\in\mathcal A}
+    \widetilde A_{1,a}[\widehat W^{\mathrm{res}}_a]
+  =
+  \sum_{a\in\mathcal A}\Theta_a\widehat f_a^\star(\rr),
+\]
+so the false residual equation would make \(V_{\mathrm{poly}}\) reject. Thus
+an accepting transcript for a false residual either has \(V_{\mathrm{poly}}\)
+reject, which is incompatible with acceptance, or has at least one prover-sent
+array entry that is inconsistent with its honest evaluation against the
+extracted constrained-RS codewords. Lemma~\ref{lem:precommitted-whir-specialization} converts
+the accepting precommitted proof, outside the charged MMCS event, into the
+source WHIR Construction~7.4 transcript to which WHIR Theorem~7.5 applies.
+Theorem~7.5 bounds exactly this way for the source transcript to accept despite
+the failed relation, giving the \(\epsilon_i^{\mathrm{out,\Sigma}}\),
+\(\epsilon_i^{\mathrm{piop}}\), \(\epsilon^{\mathrm{com}}\), and
+\(\epsilon_i^{\mathrm{prx}}\) terms; WHIR Theorems~5.2 and~5.6 give the
+expanded proximity part, exactly as assembled in
+Definition~\ref{def:grouped-whir-error}. The only additional ways for an
+accepting non-interactive proof to avoid extraction are MMCS binding failure
+and Fiat--Shamir extraction/programming failure, charged to the two displayed
+\(\kappa\) terms.
+\end{proof}
+
+\begin{lemma}[Source-WARP projection bridge]
+\label{lem:commitment-link}
+Let \(\mathsf{Bad}_{\mathrm{MMCS}}\) be the MMCS binding/extraction failure
+event charged to
+\[
+  \kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}}).
+\]
+Condition on the complement of
+\(\mathsf{Bad}_{\mathrm{MMCS}}\cup
+\mathsf{Bad}_{\mathsf{exact}}\cup
+\mathsf{Bad}_{\mathsf{alphabet}}\). If the
+WARP replay accepts with root commitment descriptors \(\commit_j\), the
+linear-opening proof accepts for the reconstructed \((\oracle,\claims)\), and
+the finalizer accepts against the terminal root, then there exist linked
+tuples
+\[
+  \mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j)
+\]
+and the accepted root execution projects, after the fixed
+\(\Pi_\beta\)-coordinate bridge of the PESAT convention above, to a source
+WARP Construction~10.4 transcript over the roots \(rt_j\) satisfying
+\(R_{\mathsf{link}}\wedge R_{\mathsf{exact}}\wedge
+R_{\mathsf{alphabet}}\). In the projected transcript, every WARP step-verifier
+equation is an equation over the exact source-WARP committed object. For a
+non-shared descriptor this object is the codeword table
+\((rt_j,\cw_j)\) with \(\cw_j=C_{\K_{\mathrm{root}}}(\msg_j)\), and for a
+base descriptor \(R_{\mathsf{alphabet}}\) further identifies this root word as
+the scalar extension of an \(\F\)-valued codeword/message. For a shared
+base descriptor \(\mathsf{SharedBase}(R,c,w)\), this object is the stacked
+row-valued table \(\mathbf C_R=(\cw_{R,0},\ldots,\cw_{R,w-1})\) committed
+under the single root \(R\), and the \(j\)-th logical oracle is the selected
+column \(\cw_j=\cw_{R,c}\). Every base slot has an \(\F\)-valued message for
+WARP's PESAT relation, and every WARP Merkle query has a valid
+\(\mathsf{MT.Open}\) object for the corresponding exact table or stacked row.
+Descriptor and slot mismatches are deterministic failures of
+\(R_{\mathsf{link}}\), not MMCS binding failures. If all deterministic
+descriptor/slot checks pass and this projection still fails, the failure is
+charged to
+\(\kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},\mathsf{mmcs}_{\mathrm{root}})
++\epsilon_{\mathsf{exact}}+\epsilon_{\mathsf{alphabet}}\), not to WARP
+Theorem~10.3.
+\end{lemma}
+
+\begin{proof}
+The projection is the following three-step reduction.
+\begin{enumerate}
+  \item The WARP replay obtains its public commitments from the root
+  descriptors before any dependent Fiat--Shamir challenges are sampled. For a
+  single-root descriptor, the linked tuple has \(R_j=rt_j=R\) and empty slot
+  metadata. For \(\mathsf{SharedBase}(R,c,w)\), the replay binds the triple
+  \((R,c,w)\), and the linked tuple has \(R_j=rt_j=R\) and
+  \(\mathsf{slot}_j=(c,w)\). Here \(rt_j=R\) is the shared stack root for all
+  width-\(w\) columns, not a commitment to column \(c\) alone. For an
+  extension descriptor, \(R_j=rt_j=R\) with the extension-MMCS interpretation
+  used by the accumulator backend.
+
+  \item The WHIR/MMCS extraction analysis for the precommitted residual proof
+  supplies, for each \((R_j,\mathsf{slot}_j)\), a nearby
+  \(\K_{\mathrm{root}}\)-valued RS codeword
+  \(\cw_j=C_{\K_{\mathrm{root}}}(\msg_j)\) and message representation
+  \(\msg_j\). This remains only a WHIR proximity statement, and for base
+  descriptors it does not by itself assert an \(\F\)-valued alphabet. On the
+  complement of \(\mathsf{Bad}_{\mathsf{exact}}\), the bridge identifies that
+  extracted RS codeword entrywise with the exact source-WARP committed object: for a
+  non-shared descriptor, the full table under \(rt_j\); for
+  \(\mathsf{SharedBase}(R,c,w)\), the \(c\)-th column of the stacked table
+  \(\mathbf C_R\) committed under \(R\).
+
+  \item On the complement of \(\mathsf{Bad}_{\mathrm{MMCS}}\), the root
+  \(rt_j\), the WHIR/MMCS root \(R_j\), and the slot metadata determine one
+  committed table view. For a non-shared descriptor, recomputing the WARP
+  commitment gives \(\mathsf{MT.Commit}(\cw_j)\) with root \(rt_j\), and every
+  recorded WARP leaf query has a valid \(\mathsf{MT.Open}\) object for
+  \((rt_j,\cw_j)\). For a shared descriptor, recomputing the WARP commitment
+  gives
+  \[
+    \mathsf{MT.Commit}(\mathbf C_R)=R,
+  \]
+  and every WARP leaf query opens the whole row
+  \(\mathbf C_R[x]\in\F^w\) under \(R\); the root linear-opening relation then
+  selects the \(c\)-th coordinate. If a recomputed non-shared root differed
+  from \(rt_j=R_j\), if a recomputed shared stack root differed from \(R\), or
+  if two openings under the same root gave different table entries, then
+  \(\mathsf{Bad}_{\mathrm{MMCS}}\) would occur. If a shared root used a
+  different column than \(\mathsf{slot}_j=(c,w)\), then \(R_{\mathsf{link}}\)
+  or the deterministic descriptor/slot check fails; this is not charged to
+  \(\kappa_{\mathrm{MMCS}}\) unless the opened row itself is inconsistent with
+  the committed root.
+
+  \item On the complement of \(\mathsf{Bad}_{\mathsf{alphabet}}\), every base
+  descriptor's exact committed table is \(\F\)-valued and its message
+  projection is the scalar extension of an \(\F\)-message. Thus base slots used
+  by WARP's PESAT relation are interpreted over \(\F\), while the root WHIR
+  residual continues to use their scalar extensions over \(\K_{\mathrm{root}}\).
+\end{enumerate}
+With these exact commitment and opening objects in place, the accepted
+linear-opening proof guarantees that every WARP shift-query or MLE-opening
+value recorded by the replay equals the corresponding cell or multilinear
+evaluation of \(\cw_j\). The accepted finalizer uses the same projected
+terminal root \(rt_{\mathrm{out}}=\pi_{\mathrm{MT}}(\commit_{\mathrm{out}})\)
+and its linked terminal codeword/message pair, with terminal \(\beta\)
+transported by the same \(\Pi_\beta\) convention when compared to the displayed
+source-paper order. Therefore, and only on the complement of the displayed
+bridge failures, the accepted root execution projects to a source WARP
+transcript with valid \(\mathsf{MT.Commit}\) and
+\(\mathsf{MT.Open}\) objects over the linked source-WARP objects: individual
+codeword tables for non-shared descriptors, and stacked row-valued tables for
+shared fresh batches.
+\end{proof}
+
+\subsection{Soundness and completeness theorems}
+
+\begin{theorem}[Direct linear-opening knowledge soundness]
+\label{thm:root-soundness}
+Under Assumption~\ref{ass:formal-underlying}, the direct WHIR-backed root
+proof of Construction~\ref{cons:root} is
+\((\epsilon_{\mathrm{root}},et_{\mathrm{root}})\)-straightline
+knowledge-sound for \(R_{\mathsf{linear\text{-}open}}\), with
+\(R_{\mathsf{linear\text{-}open}}\) interpreted as the
+\(\K_{\mathrm{root}}\)-linear relation of
+Definition~\ref{def:lin-root-claim-relation}, excluding the separate
+base-field alphabet condition \(R_{\mathsf{alphabet}}\), and with
+\[
+\begin{aligned}
+  \epsilon_{\mathrm{root}}
+  \le
+  &\epsilon_{\mathrm{alg}\text{-}\mathrm{root}}
+  +
+  \epsilon_{\mathsf{preselect}}
+  +
+  \sum_{i=1}^{k_{\mathrm{poly}}}
+    \bigl(\epsilon_i^{\mathrm{out,\Sigma}}+\epsilon_i^{\mathrm{piop}}\bigr)
+  +
+  \epsilon^{\mathrm{com}}
+  +
+  \sum_{i=1}^{k_{\mathrm{prx}}}\epsilon_i^{\mathrm{prx}}(\delta)
+  +
+  \kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}})\\
+  &+
+  \kappa_{\FS}^{\mathrm{root}}(t_{\FS}^{\mathrm{root}}).
+\end{aligned}
+\]
+The extractor time is
+\[
+  et_{\mathrm{root}}
+  \le
+  O(et_{\mathrm{poly}}+et_{\RS}+\ell_{\mathrm{list}}2^m)
+  +
+  T_{\mathrm{adj}}(\claims,C)
+  +
+  et_{\mathrm{MMCS}},
+\]
+where the first term is WHIR Theorem~7.5's extractor time and
+\(T_{\mathrm{adj}}(\claims,C)\) is the cost of reconstructing and checking the
+adjoint root linear claims for the chosen encoder and claim set. For arbitrary
+codeword-MLE claims this may be \(\Theta(n)\) per claim unless the
+implementation supplies a structured fast evaluation routine for the smooth-RS
+encoder and the allowed points; the \(O(k)\)-style shortcut is valid only for
+claim families with such a routine.
+\end{theorem}
+
+\begin{proof}
+If the linear-opening verifier accepts and \(R_{\mathsf{linear\text{-}open}}\) is
+false for the linked tuples
+\(\mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j)\), then either the
+algebraic reduction failed to expose a false residual opening, or the exposed
+residual opening was false but the
+precommitted WHIR/MMCS/Fiat--Shamir layer accepted, or the codeword
+preselection bridge failed. The first event is bounded by
+Lemma~\ref{lem:root-algebraic-reduction} on the complement of
+\(\mathsf{Bad}_{\mathsf{preselect}}\); the second is bounded by
+Lemma~\ref{lem:whir-instantiation-soundness} on that same complement; and the
+bridge failure itself is charged to \(\epsilon_{\mathsf{preselect}}\). A union
+bound gives the stated error. The extractor first runs the WHIR/MMCS proximity/list extractor for the
+precommitted residual proof, then checks the adjoint linear claims from the
+accepted transcript against the extracted RS codewords. This theorem makes no
+claim that the full committed MMCS table is entrywise equal to those extracted
+RS codewords, and it makes no claim about the nonlinear PESAT equation; exact
+codeword equality is charged to \(\epsilon_{\mathsf{exact}}\), base-field
+alphabet enforcement is charged to \(\epsilon_{\mathsf{alphabet}}\) in the
+end-to-end theorem, and PESAT finalization is charged to
+\(\epsilon_{\mathrm{FIN}}\).
+\end{proof}
+
+\begin{theorem}[End-to-end WARP/WHIR knowledge soundness]
+\label{thm:end-to-end}
+Assume the accepted linear-opening transcript is obtained by replaying WARP
+\(V_{\mathrm{ACC}}\) for every accumulation step and the configured finalizer
+verifier accepts a proof of the terminal \(D_{\mathrm{ACC}}\) relation against
+the projected terminal root of Definition~\ref{def:commitment-link}. Also
+assume a source-WARP projection bridge as in
+Lemma~\ref{lem:commitment-link}, using the exact-codeword bridge of
+Definition~\ref{def:exact-codeword-bridge}, with failure probability
+\(\epsilon_{\mathsf{exact}}\), and the base-field alphabet condition of
+Definition~\ref{def:base-field-alphabet}, with failure probability
+\(\epsilon_{\mathsf{alphabet}}\). Under Assumption~\ref{ass:formal-underlying},
+the end-to-end forgery probability is bounded by
+\[
+\begin{aligned}
+  \epsilon_{\mathrm{e2e}}
+  \le
+  &\frac{\sum_{j\in J}(q_j-1)+(s_{\mathrm{root}}-1)+2m_{\mathrm{root}}}
+  {|\K_{\mathrm{root}}|}
+  +
+  \epsilon_{\mathsf{preselect}}
+  +
+  \sum_{i=1}^{k_{\mathrm{poly}}}
+    \bigl(\epsilon_i^{\mathrm{out,\Sigma}}+\epsilon_i^{\mathrm{piop}}\bigr)
+  +
+  \epsilon^{\mathrm{com}}
+  +
+  \sum_{i=1}^{k_{\mathrm{prx}}}\epsilon_i^{\mathrm{prx}}(\delta)\\
+  &+
+  \kappa_{\mathrm{MMCS}}(\sigma_{\mathrm{MT}},
+  \mathsf{mmcs}_{\mathrm{root}})
+  +
+  \kappa_{\FS}^{\mathrm{root}}(t_{\FS}^{\mathrm{root}})
+  +
+  \epsilon_{\mathrm{FIN}}
+  +
+  \epsilon_{\mathsf{exact}}
+  +
+  \epsilon_{\mathsf{alphabet}}
+  +
+  \kappa_{\mathrm{ACC}}
+  (\lambda_{\mathrm{ro}},t_{\mathrm{ro}},n_i,n_x,\\
+  &\hspace{7.0em}
+   n_{\mathrm{acc}},\ell_1,\ell_2),
+\end{aligned}
+\]
+where WARP Theorem~10.3~\cite{WARP2025}, together with the Fiat--Shamir
+schedule-compatibility condition in Assumption~\ref{ass:formal-underlying},
+expands the final term as
+\[
+\begin{aligned}
+  \kappa_{\mathrm{ACC}}
+  (\lambda_{\mathrm{ro}},t_{\mathrm{ro}},n_i,n_x,n_{\mathrm{acc}},
+   \ell_1,\ell_2)
+  &\le
+  (t_{\FS}+\log\ell+\log n+4)\,2^{-\lambda}\\
+  &\quad+
+  \kappa_{\mathrm{MT}}
+  (\sigma_{\mathrm{MT}},t_{\mathrm{MT}},n,t_{\FS}(\ell_2+2),\ell_2+2)
+  +
+  \kappa_{\FS}(t_{\FS}).
+\end{aligned}
+\]
+The term \(\kappa_{\FS}(t_{\FS})\) in this display is WARP's internal
+Fiat--Shamir loss from Theorem~10.3 and is part of
+\(\kappa_{\mathrm{ACC}}\). It is not an additional end-to-end summand; the
+separate term \(\kappa_{\FS}^{\mathrm{root}}(t_{\FS}^{\mathrm{root}})\) above
+covers only the root/WHIR Fiat--Shamir compilation outside WARP's theorem.
+\end{theorem}
+
+\begin{proof}
+By Theorem~\ref{thm:root-soundness}, an accepting linear-opening proof extracts
+linked tuples
+\[
+  \mathsf T_j=(\msg_j,\cw_j,rt_j,R_j,\mathsf{slot}_j)
+\]
+for which \(\cw_j=C_{\K_{\mathrm{root}}}(\msg_j)\) and every recorded linear
+opening claim is true for the \(\K_{\mathrm{root}}\)-valued extracted RS
+codeword \(\cw_j\), except with \(\epsilon_{\mathrm{root}}\). By
+Definition~\ref{def:exact-codeword-bridge}, except with
+\(\epsilon_{\mathsf{exact}}\), exact committed-table consistency holds: for a
+non-shared descriptor, \(\cw_j\) is entrywise equal to the full table committed
+under \(rt_j\); for \(\mathsf{SharedBase}(R,c,w)\), the full committed object
+is the stacked row table \(\mathbf C_R\) under \(R\), and \(\cw_j\) is
+entrywise equal only to the selected column \(\cw_{R,c}\). By
+Definition~\ref{def:base-field-alphabet}, except with
+\(\epsilon_{\mathsf{alphabet}}\), every base-field non-shared table and every
+selected shared-base column used by WARP has an \(\F\)-valued message for
+WARP's base PESAT relation; the \(\K_{\mathrm{root}}\) object used by WHIR is
+only its scalar extension.
+By Definition~\ref{def:finalizer-error}, an accepting finalizer proof binds
+the terminal accumulator to a witness satisfying \(D_{\mathrm{ACC}}\), except
+with \(\epsilon_{\mathrm{FIN}}\).
+
+Lemma~\ref{lem:commitment-link} is the only point where the root transcript is
+converted into a source-paper WARP transcript. If the conversion fails, the
+failure is charged to the MMCS binding/extraction event already present in
+\(\epsilon_{\mathrm{root}}\) or to
+\(\epsilon_{\mathsf{exact}}\) or \(\epsilon_{\mathsf{alphabet}}\). On the
+complement of those events, the projected transcript has valid
+\(\mathsf{MT.Commit}\) and \(\mathsf{MT.Open}\) objects over exact source-WARP
+objects: individual codeword tables for non-shared descriptors and stacked
+row-valued tables for shared descriptors. Base slots carry \(\F\)-valued
+witnesses, and roots \(rt_j\) are linked to the WHIR/MMCS roots \(R_j\) and
+slots \(\mathsf{slot}_j\). Only
+after this projection and the Fiat--Shamir schedule-compatibility condition of
+Assumption~\ref{ass:formal-underlying} do we apply the straightline extractor
+from WARP Theorem~10.3~\cite{WARP2025}, or the adjusted extractor guaranteed
+by that compatibility statement; it yields witnesses for a valid accumulation
+chain except with \(\kappa_{\mathrm{ACC}}\). The bad events are root codeword
+preselection failure, root batching failure, root sumcheck failure, WHIR
+extraction/proximity failure, MMCS binding/link failure, exact-codeword bridge
+failure, base-field alphabet failure, root/WHIR Fiat--Shamir failure,
+finalizer failure, WARP Fiat--Shamir schedule failure, or WARP accumulator
+failure; a union bound gives the theorem.
+\end{proof}
+
+\begin{theorem}[Completeness]
+\label{thm:root-completeness}
+Let \(\delta_{\mathrm{ACC}}\), \(\delta_{\mathrm{root}}\),
+\(\delta_{\WHIR}\), \(\delta_{\mathrm{MMCS}}\),
+\(\delta_{\mathsf{exact}}\), \(\delta_{\mathsf{alphabet}}\), and
+\(\delta_{\mathrm{FIN}}\) be the completeness errors of WARP accumulation, the
+root algebraic reduction, the precommitted WHIR residual proof, MMCS
+verification, the exact-codeword bridge, base-field alphabet enforcement, and
+the configured finalizer. For
+honest witnesses satisfying the PESAT relation, honest input
+accumulators, and a terminal witness satisfying WARP's decider relation,
+\[
+  \delta_{\mathrm{e2e}}
+  \le
+  \delta_{\mathrm{ACC}}
+  +
+  \delta_{\mathrm{root}}
+  +
+  \delta_{\WHIR}
+  +
+  \delta_{\mathrm{MMCS}}
+  +
+  \delta_{\mathsf{exact}}
+  +
+  \delta_{\mathsf{alphabet}}
+  +
+  \delta_{\mathrm{FIN}}.
+\]
+Moreover \(\delta_{\mathrm{root}}=0\) in the honest algebraic setting. If
+WARP, WHIR, MMCS, the exact-codeword bridge, the base-field alphabet
+condition, and the finalizer are complete for the instantiated parameters,
+then \(\delta_{\mathrm{e2e}}=0\).
+\end{theorem}
+
+\begin{proof}
+Honest WARP execution satisfies the PESAT pseudo-batching, codeword-batching,
+and multilinear-opening reduction equations of WARP Constructions~6.3, 7.2,
+and~8.2, equivalently the full WARP Construction~9.4 step used inside
+Construction~10.4~\cite{WARP2025}. By
+Lemma~\ref{lem:adjoint-lowering}, every recorded codeword-index or codeword-MLE
+query is an equivalent linear claim over the Boolean representation of the
+honestly committed RS codeword. Local batching, global batching, and the quadratic
+sumcheck preserve true algebraic equalities, and
+Lemma~\ref{lem:grouped-residual} identifies the terminal value with the
+precommitted WHIR residual query. Thus the root algebraic reduction has no
+honest rejection event. The only remaining completeness failures are the source
+WARP, WHIR, MMCS, exact-codeword bridge, base-field alphabet, and finalizer
+completeness failures, and the displayed bound is a union bound.
+\end{proof}
+
+\section{Benchmark Interpretation}
+
+There are now two benchmark views, and they answer different
+questions.
+
+\paragraph{Root-kernel baseline.}
+The original kernel comparison is:
+\[
+\begin{array}{ll}
+  \text{WHIR lane:} & N\text{ full WHIR PCS commit/open proofs and verifications},\\
+  \text{WARP lane:} & 1\text{ WARP linear-opening proof plus the configured finalizer}.
+\end{array}
+\]
+The root-kernel table records whether the direct batched WHIR opening path was
+used. This baseline compares \(N\) independent WHIR PCS proofs against one WARP
+linear-opening proof for the same recorded WARP/RS linear-claim workload, together
+with the separately configured terminal finalizer. It does not include any
+external application circuit or recursive aggregation wrapper, and therefore
+should not be used alone to claim recursive-proof superiority.
+
+\paragraph{JSONL-backed root-kernel results.}
+The completed arity-8 root-kernel run used
+\[
+  k\in\{8,12,16\},\qquad
+  N\in\{8,15,22,29,36\},\qquad
+  \mathsf{arity}=8,
+\]
+with five measured samples after one warmup sample. The arity-8 JSONL file is
+the data source; the arity-2 and arity-4 JSONL files are used only as an
+arity ablation. Table~\ref{tab:warp-root-a8-json} and
+Figure~\ref{fig:warp-root-a8-ratios} show the central result: arity 8
+keeps the WARP proof between \(0.25\times\) and \(0.61\times\) the independent
+WHIR artifact size, improves verifier time throughout the measured grid, and
+has competitive prover time for \(k=8,12\) while remaining prover-heavier for
+\(k=16\).
+
+\input{figures/warp-root-a8-table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.32\linewidth]{figures/warp-root-a8-prove-ratio.pdf}
+\includegraphics[width=0.32\linewidth]{figures/warp-root-a8-verify-ratio.pdf}
+\includegraphics[width=0.32\linewidth]{figures/warp-root-a8-proof-ratio.pdf}
+\caption{Arity-8 root-kernel ratios, generated from
+\texttt{warp-whir-root-a8.jsonl}. The red line is parity
+with \(N\) independent WHIR proofs; lower is better.}
+\label{fig:warp-root-a8-ratios}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/warp-arity-near-n16-proof-ratio.pdf}
+\caption{Arity ablation near \(N=16\), generated from the arity-2, arity-4,
+and arity-8 JSONL files. The comparison is necessarily near-fixed rather than
+exactly fixed because the WARP chain shape requires
+\(N=\mathsf{arity}+q(\mathsf{arity}-1)\).}
+\label{fig:warp-arity-ablation}
+\end{figure}
+
+\paragraph{Three-way aggregation benchmark.}
+The research-grade comparison used for independent WHIR, recursive WHIR, and
+WARP is:
+\[
+\begin{array}{@{}ll@{}}
+\text{Independent WHIR lane:} &
+  N\text{ native WHIR proofs}\\
+& \quad
+  + N\text{ native WHIR verifications},
+\\[0.35em]
+\text{Recursive WHIR lane:} &
+  N\text{ native WHIR proofs}\\
+& \quad
+  + \text{recursive verifier circuit construction}\\
+& \quad
+  + \text{recursive trace generation}
+  + \text{WHIR-native outer proof}\\
+& \quad
+  + \text{outer verification},
+\\[0.35em]
+\text{WARP lane:} &
+  \text{witness encoding}
+  + \text{shared commitment}\\
+& \quad
+  + \VACC\text{ chain}
+  + \DACC\text{ finalizer}\\
+& \quad
+  + \text{WHIR-backed root proof}
+  + \text{root verification}.
+\end{array}
+\]
+This comparison has a precise but limited interpretation: all three lanes
+consume the same Boolean witnesses, but they do not build the same internal
+proof object. The independent lane is the non-aggregating baseline and exposes
+the cost of producing and checking the \(N\) native WHIR proofs directly. The
+recursive lane proves that those \(N\) native WHIR proofs verify inside a
+WHIR-native outer proof. The WARP lane proves the corresponding WARP
+accumulation transcript with the linear-opening protocol of
+Construction~\ref{cons:root} and proves the terminal decider obligation with
+the configured finalizer. The common relation is the Boolean witness family,
+not equality of proof syntax.
+
+The completed full-soundness three-way run used arity \(8\), \(N=8\), and
+\(k\in\{8,12,16\}\), with five measured samples after one warmup sample. It is
+intentionally a smaller grid than the root-kernel run because the recursive
+WHIR lane is orders of magnitude more expensive. Table~\ref{tab:three-way-a8-n8-json}
+and Figure~\ref{fig:three-way-a8-n8} summarize the result. The recursive lane
+is included to quantify the cost of proving native WHIR verification inside a
+WHIR-native outer proof; it should not be blended into the root-kernel timing
+claims.
+
+\input{figures/three-way-a8-n8-table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.32\linewidth]{figures/three-way-a8-n8-prove-log.pdf}
+\includegraphics[width=0.32\linewidth]{figures/three-way-a8-n8-verify-log.pdf}
+\includegraphics[width=0.32\linewidth]{figures/three-way-a8-n8-proof-log.pdf}
+\caption{Three-way arity-8, \(N=8\) comparison on log-scaled axes, generated
+from \texttt{three-way-recursive-a8.jsonl}.}
+\label{fig:three-way-a8-n8}
+\end{figure}
+
+\paragraph{Required benchmark hygiene.}
+Reported comparison runs should use the full-soundness configuration, a fixed
+arity and grid, paired lane ordering, and at least five measured samples after
+one warmup sample for headline timing rows. Phase-attribution rows should be
+collected separately from low-noise headline timing rows, because phase
+instrumentation changes the measurement surface and produces substantially
+more logging.
+
+\paragraph{Primary grid and arity sweep.}
+For the current report, the primary root-kernel grid is the arity-8 grid shown
+above. The arity sweep uses
+\[
+  \mathsf{arity}\in\{2,4,8\}
+\]
+and should be interpreted as a chain-shape ablation, not as a perfectly
+fixed-\(N\) comparison. The WARP step relation requires
+\[
+  N=\mathsf{arity}+q(\mathsf{arity}-1),
+\]
+so arity-8 uses \(N\in\{8,15,22,29,36\}\), arity-4 uses
+\(N\in\{4,7,10,\ldots,31\}\), and arity-2 uses
+\(N\in\{8,16,32\}\) in the retained JSONL artifacts.
+
+\paragraph{Headline table schema.}
+The headline table should be generated from JSONL and should include:
+\[
+\begin{array}{ll}
+\text{time:} &
+  \text{independent prove, recursive prove, WARP prove},\\
+& \quad
+  \text{independent verify, recursive verify, WARP verify},\\
+\text{size:} &
+  \text{independent, recursive, and WARP proof bytes},\\
+& \quad
+  \text{verifier payload bytes and total artifact bytes},\\
+\text{structure:} &
+  \text{commitments, opening claims, WHIR queries, sumcheck rounds per lane},\\
+\text{statistics:} &
+  \text{min, median, mean, max, standard deviation, iterations, warmup}.
+\end{array}
+\]
+The recursive-specific diagnostics should include the number of WHIR-native
+tables, maximum table height, total table cells, recursive public/private
+input counts, and recursive MMCS operation count. The independent-lane
+diagnostics should include the number of native WHIR proofs, their aggregate
+opening claims, aggregate WHIR query count, and aggregate sumcheck rounds.
+
+\paragraph{Bottleneck interpretation.}
+The recursive outer proof should be broken down into table commitments, read
+bus, Poseidon2 shift bus, local proofs, WHIR openings, final assembly, and
+verification. A key diagnostic is
+When the next-row evaluator contributes no measured evaluations, it is no
+longer the bottleneck. If the recursive lane remains slow, the report should
+attribute that cost to the measured remaining phases, especially WHIR openings
+for wide Poseidon2-related tables.
+
+\paragraph{Tamper-test evidence.}
+The WARP lane is not a count-only shortcut. The reported artifact should
+include the malicious-test summary for WARP instance tampering, WARP step
+tampering, commitment metadata tampering, dropped/reordered steps, finalizer
+terminal tampering, root WHIR proof tampering, and the corresponding recursive
+tamper checks. These tests are empirical evidence for transcript binding; they
+are not a substitute for Theorem~\ref{thm:root-soundness}.
+
+\section{Reproducibility Protocol}
+
+The benchmark artifact must record:
+\[
+\begin{array}{ll}
+\text{code state:} & \text{commit hash, dirty status, and diff summary},\\
+\text{machine:} & \text{CPU model, available RAM, OS/kernel},\\
+\text{toolchain:} & \text{Rust version, cargo profile, feature flags},\\
+\text{parallelism:} & \text{Rayon thread count and available CPU parallelism},\\
+\text{configuration:} & \text{all benchmark parameters and feature flags},\\
+\text{raw data:} & \text{three-way comparison JSONL and WHIR-native JSONL}.
+\end{array}
+\]
+
+The generated figures and tables are secondary artifacts. The primary
+scientific record is the raw JSONL plus the metadata file.
+
+\section{Limitations}
+
+The benchmark has the following limitations:
+\begin{enumerate}
+  \item The relation is a synthetic Boolean witness workload, not a complete
+  zkVM execution trace.
+  \item The WARP lane proves an accumulation/root transcript; it is not
+  recursive verification of the same native WHIR proof objects used in the
+  recursive lane.
+  \item The independent WHIR lane is intentionally non-aggregating. It is a
+  baseline for the cost of \(N\) native proofs, not a succinct aggregation
+  protocol.
+  \item Results are single-machine measurements and may change with CPU,
+  memory bandwidth, Rayon scheduling, and cargo profile.
+  \item Recursive WHIR may improve with better opening batching or additional
+  WHIR-native table engineering.
+  \item WARP proof size still grows with \(N\) in the current construction.
+  \item The arity sweep cannot always hold \(N\) exactly fixed because of the
+  current WARP step-planner congruence.
+\end{enumerate}
+
+\section{Conclusion}
+
+The professional claim supported by this document is narrow but meaningful.
+WARP provides an accumulation interface for PESAT-style relations; WHIR
+provides a constrained-RS proof system and a linear-\(\Sigma\) compilation
+toolkit; the Plonky3 contribution is the direct, succinct root proof that
+binds WARP's recorded oracle transcript to WHIR commitments using one shared
+Reed--Solomon code family and one grouped residual proof over the touched
+oracle slots. The aggregation benchmark then measures how this
+accumulation-root strategy compares with directly verifying
+\(N\) independent native WHIR proofs and recursively verifying those native
+WHIR proofs inside a WHIR-native outer proof on the same Boolean workload; the
+reported data primarily supports verifier-time and proof-size improvements.
+Any broader zkVM claim requires a broader benchmark and an end-to-end
+application relation.
+
+\section{Caveats}
+
+This is a transparent proof, not an on-chain SNARK wrapper. The direct WHIR
+root proof proves the recorded linear WARP oracle-opening claims. It yields an
+end-to-end WARP accumulation-chain statement only when combined with the
+exact-codeword bridge, base-field alphabet condition, MMCS binding/extraction,
+Fiat--Shamir schedule compatibility, and a sound terminal finalizer for
+\(D_{\mathrm{ACC}}\). The theorem is scoped to the Plonky3 WARP root relation:
+if a future application wants to accumulate a richer relation, that relation
+must be encoded as the PESAT instance whose witnesses enter WARP. A production
+cryptographic writeup should instantiate Theorem~\ref{thm:root-soundness} and
+Theorem~\ref{thm:end-to-end} with concrete security parameters, extractor
+composition, domain separators, exact WHIR soundness bounds, finalizer
+soundness, and the exact random-oracle model used by the deployed
+Fiat--Shamir instantiation.
+
+\section{Future Work: Union-Oracles for Root Packing}
+
+A natural future direction, inspired by Quasar's union-polynomial
+idea~\cite{Quasar2025}, is root-level oracle packing. The proposal should not
+fold semantic WARP witnesses before WARP runs, because that would duplicate
+WARP's accumulation role. The more targeted direction is to use a
+Quasar-inspired union oracle only inside the root compiler, as a representation
+of the many root oracles emitted by WARP.
+
+\subsection{Current commitment model}
+
+The current protocol does not commit to a single virtual oracle. It commits to
+the real WHIR/MMCS oracle-table objects that underlie the WARP root claims. In
+honest executions these tables have the form
+\[
+  \commit_j=\Com(f_j),
+  \qquad f_j=C_{\mathrm{RS}}(\msg_j)
+  \qquad\text{for every touched root oracle }j.
+\]
+For base-field tables, several oracles may share one Merkle/MMCS root as
+columns, but they still keep distinct logical oracle ids. For extension-field
+accumulator tables, the current native path commits to an extension-field table
+over the RS evaluation domain.
+
+The virtual objects used by the proof are:
+\[
+  \wt_j=\sum_c\gamma_j^c\wt_{j,c},
+  \qquad
+  g(X)=\sum_j\rho^{\ord(j)}
+    \widehat{\wt_j}(X)\widehat f_j(X),
+\]
+and the residual opening
+\[
+  V=\sum_j\theta_j\widehat f_j(\rr).
+\]
+These are not separately committed. They are Fiat--Shamir-derived linear
+combinations of already committed oracle tables over the RS evaluation domain.
+Soundness therefore relies on the binding of the underlying WHIR/MMCS
+commitments, the Fiat--Shamir ordering,
+the algebraic batching and sumcheck bounds, and the precommitted WHIR residual
+proof. In particular, every real root commitment and its oracle metadata are
+absorbed before \(\gamma_j\), \(\rho\), and \(\rr\) are sampled.
+
+\subsection{Union-oracle variant}
+
+A possible root-compiler variant would physically pack the touched oracles into
+one union polynomial per field:
+\[
+  U_{\F}(Y,X)
+  =
+  \sum_{j\in J_{\F}}\eq(Y,j)\widehat f_j(X),
+  \qquad
+  U_{\E}(Y,X)
+  =
+  \sum_{j\in J_{\E}}\eq(Y,j)\widehat f_j(X).
+\]
+Here \(Y\) selects the root oracle and \(X\) indexes inside that oracle. A WARP
+claim on oracle \(j\) would be rewritten as a claim on the slice
+\[
+  U_{\mathsf{field}(j)}(j,X).
+\]
+The root compiler could then batch the oracle-selector dimension and the
+message-index dimension together:
+\[
+  \sum_{Y,X}
+  \widehat S(Y)\widehat W(Y,X)U(Y,X)=S,
+\]
+where \(\widehat S(Y)\) encodes the selected oracle ids and
+\(\widehat W(Y,X)\) encodes the lowered WARP linear functionals.
+
+This would replace the current precommitted separate-oracle residual proof with
+one opening of the union oracle at a point \((\upsilon,\rr)\), plus a consistency
+argument that the union oracle is bound to the original root-oracle codewords.
+There are two natural designs. A replacement-commitment design would commit
+directly to \(U\) and make \(U\) the root oracle layer. A derived-commitment
+design would keep the existing \(\commit_j\) values and prove
+\(U(j,\cdot)=f_j\).
+The first design is cleaner and may reduce verifier/root metadata cost, but it
+changes the commitment interface used by WARP root recording. The second
+design is more incremental, but it introduces an additional consistency proof
+and may erase much of the benefit.
+
+\subsection{Open questions}
+
+The union-oracle direction should be evaluated only as an optimization of the
+root compiler, not as a change to WARP's semantic accumulation relation. The
+main questions are:
+\[
+\begin{array}{ll}
+1. & \text{Does one union commitment reduce verifier time or proof size versus separate WHIR slots?}\\
+2. & \text{Can base and extension oracles be packed without expensive field lifting?}\\
+3. & \text{Can the union consistency proof avoid reintroducing per-oracle work?}\\
+4. & \text{Does the extra }Y\text{ dimension increase prover sumcheck time too much?}\\
+5. & \text{Can the Fiat--Shamir order bind }U\text{ before all selector challenges?}
+\end{array}
+\]
+Until these questions are answered, the current precommitted separate-oracle
+WHIR root remains the mainline construction because it is simpler: the only
+committed objects are oracle tables over the RS evaluation domain, honest
+executions use the actual RS codewords that WARP claims about, and the virtual
+batching layer is fully determined after those commitments are bound.
+
+\bibliographystyle{alpha}
+\bibliography{warp-whir-root-proof}
+
+\end{document}

@@ -27,6 +27,7 @@
 //! standard MLE of the evaluation vector — exactly what
 //! [`p3_multilinear_util::poly::Poly`] handles.
 
+use alloc::vec;
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 
@@ -34,6 +35,7 @@ use p3_dft::TwoAdicSubgroupDft;
 use p3_field::{BasedVectorSpace, ExtensionField, Field, TwoAdicField};
 use p3_matrix::Matrix;
 use p3_matrix::dense::RowMajorMatrix;
+use p3_maybe_rayon::prelude::*;
 use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
 
@@ -45,6 +47,26 @@ pub enum ReedSolomonEncoding {
     /// Message entries are evaluations on the size-`k` subgroup and are
     /// embedded in the size-`n` codeword at indices `i * (n / k)`.
     Systematic,
+    /// Message entries are the Boolean-hypercube table of the multilinear
+    /// polynomial that WHIR commits and constrains.
+    ///
+    /// This repository's WHIR runs its sumchecks over a table
+    /// `P : {0,1}^m -> K` and Reed-Solomon encodes that same table by
+    /// reading its entries as univariate coefficients, with the `log_fold`
+    /// variables folded in the first WHIR round placed in the low exponent
+    /// bits (see [`whir_table_exponent`]):
+    ///
+    /// ```text
+    ///     C(P)(x) = sum_b P[b] * x^{e(b)}.
+    /// ```
+    ///
+    /// No values-to-coefficients transform is involved, so the codeword of a
+    /// PESAT witness `w` is exactly the word WHIR proves proximity to when it
+    /// commits `w`, and `MLE(w)(s)` is a native WHIR evaluation query.
+    WhirBoolean {
+        /// Folding factor of the first WHIR round.
+        log_fold: usize,
+    },
 }
 
 /// A smooth Reed-Solomon code with message length `2^log_msg` and codeword
@@ -98,6 +120,29 @@ where
     /// Create a Reed-Solomon code with systematic encoding.
     pub fn new_systematic(log_msg: usize, log_inv_rate: usize, dft: Dft) -> Self {
         Self::new_with_encoding(log_msg, log_inv_rate, dft, ReedSolomonEncoding::Systematic)
+    }
+
+    /// Create a Reed-Solomon code whose message is WHIR's Boolean table.
+    ///
+    /// # Panics
+    ///
+    /// - `log_fold` must not exceed `log_msg`.
+    pub fn new_whir_boolean(
+        log_msg: usize,
+        log_inv_rate: usize,
+        log_fold: usize,
+        dft: Dft,
+    ) -> Self {
+        assert!(
+            log_fold <= log_msg,
+            "WHIR first-round folding factor {log_fold} exceeds message dimension {log_msg}"
+        );
+        Self::new_with_encoding(
+            log_msg,
+            log_inv_rate,
+            dft,
+            ReedSolomonEncoding::WhirBoolean { log_fold },
+        )
     }
 
     /// Create a Reed-Solomon code with an explicit encoding layout.
@@ -162,6 +207,24 @@ where
     #[inline]
     pub const fn is_systematic(&self) -> bool {
         matches!(self.encoding, ReedSolomonEncoding::Systematic)
+    }
+
+    /// Exponent of the monomial carried by message entry `message_index`, for
+    /// the layouts whose message entries are univariate coefficients.
+    ///
+    /// # Panics
+    ///
+    /// - This code must not use [`ReedSolomonEncoding::Systematic`].
+    fn coefficient_exponent(&self, message_index: usize) -> usize {
+        match self.encoding {
+            ReedSolomonEncoding::Coefficient => message_index,
+            ReedSolomonEncoding::WhirBoolean { log_fold } => {
+                whir_table_exponent(message_index, self.log_msg, log_fold)
+            }
+            ReedSolomonEncoding::Systematic => {
+                panic!("systematic messages are not coefficient vectors")
+            }
+        }
     }
 
     /// Return the codeword index containing message symbol `message_index` in
@@ -354,6 +417,13 @@ where
             ReedSolomonEncoding::Systematic => {
                 self.systematic_codeword_index_weights(codeword_index)
             }
+            ReedSolomonEncoding::WhirBoolean { .. } => {
+                let x = EF::from(self.rs_domain_point(codeword_index));
+                let powers: Vec<EF> = x.powers().take(self.msg_len()).collect();
+                (0..self.msg_len())
+                    .map(|b| powers[self.coefficient_exponent(b)])
+                    .collect()
+            }
         }
     }
 
@@ -420,7 +490,7 @@ where
     ///
     /// If `A` is the systematic encoder from message evaluations to codeword
     /// evaluations, this returns `A^T q` for `q` over the codeword domain. It
-    /// is the reusable primitive behind WARP's WHIR compiler: many codeword
+    /// is the reusable primitive behind the terminal root proof: many codeword
     /// openings can first be batched into one sparse/dense query `q`, then
     /// lowered to a single linear-Sigma claim over the committed message.
     ///
@@ -476,6 +546,9 @@ where
         match self.encoding {
             ReedSolomonEncoding::Coefficient => spectral,
             ReedSolomonEncoding::Systematic => self.dft.idft_algebra(spectral),
+            ReedSolomonEncoding::WhirBoolean { .. } => (0..self.msg_len())
+                .map(|b| spectral[self.coefficient_exponent(b)])
+                .collect(),
         }
     }
 
@@ -528,6 +601,14 @@ where
             ReedSolomonEncoding::Systematic => self
                 .dft
                 .idft_algebra_batch(RowMajorMatrix::new(spectral.values, width)),
+            ReedSolomonEncoding::WhirBoolean { .. } => {
+                let mut out = Vec::with_capacity(self.msg_len() * width);
+                for b in 0..self.msg_len() {
+                    let e = self.coefficient_exponent(b);
+                    out.extend_from_slice(&spectral.values[e * width..(e + 1) * width]);
+                }
+                RowMajorMatrix::new(out, width)
+            }
         }
     }
 
@@ -576,6 +657,12 @@ where
                 message.truncate(self.msg_len());
                 message
             }
+            ReedSolomonEncoding::WhirBoolean { .. } => {
+                let coefficients = self.dft.idft_algebra(codeword.to_vec());
+                (0..self.msg_len())
+                    .map(|b| coefficients[self.coefficient_exponent(b)].clone())
+                    .collect()
+            }
         }
     }
 
@@ -604,12 +691,14 @@ where
         assert_eq!(messages.height(), self.msg_len(), "message height mismatch");
         let width = messages.width();
         let out = match self.encoding {
-            ReedSolomonEncoding::Coefficient => {
-                // Zero-pad coefficient vector to codeword length and DFT.
+            ReedSolomonEncoding::Coefficient | ReedSolomonEncoding::WhirBoolean { .. } => {
+                // Place each message entry at its monomial exponent, zero-pad
+                // to codeword length, and DFT.
                 let mut padded = F::zero_vec(self.codeword_len() * width);
                 for row in 0..self.msg_len() {
+                    let exponent = self.coefficient_exponent(row);
                     let src = &messages.values[row * width..(row + 1) * width];
-                    let dst = &mut padded[row * width..(row + 1) * width];
+                    let dst = &mut padded[exponent * width..(exponent + 1) * width];
                     dst.copy_from_slice(src);
                 }
                 self.dft
@@ -635,12 +724,24 @@ where
         assert!(!messages.is_empty(), "empty RS batch");
         let width = messages.len();
         let mut values = F::zero_vec(self.msg_len() * width);
-        for (col, message) in messages.iter().enumerate() {
+        for message in messages {
             assert_eq!(message.len(), self.msg_len(), "message length mismatch");
-            for row in 0..self.msg_len() {
-                values[row * width + col] = message[row];
-            }
         }
+        // Block the transpose to keep a tile of the row-major destination
+        // in cache while copying contiguous ranges from the source columns.
+        const TILE_ROWS: usize = 256;
+        values
+            .par_chunks_mut(TILE_ROWS * width)
+            .enumerate()
+            .for_each(|(tile, dst)| {
+                let start = tile * TILE_ROWS;
+                let end = start + dst.len() / width;
+                for (col, message) in messages.iter().enumerate() {
+                    for (row, &value) in dst.chunks_exact_mut(width).zip(&message[start..end]) {
+                        row[col] = value;
+                    }
+                }
+            });
         self.encode_batch_matrix(RowMajorMatrix::new(values, width))
     }
 
@@ -702,11 +803,12 @@ where
         assert_eq!(messages.height(), self.msg_len(), "message height mismatch");
         let width = messages.width();
         let out = match self.encoding {
-            ReedSolomonEncoding::Coefficient => {
+            ReedSolomonEncoding::Coefficient | ReedSolomonEncoding::WhirBoolean { .. } => {
                 let mut padded = EF::zero_vec(self.codeword_len() * width);
                 for row in 0..self.msg_len() {
+                    let exponent = self.coefficient_exponent(row);
                     let src = &messages.values[row * width..(row + 1) * width];
-                    let dst = &mut padded[row * width..(row + 1) * width];
+                    let dst = &mut padded[exponent * width..(exponent + 1) * width];
                     dst.copy_from_slice(src);
                 }
                 self.dft
@@ -739,6 +841,239 @@ where
         }
         self.encode_algebra_batch_matrix(RowMajorMatrix::new(values, width))
     }
+
+    /// Returns the first-round folding factor baked into the encoder, if this
+    /// code uses [`ReedSolomonEncoding::WhirBoolean`].
+    #[inline]
+    pub const fn whir_log_fold(&self) -> Option<usize> {
+        match self.encoding {
+            ReedSolomonEncoding::WhirBoolean { log_fold } => Some(log_fold),
+            _ => None,
+        }
+    }
+
+    /// Return the table `P` that WHIR commits for the codeword `C(message)`.
+    ///
+    /// `P` is the unique table with
+    /// `C(message)(x) = sum_b P[b] * x^{e(b)}` for the WHIR exponent map with
+    /// first-round folding factor `log_fold`. For
+    /// [`ReedSolomonEncoding::WhirBoolean`] with the same folding factor this
+    /// is the message itself; the other layouts are a fixed invertible linear
+    /// change of coordinates.
+    ///
+    /// # Panics
+    ///
+    /// - `message.len() == msg_len()` and `log_fold <= log_msg_len()`.
+    pub fn whir_table_from_message<V>(&self, message: &[V], log_fold: usize) -> Vec<V>
+    where
+        V: BasedVectorSpace<F> + Clone + Send + Sync,
+    {
+        assert_eq!(message.len(), self.msg_len(), "message length mismatch");
+        assert!(log_fold <= self.log_msg, "folding factor exceeds dimension");
+        let coefficients = match self.encoding {
+            ReedSolomonEncoding::WhirBoolean { log_fold: own } if own == log_fold => {
+                return message.to_vec();
+            }
+            ReedSolomonEncoding::WhirBoolean { log_fold: own } => (0..self.msg_len())
+                .map(|e| message[whir_table_index(e, self.log_msg, own)].clone())
+                .collect(),
+            ReedSolomonEncoding::Coefficient => message.to_vec(),
+            ReedSolomonEncoding::Systematic => self.dft.idft_algebra(message.to_vec()),
+        };
+        (0..self.msg_len())
+            .map(|b| coefficients[whir_table_exponent(b, self.log_msg, log_fold)].clone())
+            .collect()
+    }
+
+    /// Convert a codeword into the leaf matrix of WHIR's initial oracle.
+    ///
+    /// WHIR's first-round oracle for a table `P` has `n / 2^log_fold` rows.
+    /// Row `j` holds, for each assignment `r` of the folded variables,
+    /// `G_r(z_j) = sum_c P[r || c] * z_j^c` with `z_j = omega_n^{2^log_fold * j}`.
+    /// Since `C(P)(y) = sum_r y^r * G_r(y^{2^log_fold})`, the `2^log_fold`
+    /// codeword entries `f[j + t * n / 2^log_fold]` are the size-`2^log_fold`
+    /// DFT of `r -> omega_n^{j r} * G_r(z_j)`. Inverting that leaf-local map
+    /// yields the matrix WHIR would compute from `P`, at `O(n * log_fold)`
+    /// cost and without a second full-size encoding.
+    ///
+    /// A Merkle tree over these rows therefore serves both protocols: WHIR
+    /// reads a row as one query symbol, and a WARP shift query reads one
+    /// codeword position through
+    /// [`Self::codeword_value_from_whir_leaf`].
+    ///
+    /// # Panics
+    ///
+    /// - `codeword.len() == codeword_len()` and `log_fold <= log_msg_len()`.
+    pub fn whir_leaf_matrix<EF>(&self, codeword: &[EF], log_fold: usize) -> RowMajorMatrix<EF>
+    where
+        EF: ExtensionField<F>,
+    {
+        self.whir_leaf_matrix_owned(codeword.to_vec(), log_fold)
+    }
+
+    /// Like [`Self::whir_leaf_matrix`], consuming the codeword so the
+    /// inverse transform can reuse its buffer.
+    ///
+    /// # Panics
+    ///
+    /// The codeword length must equal `codeword_len()` and `log_fold` must
+    /// not exceed `log_msg_len()`.
+    pub fn whir_leaf_matrix_owned<EF>(
+        &self,
+        codeword: Vec<EF>,
+        log_fold: usize,
+    ) -> RowMajorMatrix<EF>
+    where
+        EF: ExtensionField<F>,
+    {
+        assert_eq!(
+            codeword.len(),
+            self.codeword_len(),
+            "codeword length mismatch"
+        );
+        assert!(log_fold <= self.log_msg, "folding factor exceeds dimension");
+        let rows = self.codeword_len() >> log_fold;
+        let width = 1usize << log_fold;
+
+        // Entry `[t][j]` of this matrix is `f[j + t * rows]`.
+        let local = self
+            .dft
+            .idft_algebra_batch(RowMajorMatrix::new(codeword, rows));
+        let omega_inv = F::two_adic_generator(self.log_codeword_len()).inverse();
+        let twists: Vec<F> = omega_inv.powers().take(rows).collect();
+
+        let mut values = EF::zero_vec(self.codeword_len());
+        values
+            .par_chunks_mut(width)
+            .zip(twists.par_iter())
+            .enumerate()
+            .for_each(|(j, (row, &twist))| {
+                let mut power = F::ONE;
+                for (r, entry) in row.iter_mut().enumerate() {
+                    *entry = local.values[r * rows + j] * power;
+                    power *= twist;
+                }
+            });
+        RowMajorMatrix::new(values, width)
+    }
+
+    /// Row of the WHIR leaf matrix that contains codeword position
+    /// `codeword_index`.
+    #[inline]
+    pub const fn whir_leaf_row(&self, codeword_index: usize, log_fold: usize) -> usize {
+        codeword_index & ((self.codeword_len() >> log_fold) - 1)
+    }
+
+    /// Read the codeword entry at `codeword_index` out of its WHIR leaf row.
+    ///
+    /// Evaluates `f[i] = sum_r omega_n^{i r} * row[r]`. This is the verifier
+    /// side of [`Self::whir_leaf_matrix`]; it never panics on its inputs.
+    pub fn codeword_value_from_whir_leaf<EF>(&self, codeword_index: usize, row: &[EF]) -> EF
+    where
+        EF: ExtensionField<F>,
+    {
+        let y = F::two_adic_generator(self.log_codeword_len()).exp_u64(codeword_index as u64);
+        row.iter()
+            .rev()
+            .fold(EF::ZERO, |acc, &entry| acc * y + entry)
+    }
+
+    /// `A[e] = sum_i eq(z, bin(i)) * omega_n^{i e}` for `e < k`.
+    ///
+    /// This is the adjoint of the coefficient-form encoder applied to the
+    /// equality vector of a codeword-MLE point, indexed by monomial exponent.
+    /// The equality vector is a tensor product over the bits of `i`, so
+    ///
+    /// ```text
+    ///     A[e] = prod_j ((1 - z_j) + z_j * omega_{2^{j+1}}^e),
+    /// ```
+    ///
+    /// and the `j`-th factor has period `2^{j+1}` in `e`. Building the product
+    /// from the shortest period upwards costs `(2 + log_inv_rate) * k`
+    /// extension multiplications instead of a size-`n` DFT.
+    fn codeword_mle_spectrum<EF>(&self, codeword_point: &[EF]) -> Vec<EF>
+    where
+        EF: ExtensionField<F>,
+    {
+        assert_eq!(
+            codeword_point.len(),
+            self.log_codeword_len(),
+            "codeword MLE point dimension"
+        );
+        let k = self.msg_len();
+        let mut table = vec![EF::ONE];
+        for (j, &z) in codeword_point.iter().enumerate() {
+            let previous = table.len();
+            let next_len = k.min(1usize << (j + 1));
+            let generator = F::two_adic_generator(j + 1);
+            let one_minus_z = EF::ONE - z;
+            let mut power = F::ONE;
+            let mut next = Vec::with_capacity(next_len);
+            for e in 0..next_len {
+                next.push(table[e & (previous - 1)] * (one_minus_z + z * power));
+                power *= generator;
+            }
+            table = next;
+        }
+        table
+    }
+
+    /// Weights `a` over WHIR's table with `<a, P> = MLE(C(P))(z)`.
+    ///
+    /// `P` is the WHIR table of the codeword for first-round folding factor
+    /// `log_fold` (see [`Self::whir_table_from_message`]). The result is
+    /// independent of this code's own message layout: it only depends on the
+    /// Reed-Solomon domain and on WHIR's exponent map.
+    ///
+    /// # Panics
+    ///
+    /// - `codeword_point.len() == log_codeword_len()` and
+    ///   `log_fold <= log_msg_len()`.
+    pub fn whir_table_codeword_mle_weights<EF>(
+        &self,
+        codeword_point: &[EF],
+        log_fold: usize,
+    ) -> Vec<EF>
+    where
+        EF: ExtensionField<F>,
+    {
+        assert!(log_fold <= self.log_msg, "folding factor exceeds dimension");
+        let spectrum = self.codeword_mle_spectrum(codeword_point);
+        (0..self.msg_len())
+            .map(|b| spectrum[whir_table_exponent(b, self.log_msg, log_fold)])
+            .collect()
+    }
+}
+
+/// Exponent of the univariate monomial that WHIR attaches to entry
+/// `table_index` of a committed table.
+///
+/// Table indices are big-endian in the variables. WHIR folds the first
+/// `log_fold` variables in its first round and stores, per leaf, one value for
+/// each assignment `r` of those variables; the remaining index bits `c` are
+/// the coefficient index of the degree-`< 2^(log_msg - log_fold)` polynomial
+/// evaluated at the leaf's domain point. Flattening `sum_r y^r * G_r(y^{2^log_fold})`
+/// gives
+///
+/// ```text
+///     e(r || c) = c * 2^log_fold + r.
+/// ```
+#[inline]
+pub const fn whir_table_exponent(table_index: usize, log_msg: usize, log_fold: usize) -> usize {
+    let low_bits = log_msg - log_fold;
+    ((table_index & ((1 << low_bits) - 1)) << log_fold) | (table_index >> low_bits)
+}
+
+/// Exponent-bit position of the given big-endian variable of WHIR's table.
+pub(crate) fn whir_table_exponent_bit(variable: usize, log_msg: usize, log_fold: usize) -> usize {
+    whir_table_exponent(1 << (log_msg - 1 - variable), log_msg, log_fold).trailing_zeros() as usize
+}
+
+/// Inverse of [`whir_table_exponent`].
+#[inline]
+pub const fn whir_table_index(exponent: usize, log_msg: usize, log_fold: usize) -> usize {
+    let low_bits = log_msg - log_fold;
+    ((exponent & ((1 << log_fold) - 1)) << low_bits) | (exponent >> log_fold)
 }
 
 #[cfg(test)]
@@ -767,6 +1102,33 @@ mod tests {
     fn systematic_rs<const LOG_K: usize, const LOG_INV_RATE: usize>()
     -> ReedSolomonCode<F, Radix2DFTSmallBatch<F>> {
         ReedSolomonCode::new_systematic(LOG_K, LOG_INV_RATE, Radix2DFTSmallBatch::<F>::default())
+    }
+
+    #[test]
+    fn tiled_encode_batch_matches_column_traversal() {
+        use rand::RngExt;
+
+        let mut rng = SmallRng::seed_from_u64(0x624a);
+        for code in [
+            rs::<10, 1>(),
+            systematic_rs::<10, 1>(),
+            ReedSolomonCode::new_whir_boolean(10, 1, 4, Radix2DFTSmallBatch::default()),
+        ] {
+            for width in [1, 7, 64] {
+                let messages = (0..width)
+                    .map(|_| (0..code.msg_len()).map(|_| rng.random::<F>()).collect())
+                    .collect::<Vec<Vec<_>>>();
+                let mut original = vec![F::ZERO; code.msg_len() * width];
+                for (col, message) in messages.iter().enumerate() {
+                    for row in 0..code.msg_len() {
+                        original[row * width + col] = message[row];
+                    }
+                }
+                let expected = code.encode_batch_matrix(RowMajorMatrix::new(original, width));
+                let actual = code.encode_batch(&messages);
+                assert_eq!(actual.values, expected.values);
+            }
+        }
     }
 
     #[test]
@@ -1047,6 +1409,157 @@ mod tests {
                 f_poly.eval_ext::<F>(&codeword_point),
                 "systematic RS subspace must expose the message MLE"
             );
+        }
+    }
+
+    fn whir_rs(
+        log_k: usize,
+        log_inv_rate: usize,
+        log_fold: usize,
+    ) -> ReedSolomonCode<F, Radix2DFTSmallBatch<F>> {
+        ReedSolomonCode::new_whir_boolean(
+            log_k,
+            log_inv_rate,
+            log_fold,
+            Radix2DFTSmallBatch::<F>::default(),
+        )
+    }
+
+    fn random_ext(rng: &mut SmallRng, len: usize) -> Vec<EF> {
+        use rand::RngExt;
+        (0..len).map(|_| rng.random()).collect()
+    }
+
+    #[test]
+    fn whir_table_exponent_is_a_bijection() {
+        for (log_msg, log_fold) in [(1, 0), (1, 1), (5, 0), (5, 2), (5, 5), (7, 3)] {
+            let mut seen = vec![false; 1 << log_msg];
+            for b in 0..1usize << log_msg {
+                let e = whir_table_exponent(b, log_msg, log_fold);
+                assert!(!seen[e], "exponent {e} hit twice");
+                seen[e] = true;
+                assert_eq!(whir_table_index(e, log_msg, log_fold), b);
+            }
+        }
+    }
+
+    #[test]
+    fn whir_boolean_codeword_matches_monomial_definition() {
+        let mut rng = SmallRng::seed_from_u64(0xb001);
+        for (log_k, log_inv_rate, log_fold) in [(3, 1, 1), (4, 2, 2), (5, 1, 3), (4, 1, 4)] {
+            let code = whir_rs(log_k, log_inv_rate, log_fold);
+            let w = random_ext(&mut rng, code.msg_len());
+            let f = code.encode_algebra::<EF>(&w);
+            for (i, &entry) in f.iter().enumerate() {
+                let x = EF::from(code.rs_domain_point(i));
+                let expected: EF = w
+                    .iter()
+                    .enumerate()
+                    .map(|(b, &value)| {
+                        value * x.exp_u64(whir_table_exponent(b, log_k, log_fold) as u64)
+                    })
+                    .sum();
+                assert_eq!(entry, expected, "codeword entry {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn whir_boolean_round_trip_base_and_extension() {
+        use rand::RngExt;
+
+        let mut rng = SmallRng::seed_from_u64(0xb002);
+        for (log_k, log_inv_rate, log_fold) in [(1, 1, 1), (4, 1, 2), (6, 2, 4), (5, 3, 0)] {
+            let code = whir_rs(log_k, log_inv_rate, log_fold);
+            let base: Vec<F> = (0..code.msg_len()).map(|_| rng.random()).collect();
+            assert_eq!(code.message_from_codeword(&code.encode(&base)), base);
+            let ext = random_ext(&mut rng, code.msg_len());
+            assert_eq!(
+                code.message_from_codeword(&code.encode_algebra::<EF>(&ext)),
+                ext
+            );
+            // The table WHIR commits for this code is the message itself.
+            assert_eq!(code.whir_table_from_message(&ext, log_fold), ext);
+        }
+    }
+
+    #[test]
+    fn whir_boolean_adjoint_identity() {
+        let mut rng = SmallRng::seed_from_u64(0xb003);
+        for (log_k, log_inv_rate, log_fold) in [(3, 1, 1), (5, 2, 2), (4, 1, 4)] {
+            let code = whir_rs(log_k, log_inv_rate, log_fold);
+            let message = random_ext(&mut rng, code.msg_len());
+            let query = random_ext(&mut rng, code.codeword_len());
+            let lhs: EF = code
+                .codeword_query_weights(&query)
+                .iter()
+                .zip(&message)
+                .map(|(&a, &m)| a * m)
+                .sum();
+            let rhs: EF = query
+                .iter()
+                .zip(code.encode_algebra::<EF>(&message))
+                .map(|(&q, c)| q * c)
+                .sum();
+            assert_eq!(lhs, rhs, "<A^T q, m> must equal <q, A m>");
+        }
+    }
+
+    #[test]
+    fn fast_codeword_mle_weights_match_naive_sum_for_every_layout() {
+        let mut rng = SmallRng::seed_from_u64(0xb004);
+        for (log_k, log_inv_rate, log_fold) in [(3, 1, 1), (5, 2, 2), (4, 1, 4), (4, 3, 0)] {
+            let dft = Radix2DFTSmallBatch::<F>::default();
+            let codes = [
+                whir_rs(log_k, log_inv_rate, log_fold),
+                ReedSolomonCode::new_systematic(log_k, log_inv_rate, dft.clone()),
+                ReedSolomonCode::new_coefficient(log_k, log_inv_rate, dft),
+            ];
+            for code in codes {
+                let message = random_ext(&mut rng, code.msg_len());
+                let codeword = code.encode_algebra::<EF>(&message);
+                let table = code.whir_table_from_message(&message, log_fold);
+                let z = Point::<EF>::rand(&mut rng, code.log_codeword_len());
+                let weights = code.whir_table_codeword_mle_weights(z.as_slice(), log_fold);
+
+                // <A^T eq_z, P> = MLE(C(P))(z).
+                let lowered: EF = weights.iter().zip(&table).map(|(&a, &p)| a * p).sum();
+                assert_eq!(lowered, Poly::new(codeword).eval_ext::<F>(&z));
+
+                // Residual coefficient at a table point r, against the naive
+                // sum over all n code positions:
+                //   sum_i eq(z, bin(i)) * C(eq_r)[i].
+                let r = Point::<EF>::rand(&mut rng, code.log_msg_len());
+                let fast = Poly::new(weights).eval_ext::<F>(&r);
+                let whir_code = whir_rs(log_k, log_inv_rate, log_fold);
+                let encoded_eq = whir_code.encode_algebra::<EF>(
+                    Poly::<EF>::new_from_point(r.as_slice(), EF::ONE).as_slice(),
+                );
+                let naive: EF = Poly::<EF>::new_from_point(z.as_slice(), EF::ONE)
+                    .as_slice()
+                    .iter()
+                    .zip(encoded_eq)
+                    .map(|(&q, c)| q * c)
+                    .sum();
+                assert_eq!(fast, naive);
+            }
+        }
+    }
+
+    #[test]
+    fn whir_leaf_rows_read_back_every_codeword_position() {
+        let mut rng = SmallRng::seed_from_u64(0xb005);
+        for (log_k, log_inv_rate, log_fold) in [(3, 1, 1), (5, 2, 2), (4, 1, 4), (4, 2, 0)] {
+            let code = whir_rs(log_k, log_inv_rate, log_fold);
+            let codeword = code.encode_algebra::<EF>(&random_ext(&mut rng, code.msg_len()));
+            let leaves = code.whir_leaf_matrix(&codeword, log_fold);
+            let width = 1 << log_fold;
+            assert_eq!(leaves.width(), width);
+            for (index, &entry) in codeword.iter().enumerate() {
+                let row = code.whir_leaf_row(index, log_fold);
+                let slice = &leaves.values[row * width..(row + 1) * width];
+                assert_eq!(code.codeword_value_from_whir_leaf(index, slice), entry);
+            }
         }
     }
 }

@@ -226,12 +226,12 @@ pub const fn poseidon2_uses_compact_d1_preprocessed(
 }
 
 /// Scalar columns before input indices in the compact D=1 layout: `rate_ext` per-limb `in_ctl`,
-/// unused `cap_in_ctl` (always zero; kept for fixed offset), `cap_chain_enable`, then `rate_ext`
+/// one all-capacity `cap_in_ctl`, `cap_chain_enable`, `cap_zero_enable`, then `rate_ext`
 /// sponge-chain helpers `(1 − new_start) * (1 − merkle_path) * (1 − in_ctl_i)` and `rate_ext`
 /// Merkle-chain helpers `(1 − new_start) * merkle_path * (1 − in_ctl_i)` so transition gates stay degree-3.
 #[inline]
 pub const fn poseidon2_d1_compact_preprocessed_header_cols(rate_ext: usize) -> usize {
-    rate_ext + 2 + rate_ext + rate_ext
+    rate_ext + 3 + rate_ext + rate_ext
 }
 
 /// Preprocessed row width for a [`crate::Poseidon2CircuitAir`] with the given const parameters.
@@ -242,12 +242,13 @@ pub const fn poseidon2_preprocessed_row_width_for_air(
     rate_ext: usize,
 ) -> usize {
     if poseidon2_uses_compact_d1_preprocessed(poseidon_d, width_ext, rate_ext) {
-        // Compact D=1: per-rate-limb in_ctl + cap_in_ctl (zero) + cap_chain + input idx + output idx +
-        // per-limb out_ctl (out_ctl stays per limb for prover multiplicity pass).
+        // Compact D=1: per-rate-limb in_ctl + cap_in_ctl + cap_chain + cap_zero +
+        // input idx + output idx + per-limb out_ctl (outputs cover the full width so explicitly
+        // returned capacity limbs can be linked back to WitnessChecks).
         poseidon2_d1_compact_preprocessed_header_cols(rate_ext)
             + width_ext
-            + rate_ext
-            + rate_ext
+            + width_ext
+            + width_ext
             + 4
     } else {
         poseidon2_preprocessed_row_width(width_ext, rate_ext)

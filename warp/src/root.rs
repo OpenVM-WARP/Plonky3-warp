@@ -15,7 +15,7 @@
 //! `(rt, alpha, mu, beta, eta)` against a witness `(f, w)`.
 //!
 //! This module intentionally keeps only the native root composition and the
-//! reusable external-commitment hooks used by the WHIR compiler.
+//! reusable external-commitment hooks used by the terminal root lane.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;

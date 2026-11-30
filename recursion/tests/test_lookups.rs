@@ -17,8 +17,8 @@ use p3_circuit_prover::{
     Poseidon2Prover, RecomposePreprocessor, TablePacking, TableProver, recompose_table_provers,
 };
 use p3_fri::FriParameters;
+use p3_lookup::LookupTerminal;
 use p3_lookup::logup::LogUpGadget;
-use p3_lookup::lookup_traits::LookupData;
 use p3_poseidon2_circuit_air::BabyBearD4Width16;
 use p3_recursion::generation::generate_batch_challenges;
 use p3_recursion::pcs::fri::{FriVerifierParams, InputProofTargets, MerkleCapTargets, RecValMmcs};
@@ -226,12 +226,14 @@ fn test_wrong_expected_cumulated() {
     let verifier_data = batch_stark_proof.self_describing_verifier_data();
     let common = &verifier_data.stark_common;
 
-    // Introduce an error in the global expected cumulated values for the first lookup.
-    // This leads to the sum of all expected cumulated values being off by 1,
+    // Introduce an error in the lookup terminal for the first lookup-bearing AIR.
+    // This leads to the sum of all terminal values being off by 1,
     // which causes a WitnessConflict during recursive verification.
-    batch_stark_proof.proof.global_lookup_data[0][0].expected_cumulated += F::ONE;
-    // Introduce an error in the expected cumulated values for the first lookup.
-    assert!(batch_stark_proof.proof.global_lookup_data.len() == 3);
+    batch_stark_proof.proof.lookup_terminals[0]
+        .as_mut()
+        .expect("first AIR should have a lookup terminal")
+        .0 += Challenge::ONE;
+    assert_eq!(batch_stark_proof.proof.lookup_terminals.len(), 3);
 
     // Build the recursive verification circuit
     let mut circuit_builder = setup_circuit_builder();
@@ -264,8 +266,8 @@ fn test_wrong_expected_cumulated() {
     runner.set_public_inputs(&public_inputs).unwrap();
     runner.set_private_inputs(&private_inputs).unwrap();
 
-    // This line fails because the verifier gets wrong global lookup data.
-    // This leads to the sum of all expected cumulated values being off by 1,
+    // This line fails because the verifier gets a wrong lookup terminal.
+    // This leads to the sum of all terminal values being off by 1,
     // which causes a WitnessConflict during recursive verification.
     let _traces = runner.run().unwrap();
 }
@@ -283,17 +285,16 @@ fn test_inconsistent_lookup_name() {
     let verifier_data = batch_stark_proof.self_describing_verifier_data();
     let common = &verifier_data.stark_common;
 
-    let real_lookup_data = batch_stark_proof.proof.global_lookup_data.clone();
-    // First, modify the first global lookup data's name.
-    assert!(real_lookup_data.len() == 3);
-    let mut fake_global_lookup_data = real_lookup_data.clone();
-    fake_global_lookup_data[0][0].name = "ModifiedLookup".to_string();
+    let real_lookup_terminals = batch_stark_proof.proof.lookup_terminals.clone();
+    assert_eq!(real_lookup_terminals.len(), 3);
+    let mut fake_lookup_terminals = real_lookup_terminals.clone();
+    fake_lookup_terminals[0] = None;
 
     // Build the recursive verification circuit
     let mut circuit_builder = setup_circuit_builder();
 
-    // Attach verifier without manually building circuit_airs. Generation fails because of the fake lookup data.
-    // First, only challenges use the fake lookup data.
+    // Attach verifier without manually building circuit_airs. Generation fails because
+    // lookup terminal presence no longer matches the AIR lookup declarations.
     let (_verifier_inputs, all_challenges) = get_verifier_inputs_and_challenges(
         &mut circuit_builder,
         &config,
@@ -301,22 +302,20 @@ fn test_inconsistent_lookup_name() {
         &mut batch_stark_proof,
         common,
         &pis,
-        Some(&fake_global_lookup_data),
+        Some(&fake_lookup_terminals),
         &lookup_gadget,
     );
 
     match all_challenges {
         Err(GenerationError::InvalidProofShape(msg)) => {
-            assert_eq!(msg, "Global lookups are inconsistent with lookups");
+            assert_eq!(msg, "Lookup terminal presence is inconsistent with lookups");
         }
         Err(_) => panic!("Expected InvalidProofShape"),
         Ok(_) => panic!("Expected error due to inconsistent lookup shape"),
     }
 
-    // Second, the proof carries a modified global lookup name while challenge generation
-    // temporarily uses the real metadata (`Some(real_lookup_data)` in the helper).
-    // The recursive verifier must reject this with the same shape error as native generation.
-    batch_stark_proof.proof.global_lookup_data = fake_global_lookup_data;
+    // Second, only the verifier sees the fake terminal presence.
+    batch_stark_proof.proof.lookup_terminals = fake_lookup_terminals;
 
     let mut circuit_builder = setup_circuit_builder();
     let (verifier_inputs, _all_challenges) = get_verifier_inputs_and_challenges(
@@ -326,16 +325,16 @@ fn test_inconsistent_lookup_name() {
         &mut batch_stark_proof,
         common,
         &pis,
-        Some(real_lookup_data.as_slice()),
+        Some(real_lookup_terminals.as_slice()),
         &lookup_gadget,
     );
 
     match verifier_inputs {
         Err(VerificationError::InvalidProofShape(msg)) => {
-            assert_eq!(msg, "Global lookups are inconsistent with lookups");
+            assert_eq!(msg, "Lookup terminal presence is inconsistent with lookups");
         }
         Err(e) => panic!("Expected InvalidProofShape, got {e:?}"),
-        Ok(_) => panic!("Expected error due to inconsistent global lookup name"),
+        Ok(_) => panic!("Expected error due to inconsistent lookup terminal presence"),
     }
 }
 
@@ -352,8 +351,6 @@ fn test_inconsistent_lookup_commitment_shape() {
     let verifier_data = batch_stark_proof.self_describing_verifier_data();
     let common = &verifier_data.stark_common;
 
-    let real_lookup_data = batch_stark_proof.proof.global_lookup_data.clone();
-    batch_stark_proof.proof.global_lookup_data = real_lookup_data;
     batch_stark_proof.proof.commitments.permutation = None;
 
     // Build the recursive verification circuit
@@ -380,7 +377,6 @@ fn test_inconsistent_lookup_commitment_shape() {
 }
 
 #[test]
-#[should_panic(expected = "Expected cumulated values not sorted by auxiliary index")]
 fn test_inconsistent_lookup_order_shape() {
     let TestCircuitProofData {
         mut batch_stark_proof,
@@ -393,15 +389,14 @@ fn test_inconsistent_lookup_order_shape() {
     let verifier_data = batch_stark_proof.self_describing_verifier_data();
     let common = &verifier_data.stark_common;
 
-    let real_lookup_data = batch_stark_proof.proof.global_lookup_data.clone();
-    let mut fake_global_lookup_data = real_lookup_data.clone();
-    assert!(fake_global_lookup_data[2].len() > 1);
-    fake_global_lookup_data[2].swap(0, 1);
+    let real_lookup_terminals = batch_stark_proof.proof.lookup_terminals.clone();
+    let mut fake_lookup_terminals = real_lookup_terminals.clone();
+    fake_lookup_terminals[2] = None;
 
     // Build the recursive verification circuit
     let mut circuit_builder = setup_circuit_builder();
 
-    // First, only challenges use the fake lookup data.
+    // First, only challenges use the fake terminal data.
     let (_verifier_inputs, all_challenges) = get_verifier_inputs_and_challenges(
         &mut circuit_builder,
         &config,
@@ -409,20 +404,20 @@ fn test_inconsistent_lookup_order_shape() {
         &mut batch_stark_proof,
         common,
         &pis,
-        Some(&fake_global_lookup_data),
+        Some(&fake_lookup_terminals),
         &lookup_gadget,
     );
 
     match all_challenges {
         Err(GenerationError::InvalidProofShape(msg)) => {
-            assert_eq!(msg, "Global lookups are inconsistent with lookups");
+            assert_eq!(msg, "Lookup terminal presence is inconsistent with lookups");
         }
         Err(_) => panic!("Expected InvalidProofShape"),
         Ok(_) => panic!("Expected error due to inconsistent lookup shape"),
     }
 
-    // Second, only the verifier uses the fake lookup data.
-    batch_stark_proof.proof.global_lookup_data = fake_global_lookup_data;
+    // Second, only the verifier uses the fake terminal data.
+    batch_stark_proof.proof.lookup_terminals = fake_lookup_terminals;
 
     let mut circuit_builder = setup_circuit_builder();
     let (verifier_inputs, _all_challenges) = get_verifier_inputs_and_challenges(
@@ -432,14 +427,19 @@ fn test_inconsistent_lookup_order_shape() {
         &mut batch_stark_proof,
         common,
         &pis,
-        Some(real_lookup_data.as_slice()),
+        Some(real_lookup_terminals.as_slice()),
         &lookup_gadget,
     );
-    verifier_inputs.unwrap();
+    match verifier_inputs {
+        Err(VerificationError::InvalidProofShape(msg)) => {
+            assert_eq!(msg, "Lookup terminal presence is inconsistent with lookups");
+        }
+        Err(e) => panic!("Expected InvalidProofShape, got {e:?}"),
+        Ok(_) => panic!("Expected error due to inconsistent lookup terminal presence"),
+    }
 }
 
 #[test]
-#[should_panic(expected = "Too many expected cumulated values provided")]
 fn test_extra_global_lookup() {
     let TestCircuitProofData {
         mut batch_stark_proof,
@@ -452,19 +452,13 @@ fn test_extra_global_lookup() {
     let verifier_data = batch_stark_proof.self_describing_verifier_data();
     let common = &verifier_data.stark_common;
 
-    let real_lookup_data = batch_stark_proof.proof.global_lookup_data.clone();
-    let fake_lookup = LookupData {
-        name: "FakeLookup".to_string(),
-        aux_idx: 0,
-        expected_cumulated: Challenge::ZERO,
-    };
-    let mut fake_global_lookup_data = real_lookup_data.clone();
-    fake_global_lookup_data[0].push(fake_lookup);
+    let mut fake_lookup_terminals = batch_stark_proof.proof.lookup_terminals.clone();
+    fake_lookup_terminals.push(Some(LookupTerminal(Challenge::ZERO)));
 
     // Build the recursive verification circuit
     let mut circuit_builder = setup_circuit_builder();
 
-    // First, only challenges use the fake lookup data with an extra global lookup.
+    // Challenge generation rejects a terminal vector with an extra instance.
     let (_verifier_inputs, all_challenges) = get_verifier_inputs_and_challenges(
         &mut circuit_builder,
         &config,
@@ -472,37 +466,20 @@ fn test_extra_global_lookup() {
         &mut batch_stark_proof,
         common,
         &pis,
-        Some(&fake_global_lookup_data),
+        Some(&fake_lookup_terminals),
         &lookup_gadget,
     );
 
     match all_challenges {
         Err(GenerationError::InvalidProofShape(msg)) => {
-            assert_eq!(msg, "Global lookups are inconsistent with lookups");
+            assert_eq!(msg, "instance metadata length mismatch");
         }
         Err(_) => panic!("Expected InvalidProofShape"),
         Ok(_) => panic!("Expected error due to inconsistent lookup shape"),
     }
-
-    // Second, only the verifier uses the fake lookup data.
-    batch_stark_proof.proof.global_lookup_data = fake_global_lookup_data;
-
-    let mut circuit_builder = setup_circuit_builder();
-    let (verifier_inputs, _all_challenges) = get_verifier_inputs_and_challenges(
-        &mut circuit_builder,
-        &config,
-        &params,
-        &mut batch_stark_proof,
-        common,
-        &pis,
-        Some(real_lookup_data.as_slice()),
-        &lookup_gadget,
-    );
-    verifier_inputs.unwrap();
 }
 
 #[test]
-#[should_panic(expected = "Expected cumulated value missing")]
 fn test_missing_global_lookup() {
     let TestCircuitProofData {
         mut batch_stark_proof,
@@ -515,15 +492,13 @@ fn test_missing_global_lookup() {
     let verifier_data = batch_stark_proof.self_describing_verifier_data();
     let common = &verifier_data.stark_common;
 
-    let real_lookup_data = batch_stark_proof.proof.global_lookup_data.clone();
-    let mut fake_global_lookup_data = real_lookup_data.clone();
-    assert!(!fake_global_lookup_data[0].is_empty());
-    fake_global_lookup_data[0].pop();
+    let mut fake_lookup_terminals = batch_stark_proof.proof.lookup_terminals.clone();
+    fake_lookup_terminals.pop();
 
     // Build the recursive verification circuit
     let mut circuit_builder = setup_circuit_builder();
 
-    // First, only challenges use the fake lookup data with a missing global lookup.
+    // Challenge generation rejects a terminal vector with a missing instance.
     let (_verifier_inputs, all_challenges) = get_verifier_inputs_and_challenges(
         &mut circuit_builder,
         &config,
@@ -531,34 +506,17 @@ fn test_missing_global_lookup() {
         &mut batch_stark_proof,
         common,
         &pis,
-        Some(&fake_global_lookup_data),
+        Some(&fake_lookup_terminals),
         &lookup_gadget,
     );
 
     match all_challenges {
         Err(GenerationError::InvalidProofShape(msg)) => {
-            assert_eq!(msg, "Global lookups are inconsistent with lookups");
+            assert_eq!(msg, "instance metadata length mismatch");
         }
         Err(_) => panic!("Expected InvalidProofShape"),
         Ok(_) => panic!("Expected error due to inconsistent lookup shape"),
     }
-
-    // Second, only the verifier uses the fake lookup data.
-    batch_stark_proof.proof.global_lookup_data = fake_global_lookup_data;
-
-    let mut circuit_builder = setup_circuit_builder();
-    let (verifier_inputs, _all_challenges) = get_verifier_inputs_and_challenges(
-        &mut circuit_builder,
-        &config,
-        &params,
-        &mut batch_stark_proof,
-        common,
-        &pis,
-        Some(real_lookup_data.as_slice()),
-        &lookup_gadget,
-    );
-
-    verifier_inputs.unwrap();
 }
 
 struct TestCircuitProofData {
@@ -703,7 +661,7 @@ fn get_verifier_inputs_and_challenges(
     batch_stark_proof: &mut BatchStarkProof<MyConfig>,
     common: &CommonData<MyConfig>,
     pis: &[Vec<F>],
-    optional_global_lookups: Option<&[Vec<LookupData<Challenge>>]>,
+    optional_lookup_terminals: Option<&[Option<LookupTerminal<Challenge>>]>,
     lookup_gadget: &LogUpGadget,
 ) -> ResultVerifierInputsAndChallenges {
     // Extract proof components
@@ -755,14 +713,14 @@ fn get_verifier_inputs_and_challenges(
     )
     .map(|(inputs, _mmcs_op_ids)| inputs);
 
-    // If provided, use overridden global lookups only for native challenge generation,
-    // then restore the proof's `global_lookup_data`. Callers rely on that metadata (e.g.
-    // lookup names) matching what `verify_p3_batch_proof_circuit` saw when building the circuit.
-    let all_challenges = match optional_global_lookups {
-        Some(global_lookups) => {
+    // If provided, use overridden lookup terminals only for native challenge generation,
+    // then restore the proof's terminal vector. This lets tests check challenge-time
+    // shape validation independently from circuit-target allocation.
+    let all_challenges = match optional_lookup_terminals {
+        Some(lookup_terminals) => {
             let saved = core::mem::replace(
-                &mut batch_stark_proof.proof.global_lookup_data,
-                global_lookups.to_vec(),
+                &mut batch_stark_proof.proof.lookup_terminals,
+                lookup_terminals.to_vec(),
             );
             let out = generate_batch_challenges(
                 &native_airs,
@@ -773,7 +731,7 @@ fn get_verifier_inputs_and_challenges(
                 common,
                 lookup_gadget,
             );
-            batch_stark_proof.proof.global_lookup_data = saved;
+            batch_stark_proof.proof.lookup_terminals = saved;
             out
         }
         None => generate_batch_challenges(

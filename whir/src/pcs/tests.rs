@@ -13,14 +13,20 @@ use p3_matrix::dense::RowMajorMatrix;
 use p3_merkle_tree::MerkleTreeMmcs;
 use p3_multilinear_util::point::Point;
 use p3_multilinear_util::poly::Poly;
+use p3_sumcheck::constraints::statement::{
+    EqStatement, LinearSigmaConstraint, LinearSigmaStatement, SelectStatement,
+};
+use p3_sumcheck::layout::{Layout, PrefixProver, SuffixProver, Table, Witness};
+use p3_sumcheck::test_util::{random_table_specs, table_specs_to_tables};
+use p3_sumcheck::{OpeningBatch, OpeningProtocol, TableShape, TableSpec};
 use p3_symmetric::{PaddingFreeSponge, TruncatedPermutation};
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 
-use crate::constraints::statement::{
-    EqStatement, LinearSigmaConstraint, LinearSigmaStatement, SelectStatement,
-};
+use crate::fiat_shamir::domain_separator::DomainSeparator;
+use crate::parameters::WhirConfig;
 use crate::parameters::{FoldingFactor, ProtocolParameters, SecurityAssumption, SumcheckStrategy};
+use crate::pcs::prover::WhirProver;
 use crate::pcs::verifier::errors::VerifierError;
 use crate::pcs::{
     WhirBatchedDeferredProverOracle, WhirBatchedDeferredVerifierOracle, WhirLinearSigmaError,
@@ -39,37 +45,54 @@ type PackedF = <F as Field>::Packing;
 type MyMmcs = MerkleTreeMmcs<PackedF, PackedF, MyHash, MyCompress, 2, 8>;
 
 type MyDft = Radix2DFTSmallBatch<F>;
-type TestWhirPcs = WhirPcs<EF, F, MyMmcs, MyChallenger, MyDft, 8>;
+type TestWhirPcs<L> = WhirProver<EF, F, MyDft, MyMmcs, MyChallenger, L>;
+type TestLegacyWhirPcs = WhirPcs<EF, F, MyMmcs, MyChallenger, MyDft, 8>;
 
-fn test_pcs(num_variables: usize) -> (TestWhirPcs, SmallRng) {
+pub(crate) fn challenger() -> MyChallenger {
+    let mut rng = SmallRng::seed_from_u64(1);
+    let perm = Perm::new_from_rng_128(&mut rng);
+    MyChallenger::new(perm)
+}
+
+fn default_round_log_inv_rates(num_variables: usize, folding_factor: &FoldingFactor) -> Vec<usize> {
+    let folding_schedule = folding_factor
+        .compute_folding_schedule(num_variables)
+        .expect("valid folding schedule");
+    let num_rounds = folding_schedule.len() - 1;
+    let mut rates = Vec::with_capacity(num_rounds);
+    let mut rate = 1;
+    for &folding in folding_schedule.iter().take(num_rounds) {
+        rate += folding - 1;
+        rates.push(rate);
+    }
+    rates
+}
+
+fn test_pcs(num_variables: usize) -> (TestLegacyWhirPcs, SmallRng) {
     let mut rng = SmallRng::seed_from_u64(1);
     let perm = Perm::new_from_rng_128(&mut rng);
     let merkle_hash = MyHash::new(perm.clone());
     let merkle_compress = MyCompress::new(perm);
     let mmcs = MyMmcs::new(merkle_hash, merkle_compress, 0);
+    let folding_factor = FoldingFactor::Constant(2);
     let params = ProtocolParameters {
         security_level: 32,
         pow_bits: 0,
-        rs_domain_initial_reduction_factor: 1,
-        folding_factor: FoldingFactor::Constant(2),
-        mmcs,
+        round_log_inv_rates: default_round_log_inv_rates(num_variables, &folding_factor),
+        folding_factor,
         soundness_type: SecurityAssumption::CapacityBound,
         starting_log_inv_rate: 1,
     };
     (
-        TestWhirPcs::new(
+        WhirPcs::new(
             num_variables,
             params,
             MyDft::default(),
             SumcheckStrategy::Classic,
+            mmcs,
         ),
         rng,
     )
-}
-
-fn challenger() -> MyChallenger {
-    let mut rng = SmallRng::seed_from_u64(1);
-    MyChallenger::new(Perm::new_from_rng_128(&mut rng))
 }
 
 fn linear_eval_statement(poly: &Poly<F>, point: Point<EF>) -> LinearSigmaStatement<EF> {
@@ -90,22 +113,38 @@ fn linear_eval_statement(poly: &Poly<F>, point: Point<EF>) -> LinearSigmaStateme
 /// 4. Produce an opening proof via multi-round sumcheck + STIR queries.
 /// 5. Verify the proof against the commitment and claimed evaluations.
 #[allow(clippy::too_many_arguments)]
-fn run_whir_pcs_lifecycle(
-    num_variables: usize,
+fn run_whir_pcs<L: Layout<F, EF>>(
+    specs: &[TableSpec],
     folding_factor: FoldingFactor,
-    num_points: usize,
     soundness_type: SecurityAssumption,
     pow_bits: usize,
-    rs_domain_initial_reduction_factor: usize,
-    sumcheck_strategy: SumcheckStrategy,
 ) {
-    // Total number of evaluations on the Boolean hypercube: 2^m.
-    let num_evaluations = 1 << num_variables;
+    let folding = folding_factor.at_round(0);
+    let tables = table_specs_to_tables(specs);
+    let witness = L::new_witness(tables, folding);
+    let protocol = OpeningProtocol::new(specs.to_vec()).pad_to_min_num_variables(folding);
+    assert_eq!(witness.table_shapes(), protocol.table_shapes());
 
-    // Deterministic RNG for reproducible tests.
-    let mut rng = SmallRng::seed_from_u64(1);
+    run_whir_pcs_lifecycle_with_witness::<L>(
+        witness,
+        protocol,
+        folding_factor,
+        soundness_type,
+        pow_bits,
+    );
+}
 
+#[allow(clippy::too_many_arguments)]
+fn run_whir_pcs_lifecycle_with_witness<L: Layout<F, EF>>(
+    witness: Witness<F>,
+    protocol: OpeningProtocol,
+    folding_factor: FoldingFactor,
+    soundness_type: SecurityAssumption,
+    pow_bits: usize,
+) {
     // Build Poseidon2-based hash and compression for the Merkle tree.
+    let num_variables = witness.num_variables();
+    let mut rng = SmallRng::seed_from_u64(1);
     let perm = Perm::new_from_rng_128(&mut rng);
     let merkle_hash = MyHash::new(perm.clone());
     let merkle_compress = MyCompress::new(perm);
@@ -113,61 +152,156 @@ fn run_whir_pcs_lifecycle(
 
     // Assemble the protocol parameters.
     // Security level 32 keeps the test fast; production would use 100-128.
-    let whir_params = ProtocolParameters {
+    let params = ProtocolParameters {
         security_level: 32,
         pow_bits,
-        rs_domain_initial_reduction_factor,
+        round_log_inv_rates: default_round_log_inv_rates(num_variables, &folding_factor),
         folding_factor,
-        mmcs,
         soundness_type,
         starting_log_inv_rate: 1,
     };
 
     // Instantiate the PCS through the trait.
     let dft = MyDft::default();
-    let pcs = TestWhirPcs::new(num_variables, whir_params, dft, sumcheck_strategy);
+    let config = WhirConfig::new(num_variables, params).unwrap();
+    let pcs = TestWhirPcs::<L>::new(config, dft, mmcs);
 
-    // Generate a random multilinear polynomial as a flat evaluation vector.
-    let evaluations: Vec<F> = (0..num_evaluations).map(|_| rng.random()).collect();
-    // Wrap as a single-column matrix (one polynomial).
-    let eval_matrix = RowMajorMatrix::new(evaluations, 1);
+    // Prover
+    let (commitment, proof) = {
+        let mut challenger = challenger();
+        let mut domain_separator = DomainSeparator::new(vec![]);
+        pcs.add_domain_separator::<8>(&mut domain_separator);
+        domain_separator.observe_domain_separator(&mut challenger);
 
-    // Sample random extension-field points where we claim to know f(z_i).
-    // Each point is expanded from a single univariate seed into m coordinates
-    // via pow(z, m) = (z^{2^0}, ..., z^{2^{m-1}}).
-    let opening_points: Vec<Point<EF>> = (0..num_points)
-        .map(|_| Point::expand_from_univariate(rng.random(), num_variables))
-        .collect();
+        let (commitment, prover_data) =
+            <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::commit(
+                &pcs,
+                witness,
+                &mut challenger,
+            );
+        let proof = <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::open(
+            &pcs,
+            prover_data,
+            protocol.clone(),
+            &mut challenger,
+        );
+        (commitment, proof)
+    };
 
-    // Prover side: fresh challenger seeded identically to the verifier's.
-    let mut rng2 = SmallRng::seed_from_u64(1);
-    let mut prover_challenger = MyChallenger::new(Perm::new_from_rng_128(&mut rng2));
+    // Verifier
+    {
+        let mut challenger = challenger();
+        let mut domain_separator = DomainSeparator::new(vec![]);
+        pcs.add_domain_separator::<8>(&mut domain_separator);
+        domain_separator.observe_domain_separator(&mut challenger);
 
-    // Phase 1: commit to the polynomial and register opening points.
-    // Internally this runs DFT encoding, Merkle commitment, and OOD sampling.
-    let (commitment, prover_data) = pcs.commit(
-        eval_matrix,
-        core::slice::from_ref(&opening_points),
-        &mut prover_challenger,
-    );
-
-    // Phase 2: produce the opening proof.
-    // Internally this runs M rounds of sumcheck + STIR queries + PoW grinding.
-    let (opened_values, proof) = pcs.open(prover_data, &mut prover_challenger);
-
-    // Package the claimed evaluations as (point, value) pairs for the verifier.
-    let claims: Vec<(Point<EF>, EF)> = opening_points
-        .into_iter()
-        .zip(opened_values[0].iter().copied())
-        .collect();
-
-    // Verifier side: independent challenger with the same seed.
-    let mut rng3 = SmallRng::seed_from_u64(1);
-    let mut verifier_challenger = MyChallenger::new(Perm::new_from_rng_128(&mut rng3));
-
-    // Phase 3: verify the proof against the commitment and claims.
-    pcs.verify(&commitment, &[claims], &proof, &mut verifier_challenger)
+        <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::verify(
+            &pcs,
+            &commitment,
+            &proof,
+            &mut challenger,
+            protocol,
+        )
         .expect("verification failed");
+    }
+}
+
+/// Smoke matrix covering each WHIR parameter axis at least once.
+///
+/// The full randomized sweep lives in [`test_whir_end_to_end_exhaustive`] and
+/// runs from the Heavy CI workflow.
+#[test]
+fn test_whir_end_to_end() {
+    let table_spec_sets = [
+        vec![
+            TableSpec::new(
+                TableShape::new(12, 3),
+                vec![
+                    OpeningBatch::new(vec![0, 1, 2], Default::default()),
+                    OpeningBatch::new(vec![0, 2], Default::default()),
+                    OpeningBatch::new(vec![1], Default::default()),
+                ],
+            ),
+            TableSpec::new(
+                TableShape::new(10, 2),
+                vec![
+                    OpeningBatch::new(vec![0, 1], Default::default()),
+                    OpeningBatch::new(vec![1], Default::default()),
+                ],
+            ),
+        ],
+        vec![TableSpec::new(
+            TableShape::new(14, 4),
+            vec![
+                OpeningBatch::new(vec![0, 1, 2, 3], Default::default()),
+                OpeningBatch::new(vec![0, 3], Default::default()),
+            ],
+        )],
+    ];
+
+    let smoke_cases = [
+        (
+            FoldingFactor::Constant(1),
+            SecurityAssumption::JohnsonBound,
+            0,
+        ),
+        (
+            FoldingFactor::Constant(2),
+            SecurityAssumption::CapacityBound,
+            5,
+        ),
+        (
+            FoldingFactor::Constant(3),
+            SecurityAssumption::UniqueDecoding,
+            10,
+        ),
+        (
+            FoldingFactor::Constant(4),
+            SecurityAssumption::JohnsonBound,
+            5,
+        ),
+        (
+            FoldingFactor::ConstantFromSecondRound(2, 1),
+            SecurityAssumption::CapacityBound,
+            10,
+        ),
+        (
+            FoldingFactor::ConstantFromSecondRound(3, 1),
+            SecurityAssumption::UniqueDecoding,
+            0,
+        ),
+        (
+            FoldingFactor::ConstantFromSecondRound(3, 2),
+            SecurityAssumption::JohnsonBound,
+            10,
+        ),
+        (
+            FoldingFactor::ConstantFromSecondRound(5, 2),
+            SecurityAssumption::CapacityBound,
+            5,
+        ),
+        (
+            FoldingFactor::Constant(2),
+            SecurityAssumption::UniqueDecoding,
+            0,
+        ),
+        (
+            FoldingFactor::ConstantFromSecondRound(5, 2),
+            SecurityAssumption::JohnsonBound,
+            10,
+        ),
+    ];
+
+    for (i, (folding_factor, soundness_type, pow_bits)) in smoke_cases.into_iter().enumerate() {
+        let specs = &table_spec_sets[i % table_spec_sets.len()];
+        run_whir_pcs::<PrefixProver<F, EF>>(
+            specs,
+            folding_factor.clone(),
+            soundness_type,
+            pow_bits,
+        );
+        run_whir_pcs::<SuffixProver<F, EF>>(specs, folding_factor, soundness_type, pow_bits);
+    }
 }
 
 #[test]
@@ -233,35 +367,6 @@ fn test_whir_encoded_base_deferred_end_to_end() {
 }
 
 #[test]
-fn test_whir_deferred_rejects_missing_initial_commitment_without_panic() {
-    let num_variables = 4;
-    let (pcs, mut rng) = test_pcs(num_variables);
-    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
-    let poly = Poly::new(evaluations.clone());
-    let point = Point::expand_from_univariate(rng.random(), num_variables);
-    let value = poly.eval_base(&point);
-
-    let mut prover_challenger = challenger();
-    let (commitment, prover_data) =
-        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
-    let (opened_values, mut proof) =
-        pcs.open_deferred(prover_data, &[vec![point.clone()]], &mut prover_challenger);
-    assert_eq!(opened_values[0][0], value);
-    proof.initial_commitment = None;
-
-    let mut verifier_challenger = challenger();
-    let err = pcs
-        .verify_deferred(
-            &commitment,
-            &[vec![(point, value)]],
-            &proof,
-            &mut verifier_challenger,
-        )
-        .expect_err("missing initial commitment must be rejected");
-    assert!(matches!(err, VerifierError::MalformedProof { .. }));
-}
-
-#[test]
 fn test_whir_deferred_rejects_missing_final_polynomial_without_panic() {
     let num_variables = 4;
     let (pcs, mut rng) = test_pcs(num_variables);
@@ -287,7 +392,7 @@ fn test_whir_deferred_rejects_missing_final_polynomial_without_panic() {
             &mut verifier_challenger,
         )
         .expect_err("missing final polynomial must be rejected");
-    assert!(matches!(err, VerifierError::MalformedProof { .. }));
+    assert!(matches!(err, VerifierError::MissingFinalPoly));
 }
 
 #[test]
@@ -539,6 +644,216 @@ fn test_whir_batched_deferred_with_initial_select_end_to_end() {
     .expect_err("wrong select constraint must fail");
 }
 
+/// Honest base-field deferred proof carrying `claims` openings.
+fn base_deferred_two_claims() -> (
+    TestLegacyWhirPcs,
+    <MyMmcs as p3_commit::Mmcs<F>>::Commitment,
+    crate::pcs::proof::WhirProof<F, EF, MyMmcs>,
+    Vec<(Point<EF>, EF)>,
+) {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let points: Vec<Point<EF>> = (0..2)
+        .map(|_| Point::expand_from_univariate(rng.random(), num_variables))
+        .collect();
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (opened, proof) = pcs.open_deferred(prover_data, &[points.clone()], &mut prover_challenger);
+    let claims: Vec<(Point<EF>, EF)> = points.into_iter().zip(opened[0].iter().copied()).collect();
+    assert_eq!(poly.eval_base(&claims[0].0), claims[0].1);
+    (pcs, commitment, proof, claims)
+}
+
+#[test]
+fn test_whir_deferred_rejects_changed_opening_value() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let point = Point::expand_from_univariate(rng.random(), num_variables);
+    let value = poly.eval_base(&point);
+
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (_, proof) = pcs.open_deferred(prover_data, &[vec![point.clone()]], &mut prover_challenger);
+
+    let mut ok = challenger();
+    pcs.verify_deferred(
+        &commitment,
+        &[vec![(point.clone(), value)]],
+        &proof,
+        &mut ok,
+    )
+    .expect("honest base deferred verification");
+
+    let mut bad = challenger();
+    pcs.verify_deferred(
+        &commitment,
+        &[vec![(point, value + EF::ONE)]],
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed opening value must be rejected");
+}
+
+#[test]
+fn test_whir_extension_deferred_rejects_changed_opening_value() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<EF> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let point = Point::expand_from_univariate(rng.random(), num_variables);
+    let value = poly.eval_ext::<F>(&point);
+
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_extension_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (_, proof) =
+        pcs.open_extension_deferred(prover_data, &[vec![point.clone()]], &mut prover_challenger);
+
+    let mut bad = challenger();
+    pcs.verify_extension_deferred(
+        &commitment,
+        &[vec![(point.clone(), value + EF::ONE)]],
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed extension opening value must be rejected");
+
+    // The same proof verifies when every claim is honest, through the
+    // after-commitment entry point as well.
+    let mut ok = challenger();
+    let parsed = pcs
+        .parse_initial_commitment(&commitment, &proof, &mut ok)
+        .expect("commitment replay");
+    pcs.verify_deferred_after_commitment(&parsed, &[vec![(point.clone(), value)]], &proof, &mut ok)
+        .expect("honest extension deferred verification");
+
+    let mut bad = challenger();
+    let parsed = pcs
+        .parse_initial_commitment(&commitment, &proof, &mut bad)
+        .expect("commitment replay");
+    pcs.verify_deferred_after_commitment(
+        &parsed,
+        &[vec![(point, value + EF::ONE)]],
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed value must be rejected after commitment");
+}
+
+#[test]
+fn test_whir_deferred_two_claims_reject_changed_second_value() {
+    let (pcs, commitment, proof, claims) = base_deferred_two_claims();
+
+    let mut ok = challenger();
+    pcs.verify_deferred(&commitment, &[claims.clone()], &proof, &mut ok)
+        .expect("honest two-claim verification");
+
+    let mut changed = claims.clone();
+    changed[1].1 += EF::ONE;
+    let mut bad = challenger();
+    pcs.verify_deferred(&commitment, &[changed], &proof, &mut bad)
+        .expect_err("changing only the second claim value must be rejected");
+
+    let mut changed = claims.clone();
+    changed[0].1 += EF::ONE;
+    let mut bad = challenger();
+    pcs.verify_deferred(&commitment, &[changed], &proof, &mut bad)
+        .expect_err("changing only the first claim value must be rejected");
+
+    let mut swapped = claims;
+    swapped.swap(0, 1);
+    let mut bad = challenger();
+    pcs.verify_deferred(&commitment, &[swapped], &proof, &mut bad)
+        .expect_err("reordering claims must be rejected");
+}
+
+#[test]
+fn test_whir_extension_deferred_two_claims_reject_changed_second_value() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<EF> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let points: Vec<Point<EF>> = (0..2)
+        .map(|_| Point::expand_from_univariate(rng.random(), num_variables))
+        .collect();
+
+    let mut prover_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_extension_deferred(RowMajorMatrix::new(evaluations, 1), &mut prover_challenger);
+    let (opened, proof) =
+        pcs.open_extension_deferred(prover_data, &[points.clone()], &mut prover_challenger);
+    let claims: Vec<(Point<EF>, EF)> = points.into_iter().zip(opened[0].iter().copied()).collect();
+
+    let mut ok = challenger();
+    pcs.verify_extension_deferred(&commitment, &[claims.clone()], &proof, &mut ok)
+        .expect("honest two-claim extension verification");
+
+    let mut changed = claims;
+    changed[1].1 += EF::ONE;
+    let mut bad = challenger();
+    pcs.verify_extension_deferred(&commitment, &[changed], &proof, &mut bad)
+        .expect_err("changing only the second claim value must be rejected");
+}
+
+#[test]
+fn test_whir_batched_deferred_rejects_changed_opening_value_and_empty_oracles() {
+    let num_variables = 4;
+    let (pcs, mut rng) = test_pcs(num_variables);
+    let evaluations: Vec<F> = (0..(1 << num_variables)).map(|_| rng.random()).collect();
+    let poly = Poly::new(evaluations.clone());
+    let point = Point::expand_from_univariate(rng.random(), num_variables);
+    let value = poly.eval_base(&point);
+
+    let mut commit_challenger = challenger();
+    let (commitment, prover_data) =
+        pcs.commit_deferred(RowMajorMatrix::new(evaluations, 1), &mut commit_challenger);
+    let mut prover_challenger = challenger();
+    let proof = pcs
+        .open_grouped_batched_deferred(
+            vec![WhirBatchedDeferredProverOracle::Base {
+                coeff: EF::ONE,
+                data: prover_data,
+            }],
+            point.clone(),
+            value,
+            &mut prover_challenger,
+        )
+        .expect("batched proof");
+
+    let oracle = WhirBatchedDeferredVerifierOracle::Base {
+        coeff: EF::ONE,
+        commitment,
+    };
+    let mut ok = challenger();
+    pcs.verify_batched_deferred(
+        core::slice::from_ref(&oracle),
+        point.clone(),
+        value,
+        &proof,
+        &mut ok,
+    )
+    .expect("honest batched verification");
+
+    let mut bad = challenger();
+    pcs.verify_batched_deferred(
+        core::slice::from_ref(&oracle),
+        point.clone(),
+        value + EF::ONE,
+        &proof,
+        &mut bad,
+    )
+    .expect_err("a changed batched opening value must be rejected");
+
+    let mut empty = challenger();
+    pcs.verify_batched_deferred(&[], point, value, &proof, &mut empty)
+        .expect_err("an empty oracle list must be an error, not a panic");
+}
+
 #[test]
 fn test_whir_linear_sigma_rejects_tampered_reduction() {
     let num_variables = 4;
@@ -596,15 +911,126 @@ fn test_whir_linear_sigma_rejects_wrong_commitment() {
             0,
         )
         .expect_err("wrong commitment must fail");
-    assert!(matches!(err, WhirLinearSigmaError::Pcs(_)));
+    assert!(matches!(
+        err,
+        WhirLinearSigmaError::Pcs(_) | WhirLinearSigmaError::Reduction(_)
+    ));
 }
 
 #[test]
-fn test_whir_end_to_end() {
-    // Sweep all meaningful parameter combinations.
-    //
-    // The folding factor k controls how many variables are eliminated per round.
-    // WHIR supports constant k or a different k for the first round.
+fn test_whir_end_to_end_partial_final_fold() {
+    // Regression for Constant(8) on 15 variables:
+    // the concrete folding schedule is [8, 7], so prover, verifier, and
+    // transcript shape must all use the smaller final pre-direct fold.
+    let specs = vec![TableSpec::new(
+        TableShape::new(15, 2),
+        vec![
+            OpeningBatch::new(vec![0], Vec::new()),
+            OpeningBatch::new(vec![1], Vec::new()),
+        ],
+    )];
+
+    run_whir_pcs::<PrefixProver<F, EF>>(
+        &specs,
+        FoldingFactor::Constant(8),
+        SecurityAssumption::UniqueDecoding,
+        0,
+    );
+    run_whir_pcs::<SuffixProver<F, EF>>(
+        &specs,
+        FoldingFactor::Constant(8),
+        SecurityAssumption::UniqueDecoding,
+        0,
+    );
+}
+
+#[test]
+fn test_whir_end_to_end_mixed_current_next_openings() {
+    fn run<L: Layout<F, EF>>() {
+        const NUM_VARIABLES: usize = 12;
+        const FOLDING: usize = 3;
+
+        let mut rng = SmallRng::seed_from_u64(42);
+        let table = Table::new(vec![
+            Poly::<F>::rand(&mut rng, NUM_VARIABLES),
+            Poly::<F>::rand(&mut rng, NUM_VARIABLES),
+        ]);
+        let witness = L::new_witness(vec![table], FOLDING);
+        let protocol = OpeningProtocol::new(vec![TableSpec::new(
+            TableShape::new(NUM_VARIABLES, 2),
+            vec![OpeningBatch::new(vec![0], vec![1])],
+        )]);
+        assert_eq!(witness.table_shapes(), protocol.table_shapes());
+
+        let folding_factor = FoldingFactor::Constant(FOLDING);
+        let num_variables = witness.num_variables();
+        let params = ProtocolParameters {
+            security_level: 32,
+            pow_bits: 0,
+            round_log_inv_rates: default_round_log_inv_rates(num_variables, &folding_factor),
+            folding_factor,
+            soundness_type: SecurityAssumption::JohnsonBound,
+            starting_log_inv_rate: 1,
+        };
+
+        let mut rng = SmallRng::seed_from_u64(1);
+        let perm = Perm::new_from_rng_128(&mut rng);
+        let merkle_hash = MyHash::new(perm.clone());
+        let merkle_compress = MyCompress::new(perm);
+        let mmcs = MyMmcs::new(merkle_hash, merkle_compress, 0);
+        let dft = MyDft::default();
+        let config = WhirConfig::new(num_variables, params).expect("valid WHIR config");
+        let pcs = TestWhirPcs::<L>::new(config, dft, mmcs);
+
+        let (commitment, proof) = {
+            let mut challenger = challenger();
+            let mut domain_separator = DomainSeparator::new(vec![]);
+            pcs.add_domain_separator::<8>(&mut domain_separator);
+            domain_separator.observe_domain_separator(&mut challenger);
+
+            let (commitment, prover_data) =
+                <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::commit(
+                    &pcs,
+                    witness,
+                    &mut challenger,
+                );
+            let proof = <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::open(
+                &pcs,
+                prover_data,
+                protocol.clone(),
+                &mut challenger,
+            );
+            (commitment, proof)
+        };
+
+        assert_eq!(proof.evals.len(), 1);
+        assert_eq!(proof.evals[0].len(), 2);
+        assert_eq!(proof.evals[0].current().len(), 1);
+        assert_eq!(proof.evals[0].next().len(), 1);
+
+        let mut challenger = challenger();
+        let mut domain_separator = DomainSeparator::new(vec![]);
+        pcs.add_domain_separator::<8>(&mut domain_separator);
+        domain_separator.observe_domain_separator(&mut challenger);
+
+        <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::verify(
+            &pcs,
+            &commitment,
+            &proof,
+            &mut challenger,
+            protocol,
+        )
+        .expect("verification failed");
+    }
+
+    run::<PrefixProver<F, EF>>();
+    run::<SuffixProver<F, EF>>();
+}
+
+#[test]
+#[ignore = "exhaustive WHIR configuration sweep; run from heavy CI"]
+fn test_whir_end_to_end_exhaustive() {
+    const N: usize = 5;
     let folding_factors = [
         FoldingFactor::Constant(1),
         FoldingFactor::Constant(2),
@@ -615,75 +1041,495 @@ fn test_whir_end_to_end() {
         FoldingFactor::ConstantFromSecondRound(3, 2),
         FoldingFactor::ConstantFromSecondRound(5, 2),
     ];
-
-    // Three soundness regimes with different proximity parameters:
-    //   - Unique decoding: delta = (1-rho)/2
-    //   - Johnson bound:   delta = 1 - sqrt(rho) - eta
-    //   - Capacity bound:  delta = 1 - rho - eta  (conjectured)
     let soundness_type = [
         SecurityAssumption::JohnsonBound,
         SecurityAssumption::CapacityBound,
         SecurityAssumption::UniqueDecoding,
     ];
-
-    // Number of evaluation claims to prove (0 = proximity test only).
-    let num_points = [0, 1, 2];
-
-    // Proof-of-work difficulty: prevents query manipulation (Section 6.2).
     let pow_bits = [0, 5, 10];
+    let mut rng = SmallRng::seed_from_u64(7);
 
-    // Initial domain reduction before the first folding round.
-    let rs_domain_initial_reduction_factors = 1..=3;
-
-    for rs_domain_initial_reduction_factor in rs_domain_initial_reduction_factors {
-        for folding_factor in folding_factors {
-            // Skip configurations where the first-round folding is smaller
-            // than the initial domain reduction (would produce an empty domain).
-            if folding_factor.at_round(0) < rs_domain_initial_reduction_factor {
-                continue;
-            }
-            // Test polynomial sizes from k to 3k variables, where k is
-            // the first-round folding factor. This covers 1-round, 2-round,
-            // and 3-round protocol executions.
-            let num_variables = folding_factor.at_round(0)..=3 * folding_factor.at_round(0);
-            for num_variable in num_variables {
-                for num_points in num_points {
-                    for soundness_type in soundness_type {
-                        for pow_bits in pow_bits {
-                            // Test both sumcheck strategies: classic constraint
-                            // batching and split-value optimization.
-                            run_whir_pcs_lifecycle(
-                                num_variable,
-                                folding_factor,
-                                num_points,
-                                soundness_type,
-                                pow_bits,
-                                rs_domain_initial_reduction_factor,
-                                SumcheckStrategy::Svo,
-                            );
-                            run_whir_pcs_lifecycle(
-                                num_variable,
-                                folding_factor,
-                                num_points,
-                                soundness_type,
-                                pow_bits,
-                                rs_domain_initial_reduction_factor,
-                                SumcheckStrategy::Classic,
-                            );
-                        }
-                    }
+    for folding_factor in folding_factors {
+        for soundness_type in soundness_type {
+            for pow_bits in pow_bits {
+                for _ in 0..N {
+                    let specs = random_table_specs(&mut rng, folding_factor.at_round(0));
+                    run_whir_pcs::<PrefixProver<F, EF>>(
+                        &specs,
+                        folding_factor.clone(),
+                        soundness_type,
+                        pow_bits,
+                    );
+                    run_whir_pcs::<SuffixProver<F, EF>>(
+                        &specs,
+                        folding_factor.clone(),
+                        soundness_type,
+                        pow_bits,
+                    );
                 }
             }
         }
     }
 }
 
-#[cfg(test)]
+mod error_variant_tests {
+    //! Lock the precise error variant emitted on each opening-shape mismatch.
+    use alloc::vec;
+
+    use p3_commit::MultilinearPcs;
+    use p3_multilinear_util::poly::Poly;
+    use p3_sumcheck::layout::{Layout, SuffixProver, Table};
+    use p3_sumcheck::{OpeningBatch, OpeningProtocol, SumcheckError, TableShape, TableSpec};
+    use rand::SeedableRng;
+    use rand::rngs::SmallRng;
+
+    use super::{
+        EF, F, MyChallenger, MyCompress, MyDft, MyHash, MyMmcs, Perm, TestWhirPcs, challenger,
+    };
+    use crate::fiat_shamir::domain_separator::DomainSeparator;
+    use crate::parameters::{FoldingFactor, ProtocolParameters, SecurityAssumption, WhirConfig};
+    use crate::pcs::proof::PcsProof;
+    use crate::pcs::verifier::errors::VerifierError;
+
+    /// Suffix-mode prover used for every shape-mismatch scenario.
+    type L = SuffixProver<F, EF>;
+
+    /// Stacked-polynomial arity: large enough for one intermediate STIR round.
+    const NUM_VARIABLES: usize = 12;
+    /// Variables eliminated per WHIR fold.
+    const FOLDING: usize = 4;
+
+    /// Builds a working PCS plus an honest commitment and proof for two batches.
+    ///
+    /// # Layout
+    ///
+    /// - Single table of arity 12 with two columns.
+    /// - Two opening batches: first opens both columns; second opens column 0.
+    ///
+    /// Yields `protocol.num_openings() == 2` and the inner batch sizes
+    /// `(2, 1)`. Both axes can be tampered independently.
+    #[allow(clippy::type_complexity)]
+    fn commit_and_open() -> (
+        TestWhirPcs<L>,
+        <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::Commitment,
+        PcsProof<F, EF, MyMmcs>,
+        OpeningProtocol,
+    ) {
+        // Random table of two columns; deterministic seed for reproducibility.
+        let mut rng = SmallRng::seed_from_u64(1);
+        let table = Table::new(vec![
+            Poly::<F>::rand(&mut rng, NUM_VARIABLES),
+            Poly::<F>::rand(&mut rng, NUM_VARIABLES),
+        ]);
+        let witness = L::new_witness(vec![table], FOLDING);
+        // Two opening batches: (cols [0, 1]) and (col [0]).
+        let protocol = OpeningProtocol::new(vec![TableSpec::new(
+            TableShape::new(NUM_VARIABLES, 2),
+            vec![
+                OpeningBatch::new(vec![0, 1], vec![]),
+                OpeningBatch::new(vec![0], vec![]),
+            ],
+        )]);
+
+        // Same Poseidon2 seed as elsewhere for byte-for-byte reproducibility.
+        let perm = Perm::new_from_rng_128(&mut SmallRng::seed_from_u64(1));
+        let merkle_hash = MyHash::new(perm.clone());
+        let merkle_compress = MyCompress::new(perm);
+        let mmcs = MyMmcs::new(merkle_hash, merkle_compress, 0);
+
+        let params = ProtocolParameters {
+            security_level: 32,
+            pow_bits: 0,
+            round_log_inv_rates: vec![4],
+            folding_factor: FoldingFactor::Constant(FOLDING),
+            soundness_type: SecurityAssumption::CapacityBound,
+            starting_log_inv_rate: 1,
+        };
+        let pcs = TestWhirPcs::<L>::new(
+            WhirConfig::new(witness.num_variables(), params).unwrap(),
+            MyDft::default(),
+            mmcs,
+        );
+
+        let mut prover_challenger = challenger();
+        let mut domain_separator = DomainSeparator::new(vec![]);
+        pcs.add_domain_separator::<8>(&mut domain_separator);
+        domain_separator.observe_domain_separator(&mut prover_challenger);
+
+        let (commitment, prover_data) =
+            <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::commit(
+                &pcs,
+                witness,
+                &mut prover_challenger,
+            );
+        let proof = <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::open(
+            &pcs,
+            prover_data,
+            protocol.clone(),
+            &mut prover_challenger,
+        );
+
+        (pcs, commitment, proof, protocol)
+    }
+
+    /// Replays the verifier on a (possibly tampered) proof and returns the result.
+    fn verify(
+        pcs: &TestWhirPcs<L>,
+        commitment: &<TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::Commitment,
+        proof: &PcsProof<F, EF, MyMmcs>,
+        protocol: OpeningProtocol,
+    ) -> Result<(), VerifierError> {
+        // Verifier needs the same transcript prefix the prover absorbed.
+        let mut verifier_challenger = challenger();
+        let mut domain_separator = DomainSeparator::new(vec![]);
+        pcs.add_domain_separator::<8>(&mut domain_separator);
+        domain_separator.observe_domain_separator(&mut verifier_challenger);
+
+        <TestWhirPcs<L> as MultilinearPcs<EF, MyChallenger>>::verify(
+            pcs,
+            commitment,
+            proof,
+            &mut verifier_challenger,
+            protocol,
+        )
+    }
+
+    #[test]
+    fn rejects_with_batch_count_mismatch_when_a_batch_is_missing() {
+        // Domain note: protocol.num_openings() must equal proof.evals.len().
+        // The adapter checks this before any sumcheck or Merkle work, so the
+        // failure mode is structural — the variant carries the two integers
+        // verbatim.
+        //
+        // Fixture state: protocol declares 2 batches; honest proof has 2.
+        //
+        // Mutation: drop the trailing batch from the proof.
+        //
+        //     protocol batches:  2
+        //     proof.evals:       2  ->  1
+        //     -> expected = 2, actual = 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        assert_eq!(proof.evals.len(), 2);
+        proof.evals.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::OpeningBatchCountMismatch { expected, actual } => {
+                assert_eq!(expected, 2);
+                assert_eq!(actual, 1);
+            }
+            other => panic!("expected OpeningBatchCountMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_batch_size_mismatch_when_an_eval_is_dropped() {
+        // Domain note: every batch i must carry exactly batch[i].len()
+        // evaluations. The check runs per batch in protocol order, so the
+        // first offender wins.
+        //
+        // Fixture state: batch 0 opens current columns [0, 1] -> 2 evaluations expected.
+        //
+        // Mutation: drop one evaluation from batch 0.
+        //
+        //     protocol batch 0 current:  [0, 1]   (len 2)
+        //     proof.evals[0]:            [v0, v1] -> [v0]
+        //     -> table_idx = 0, expected = 2, actual = 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        assert_eq!(proof.evals[0].len(), 2);
+        proof.evals[0] = OpeningBatch::new(vec![proof.evals[0].current()[0]], vec![]);
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::OpeningBatchSizeMismatch {
+                table_idx,
+                expected,
+                actual,
+            } => {
+                assert_eq!(table_idx, 0);
+                assert_eq!(expected, 2);
+                assert_eq!(actual, 1);
+            }
+            other => panic!("expected OpeningBatchSizeMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_round_count_mismatch_when_a_round_is_dropped() {
+        // Invariant: round count is fixed by the protocol config.
+        //
+        // Fixture state: N honest rounds → expected = N.
+        //
+        // Mutation: drop the trailing round.
+        //
+        //     proof.whir.rounds:  [r_0, r_1, ..., r_{N-1}]  ->  [r_0, ..., r_{N-2}]
+        //     expected:           N
+        //     actual:             N - 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        assert!(
+            !proof.whir.rounds.is_empty(),
+            "fixture should produce at least one WHIR round"
+        );
+        let expected = proof.whir.rounds.len();
+        proof.whir.rounds.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::RoundCountMismatch {
+                expected: e,
+                actual: a,
+            } => {
+                assert_eq!(e, expected);
+                assert_eq!(a, expected - 1);
+            }
+            other => panic!("expected RoundCountMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_missing_round_commitment_when_a_root_is_cleared() {
+        // Invariant: every round must expose a Merkle root.
+        //
+        // Fixture state: round 0 carries Some(root).
+        //
+        // Mutation: clear the slot.
+        //
+        //     proof.whir.rounds[0].commitment:  Some(root)  ->  None
+        //     -> error identifies round = 0
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        assert!(
+            !proof.whir.rounds.is_empty(),
+            "fixture should produce at least one WHIR round"
+        );
+        proof.whir.rounds[0].commitment = None;
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::MissingRoundCommitment { round } => {
+                assert_eq!(round, 0);
+            }
+            other => panic!("expected MissingRoundCommitment, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_missing_final_poly_when_cleared() {
+        // Invariant: the tail polynomial is required for the final identity check.
+        //
+        // Fixture state: final_poly = Some(tail).
+        //
+        // Mutation: clear the slot.
+        //
+        //     proof.whir.final_poly:  Some(tail)  ->  None
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        proof.whir.final_poly = None;
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        assert!(
+            matches!(err, VerifierError::MissingFinalPoly),
+            "expected MissingFinalPoly, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_with_final_poly_length_mismatch_when_tail_has_extra_evals() {
+        // Invariant: the final polynomial must have exactly the verifier-expected
+        // number of evaluations before it is absorbed into the transcript.
+        //
+        // Mutation: duplicate the honest tail, preserving Poly's power-of-two
+        // shape but changing the WHIR-level final length.
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        let final_poly = proof
+            .whir
+            .final_poly
+            .as_ref()
+            .expect("honest fixture should contain final_poly");
+        let expected = final_poly.num_evals();
+        let mut evals = final_poly.as_slice().to_vec();
+        let duplicate = evals.clone();
+        evals.extend_from_slice(&duplicate);
+        proof.whir.final_poly = Some(Poly::new(evals));
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::FinalPolyLengthMismatch {
+                expected: e,
+                actual,
+            } => {
+                assert_eq!(e, expected);
+                assert_eq!(actual, expected * 2);
+            }
+            other => panic!("expected FinalPolyLengthMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_round_ood_answer_count_mismatch_when_answer_is_dropped() {
+        // Invariant: each round carries exactly the verifier-expected OOD answers.
+        //
+        // Fixture state: round 0 has N OOD answers.
+        //
+        // Mutation: drop one answer.
+        //
+        //     proof.whir.rounds[0].ood_answers:  N  ->  N - 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        let expected = proof.whir.rounds[0].ood_answers.len();
+        assert!(
+            expected > 0,
+            "fixture should produce at least one round-0 OOD answer"
+        );
+        proof.whir.rounds[0].ood_answers.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::RoundOodAnswerCountMismatch {
+                round,
+                expected: e,
+                actual: a,
+            } => {
+                assert_eq!(round, 0);
+                assert_eq!(e, expected);
+                assert_eq!(a, expected - 1);
+            }
+            other => panic!("expected RoundOodAnswerCountMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_stir_query_count_mismatch_when_intermediate_query_is_dropped() {
+        // Invariant: queries.len() == verifier-sampled indices for the round.
+        //
+        // Mutation: drop the trailing query from round 0.
+        //
+        //     proof.whir.rounds[0].queries:  n  ->  n - 1
+        //     -> round_index = 0, expected = n, actual = n - 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        let expected = proof.whir.rounds[0].queries.len();
+        assert!(
+            expected > 0,
+            "fixture should produce at least one STIR query"
+        );
+        proof.whir.rounds[0].queries.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::StirQueryCountMismatch {
+                round_index,
+                expected: e,
+                actual: a,
+            } => {
+                assert_eq!(round_index, 0);
+                assert_eq!(e, expected);
+                assert_eq!(a, expected - 1);
+            }
+            other => panic!("expected StirQueryCountMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_stir_query_count_mismatch_when_final_query_is_dropped() {
+        // Invariant: final_queries.len() == verifier-sampled indices for the final round.
+        //
+        // Mutation: drop the trailing query from final_queries.
+        //
+        //     proof.whir.final_queries:  n  ->  n - 1
+        //     -> round_index = n_rounds, expected = n, actual = n - 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        let n_rounds = pcs.n_rounds();
+        let expected = proof.whir.final_queries.len();
+        assert!(
+            expected > 0,
+            "fixture should produce at least one final query"
+        );
+        proof.whir.final_queries.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::StirQueryCountMismatch {
+                round_index,
+                expected: e,
+                actual: a,
+            } => {
+                assert_eq!(round_index, n_rounds);
+                assert_eq!(e, expected);
+                assert_eq!(a, expected - 1);
+            }
+            other => panic!("expected StirQueryCountMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_initial_ood_answer_count_mismatch_when_answer_is_dropped() {
+        // Invariant: the proof must carry exactly the committed number of initial OOD answers.
+        // Each answer drives a transcript draw, so a wrong count desyncs Fiat-Shamir.
+        //
+        // Fixture state: N initial OOD answers.
+        //
+        // Mutation: drop one answer.
+        //
+        //     proof.whir.initial_ood_answers:  N  ->  N - 1
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        let expected = proof.whir.initial_ood_answers.len();
+        assert!(
+            expected > 0,
+            "fixture should produce at least one initial OOD answer"
+        );
+        proof.whir.initial_ood_answers.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::InitialOodAnswerCountMismatch {
+                expected: e,
+                actual: a,
+            } => {
+                assert_eq!(e, expected);
+                assert_eq!(a, expected - 1);
+            }
+            other => panic!("expected InitialOodAnswerCountMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_with_round_count_mismatch_when_intermediate_sumcheck_is_short() {
+        // Invariant: an intermediate round's sumcheck sends one polynomial per folded variable.
+        // That count is the next round's folding factor.
+        // A wrong count desyncs Fiat-Shamir.
+        //
+        // Fixture state: round 0 sumcheck has FOLDING = 4 polynomial evaluations.
+        //
+        // Mutation: drop the trailing evaluation.
+        //
+        //     proof.whir.rounds[0].sumcheck.polynomial_evaluations:  4  ->  3
+        let (pcs, commitment, mut proof, protocol) = commit_and_open();
+        assert!(
+            !proof.whir.rounds.is_empty(),
+            "fixture should produce at least one WHIR round"
+        );
+        let expected = proof.whir.rounds[0].sumcheck.polynomial_evaluations().len();
+        assert!(
+            expected > 0,
+            "fixture round-0 sumcheck should send at least one polynomial"
+        );
+        proof.whir.rounds[0].sumcheck.polynomial_evaluations.pop();
+
+        let err = verify(&pcs, &commitment, &proof, protocol).unwrap_err();
+        match err {
+            VerifierError::Sumcheck(SumcheckError::RoundCountMismatch {
+                expected: e,
+                actual: a,
+            }) => {
+                assert_eq!(e, expected);
+                assert_eq!(a, expected - 1);
+            }
+            other => panic!("expected Sumcheck(RoundCountMismatch), got {other:?}"),
+        }
+    }
+}
+
 mod keccak_tests {
     //! Same lifecycle test using Keccak-based Merkle trees over a different field.
 
     use alloc::vec;
-    use alloc::vec::Vec;
 
     use p3_challenger::{HashChallenger, SerializingChallenger32};
     use p3_commit::MultilinearPcs;
@@ -691,115 +1537,123 @@ mod keccak_tests {
     use p3_field::extension::BinomialExtensionField;
     use p3_keccak::{Keccak256Hash, KeccakF};
     use p3_koala_bear::KoalaBear;
-    use p3_matrix::dense::RowMajorMatrix;
     use p3_merkle_tree::MerkleTreeMmcs;
-    use p3_multilinear_util::point::Point;
+    use p3_multilinear_util::poly::Poly;
+    use p3_sumcheck::layout::{Layout, PrefixProver, SuffixProver, Table};
+    use p3_sumcheck::{OpeningBatch, OpeningProtocol, TableShape, TableSpec};
     use p3_symmetric::{CompressionFunctionFromHasher, PaddingFreeSponge, SerializingHasher};
+    use rand::SeedableRng;
     use rand::rngs::SmallRng;
-    use rand::{RngExt, SeedableRng};
 
-    use crate::parameters::{
-        FoldingFactor, ProtocolParameters, SecurityAssumption, SumcheckStrategy,
-    };
-    use crate::pcs::WhirPcs;
+    use crate::fiat_shamir::domain_separator::DomainSeparator;
+    use crate::parameters::{FoldingFactor, ProtocolParameters, SecurityAssumption, WhirConfig};
+    use crate::pcs::prover::WhirProver;
 
     type F = KoalaBear;
     type EF = BinomialExtensionField<F, 4>;
 
-    // Keccak sponge producing u64 digests for Merkle leaves.
     type U64Hash = PaddingFreeSponge<KeccakF, 25, 17, 4>;
-    // Serializing wrapper to hash field elements via the Keccak sponge.
     type KeccakFieldHash = SerializingHasher<U64Hash>;
-    // 2-to-1 compression for internal Merkle nodes.
     type KeccakCompress = CompressionFunctionFromHasher<U64Hash, 2, 4>;
 
-    // Byte-based challenger using Keccak-256 for Fiat-Shamir.
     type KeccakChallenger = SerializingChallenger32<F, HashChallenger<u8, Keccak256Hash, 32>>;
     type MyMmcs = MerkleTreeMmcs<F, u64, KeccakFieldHash, KeccakCompress, 2, 4>;
-
     type MyDft = Radix2DFTSmallBatch<F>;
-    // Digest width is 4 (four u64 elements per Keccak Merkle node).
-    type TestWhirPcs = WhirPcs<EF, F, MyMmcs, KeccakChallenger, MyDft, 4>;
+    type TestWhirPcs<L> = WhirProver<EF, F, MyDft, MyMmcs, KeccakChallenger, L>;
 
-    #[allow(clippy::too_many_arguments)]
-    fn run_whir_pcs_lifecycle_keccak(
-        num_variables: usize,
-        folding_factor: FoldingFactor,
-        num_points: usize,
-        soundness_type: SecurityAssumption,
-        pow_bits: usize,
-        rs_domain_initial_reduction_factor: usize,
-        sumcheck_strategy: SumcheckStrategy,
-    ) {
-        let num_evaluations = 1 << num_variables;
+    fn challenger() -> KeccakChallenger {
+        KeccakChallenger::new(HashChallenger::<u8, Keccak256Hash, 32>::new(
+            vec![],
+            Keccak256Hash {},
+        ))
+    }
 
-        // Build Keccak-based Merkle tree primitives.
+    /// Runs the full commit + open + verify lifecycle with Keccak Merkle trees.
+    fn run_keccak_end_to_end<L: Layout<F, EF>>() {
+        // Fixture: a single-table polynomial of arity 16 folded 4 vars at a time.
+        const NUM_VARIABLES: usize = 16;
+        const FOLDING: usize = 4;
+
+        // Build one random table, stack it through the chosen layout mode.
+        let mut rng = SmallRng::seed_from_u64(1);
+        let table = Table::new(vec![Poly::<F>::rand(&mut rng, NUM_VARIABLES)]);
+        let witness = L::new_witness(vec![table], FOLDING);
+        // Public protocol: open the single column at one point.
+        let protocol = OpeningProtocol::new(vec![TableSpec::new(
+            TableShape::new(NUM_VARIABLES, 1),
+            vec![OpeningBatch::new(vec![0], vec![])],
+        )]);
+        assert_eq!(witness.table_shapes(), protocol.table_shapes());
+
+        // Wire Keccak-f as both the leaf-hash sponge and the 2-to-1 compressor.
         let u64_hash = U64Hash::new(KeccakF {});
         let merkle_hash = KeccakFieldHash::new(u64_hash);
         let merkle_compress = KeccakCompress::new(u64_hash);
         let mmcs = MyMmcs::new(merkle_hash, merkle_compress, 0);
 
-        // Assemble protocol parameters with Keccak hashing.
-        let whir_params = ProtocolParameters {
+        // Security level 32 keeps the test fast; not a production setting.
+        let params = ProtocolParameters {
             security_level: 32,
-            pow_bits,
-            rs_domain_initial_reduction_factor,
-            folding_factor,
-            mmcs,
-            soundness_type,
+            pow_bits: 0,
+            round_log_inv_rates: vec![4, 7],
+            folding_factor: FoldingFactor::Constant(FOLDING),
+            soundness_type: SecurityAssumption::CapacityBound,
             starting_log_inv_rate: 1,
         };
-
-        // Instantiate the PCS through the trait.
-        let dft = MyDft::default();
-        let pcs = TestWhirPcs::new(num_variables, whir_params, dft, sumcheck_strategy);
-
-        // Random polynomial and opening points.
-        let mut rng = SmallRng::seed_from_u64(1);
-        let evaluations: Vec<F> = (0..num_evaluations).map(|_| rng.random()).collect();
-        let eval_matrix = RowMajorMatrix::new(evaluations, 1);
-
-        let opening_points: Vec<Point<EF>> = (0..num_points)
-            .map(|_| Point::expand_from_univariate(rng.random(), num_variables))
-            .collect();
-
-        // Prover: commit and open using a Keccak-based challenger.
-        let inner = HashChallenger::<u8, Keccak256Hash, 32>::new(vec![], Keccak256Hash {});
-        let mut prover_challenger = KeccakChallenger::new(inner);
-
-        let (commitment, prover_data) = pcs.commit(
-            eval_matrix,
-            core::slice::from_ref(&opening_points),
-            &mut prover_challenger,
+        let pcs = TestWhirPcs::<L>::new(
+            WhirConfig::new(witness.num_variables(), params).unwrap(),
+            MyDft::default(),
+            mmcs,
         );
 
-        let (opened_values, proof) = pcs.open(prover_data, &mut prover_challenger);
+        // Prover side: seed the transcript with the protocol description, commit, open.
+        let (commitment, proof) = {
+            let mut prover_challenger = challenger();
+            let mut domain_separator = DomainSeparator::new(vec![]);
+            pcs.add_domain_separator::<4>(&mut domain_separator);
+            domain_separator.observe_domain_separator(&mut prover_challenger);
 
-        // Package claims for the verifier.
-        let claims: Vec<(Point<EF>, EF)> = opening_points
-            .into_iter()
-            .zip(opened_values[0].iter().copied())
-            .collect();
+            let (commitment, prover_data) = <TestWhirPcs<L> as MultilinearPcs<
+                EF,
+                KeccakChallenger,
+            >>::commit(
+                &pcs, witness, &mut prover_challenger
+            );
+            let proof = <TestWhirPcs<L> as MultilinearPcs<EF, KeccakChallenger>>::open(
+                &pcs,
+                prover_data,
+                protocol.clone(),
+                &mut prover_challenger,
+            );
+            (commitment, proof)
+        };
 
-        // Verifier: independent challenger with the same empty initial state.
-        let inner = HashChallenger::<u8, Keccak256Hash, 32>::new(vec![], Keccak256Hash {});
-        let mut verifier_challenger = KeccakChallenger::new(inner);
+        // Verifier side: replay the same transcript prefix from a fresh challenger.
+        let mut verifier_challenger = challenger();
+        let mut domain_separator = DomainSeparator::new(vec![]);
+        pcs.add_domain_separator::<4>(&mut domain_separator);
+        domain_separator.observe_domain_separator(&mut verifier_challenger);
 
-        pcs.verify(&commitment, &[claims], &proof, &mut verifier_challenger)
-            .expect("keccak verification failed");
+        // Final assertion: the honest proof must verify under both layout modes.
+        <TestWhirPcs<L> as MultilinearPcs<EF, KeccakChallenger>>::verify(
+            &pcs,
+            &commitment,
+            &proof,
+            &mut verifier_challenger,
+            protocol,
+        )
+        .expect("keccak verification failed");
     }
 
     #[test]
-    fn test_whir_keccak_end_to_end() {
-        // Single representative configuration to verify Keccak compatibility.
-        run_whir_pcs_lifecycle_keccak(
-            10,
-            FoldingFactor::Constant(4),
-            2,
-            SecurityAssumption::CapacityBound,
-            0,
-            1,
-            SumcheckStrategy::default(),
-        );
+    fn test_whir_keccak_end_to_end_suffix() {
+        // Suffix mode binds the SVO suffix variables first.
+        run_keccak_end_to_end::<SuffixProver<F, EF>>();
+    }
+
+    #[test]
+    fn test_whir_keccak_end_to_end_prefix() {
+        // Prefix mode binds the SVO prefix variables first; covers the other layout path.
+        run_keccak_end_to_end::<PrefixProver<F, EF>>();
     }
 }

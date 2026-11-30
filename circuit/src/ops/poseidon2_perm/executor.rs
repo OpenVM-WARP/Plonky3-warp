@@ -254,9 +254,14 @@ impl Poseidon2PermExecutor {
             }
         }
 
-        let mut out_ctl = vec![false; rate_ext];
-        let mut output_indices = vec![0u32; rate_ext];
-        for (i, out_slot) in outputs.iter().take(rate_ext).enumerate() {
+        let output_slots = if self.compact_d1_preprocessed_layout() {
+            width_ext
+        } else {
+            rate_ext
+        };
+        let mut out_ctl = vec![false; output_slots];
+        let mut output_indices = vec![0u32; output_slots];
+        for (i, out_slot) in outputs.iter().take(output_slots).enumerate() {
             if let Some(&wid) = out_slot.first() {
                 out_ctl[i] = true;
                 output_indices[i] = wid.0;
@@ -296,8 +301,7 @@ impl Poseidon2PermExecutor {
     /// Construct the circuit trace row for D=1 (base field) mode.
     ///
     /// One CTL flag and witness index per physical input slot (`WIDTH` = 16) and per
-    /// rate output slot (`RATE` = 8), matching the preprocessed column layout for
-    /// width-16 / rate-8 Poseidon2 AIR.
+    /// compact preprocessed output slot, matching the width-16 / rate-8 Poseidon2 AIR.
     fn build_base_trace_row<F: Field>(
         &self,
         inputs: &[Vec<WitnessId>],
@@ -316,15 +320,15 @@ impl Poseidon2PermExecutor {
                 input_indices[i] = wid.0;
             }
         }
-        if self.compact_d1_preprocessed_layout() {
-            for c in in_ctl.iter_mut().take(width).skip(rate_ext) {
-                *c = false;
-            }
-        }
 
-        let mut out_ctl = vec![false; rate_ext];
-        let mut output_indices = vec![0u32; rate_ext];
-        for i in 0..rate_ext {
+        let output_slots = if self.compact_d1_preprocessed_layout() {
+            width
+        } else {
+            rate_ext
+        };
+        let mut out_ctl = vec![false; output_slots];
+        let mut output_indices = vec![0u32; output_slots];
+        for i in 0..output_slots {
             if let Some(out_slot) = outputs.get(i)
                 && let [wid] = out_slot.as_slice()
             {
@@ -549,29 +553,36 @@ impl Poseidon2PermExecutor {
         let rate_ext = self.config.rate_ext();
 
         if self.compact_d1_preprocessed_layout() {
-            // Sponge rows: capacity is never witness-fed (AIR zero-assert on new_start; else chain).
-            // Merkle rows: siblings live in capacity slots and use witness indices without input CTL.
+            // Sponge rows usually keep capacity implicit (zero on new_start; else chain). Recursive
+            // challenger full-state rows may supply all capacity limbs explicitly and expose them
+            // with one all-capacity CTL flag. Merkle rows keep sibling capacity private.
+            let capacity_inputs = &inputs[rate_ext..width_ext];
+            let cap_in_ctl = !self.merkle_path
+                && capacity_inputs
+                    .iter()
+                    .any(|inp| Self::limb_ctl_enabled(inp));
             if !self.merkle_path {
-                for input in inputs.iter().skip(rate_ext).take(width_ext - rate_ext) {
-                    if Self::limb_ctl_enabled(input) {
+                for input in capacity_inputs {
+                    if Self::limb_ctl_enabled(input) != cap_in_ctl {
                         return Err(CircuitError::NonPrimitiveOpLayoutMismatch {
                             op: self.op_type.clone(),
-                            expected:
-                                "capacity input slots must be empty on compact D=1 sponge rows"
-                                    .into(),
+                            expected: "capacity inputs must be all present or all absent on compact D=1 sponge rows"
+                                .into(),
                             got: input.len(),
                         });
                     }
                 }
             }
 
-            let cap_chain_enable = !self.new_start;
-            let mut hdr = Vec::with_capacity(rate_ext + 2 + rate_ext + rate_ext);
+            let cap_chain_enable = !self.new_start && !cap_in_ctl;
+            let cap_zero_enable = self.new_start && !self.merkle_path && !cap_in_ctl;
+            let mut hdr = Vec::with_capacity(rate_ext + 3 + rate_ext + rate_ext);
             for inp in inputs.iter().take(rate_ext) {
                 hdr.push(F::from_bool(Self::limb_ctl_enabled(inp)));
             }
-            hdr.push(F::ZERO);
+            hdr.push(F::from_bool(cap_in_ctl));
             hdr.push(F::from_bool(cap_chain_enable));
+            hdr.push(F::from_bool(cap_zero_enable));
             for inp in inputs.iter().take(rate_ext) {
                 let ctl = Self::limb_ctl_enabled(inp);
                 hdr.push(F::from_bool(!self.new_start && !self.merkle_path && !ctl));
@@ -636,7 +647,7 @@ impl Poseidon2PermExecutor {
         Ok(())
     }
 
-    /// Emit preprocessed columns for rate-portion output limbs.
+    /// Emit preprocessed columns for exposed output limbs.
     ///
     /// Each exposed output gets a witness output index and a CTL-enabled flag.
     fn preprocess_outputs<F: Field>(
@@ -647,11 +658,13 @@ impl Poseidon2PermExecutor {
         let rate_ext = self.config.rate_ext();
 
         if self.compact_d1_preprocessed_layout() {
-            for out in outputs.iter().take(rate_ext) {
+            let output_slots = self.config.width_ext();
+            for i in 0..output_slots {
+                let out = outputs.get(i).map(Vec::as_slice).unwrap_or(&[]);
                 if out.is_empty() {
                     preprocessed
                         .register_non_primitive_preprocessed_no_read(&self.op_type, &[F::ZERO]);
-                } else if let [_] = out.as_slice() {
+                } else if let [_] = out {
                     preprocessed.register_non_primitive_output_index(&self.op_type, out);
                 } else {
                     return Err(CircuitError::NonPrimitiveOpLayoutMismatch {
@@ -662,7 +675,8 @@ impl Poseidon2PermExecutor {
                 }
             }
 
-            for out in outputs.iter().take(rate_ext) {
+            for i in 0..output_slots {
+                let out = outputs.get(i).map(Vec::as_slice).unwrap_or(&[]);
                 preprocessed.register_non_primitive_preprocessed_no_read(
                     &self.op_type,
                     &[F::from_bool(Self::limb_ctl_enabled(out))],

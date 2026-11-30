@@ -694,6 +694,10 @@ impl<F: Field + Copy, const D: usize> BaseAir<F> for AluAir<F, D> {
             |schedule| Some(self.build_scheduled_preprocessed_trace(schedule)),
         )
     }
+
+    fn preprocessed_width(&self) -> usize {
+        self.preprocessed_width()
+    }
 }
 
 /// Compute `x * y` as a D-coefficient extension-field product, where

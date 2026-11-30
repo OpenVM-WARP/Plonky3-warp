@@ -1,0 +1,10 @@
+ 17:21:57  up 18:58,  0 users,  load average: 0.56, 1.10, 2.32
+CPU(s):                                  32
+Model name:                              AMD Ryzen 9 7945HX3D with Radeon Graphics
+Thread(s) per core:                      2
+Core(s) per socket:                      16
+CPU(s) scaling MHz:                      62%
+               total        used        free      shared  buff/cache   available
+Mem:            62Gi        10Gi        27Gi       423Mi        24Gi        51Gi
+Swap:           62Gi       4.4Gi        58Gi
+ 17:31:44  up 19:08,  0 users,  load average: 6.53, 6.14, 4.59

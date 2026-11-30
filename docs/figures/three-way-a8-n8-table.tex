@@ -1,0 +1,17 @@
+\begin{table}[h]
+\centering
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{rrrrrrrrrrr}
+\hline
+$k$ & $N$ & ind. prove & rec. prove & WARP prove & ind. verify & rec. verify & WARP verify & ind. bytes & rec. bytes & WARP bytes \\
+\hline
+8 & 8 & 7.19ms & 17.6s & 4.53ms & 1.52ms & 902ms & 1.24ms & 77k & 3.41M & 47k \\
+12 & 8 & 16.5ms & 68.8s & 19ms & 6.32ms & 2.3s & 3.64ms & 355k & 5.04M & 142k \\
+16 & 8 & 95.7ms & 70s & 199ms & 9.49ms & 3.19s & 8.07ms & 532k & 5.88M & 177k \\
+\hline
+\end{tabular}%
+}
+\caption{Three-way arity-8 benchmark generated from the completed KoalaBear JSONL shards. The recursive lane is shown to document the cost of proving native WHIR verification inside a WHIR-native outer proof.}
+\label{tab:three-way-a8-n8-json}
+\end{table}

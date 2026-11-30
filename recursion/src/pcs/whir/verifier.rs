@@ -556,7 +556,7 @@ pub fn observe_whir_domain_separator_circuit<
 >(
     circuit: &mut CircuitBuilder<EF>,
     challenger: &mut C,
-    config: &WhirConfig<EF, BF, MT, NativeChallenger>,
+    config: &WhirConfig<EF, BF, NativeChallenger>,
 ) where
     BF: TwoAdicField + PrimeField64,
     EF: ExtensionField<BF> + TwoAdicField,
@@ -565,8 +565,8 @@ pub fn observe_whir_domain_separator_circuit<
     NativeChallenger: FieldChallenger<BF> + GrindingChallenger<Witness = BF>,
 {
     let mut ds = DomainSeparator::new(vec![]);
-    ds.commit_statement::<MT, NativeChallenger, DIGEST_ELEMS>(config);
-    ds.add_whir_proof::<MT, NativeChallenger, DIGEST_ELEMS>(config);
+    ds.commit_statement::<NativeChallenger, DIGEST_ELEMS>(config);
+    ds.add_whir_proof::<NativeChallenger, DIGEST_ELEMS>(config);
 
     for &element in ds.pattern() {
         let element_target = circuit.define_const(EF::from(element));
@@ -831,11 +831,8 @@ fn assert_boolean_bits<EF>(circuit: &mut CircuitBuilder<EF>, bits: &[Target])
 where
     EF: Field,
 {
-    let one = circuit.define_const(EF::ONE);
     for &bit in bits {
-        let bit_minus_one = circuit.sub(bit, one);
-        let product = circuit.mul(bit, bit_minus_one);
-        circuit.assert_zero(product);
+        circuit.assert_bool(bit);
     }
 }
 
@@ -1144,10 +1141,11 @@ where
         params.folding_factor,
         query_sample_index_bits.len(),
     )?;
+    let folded_domain_size = params.domain_size >> params.folding_factor;
     constrain_sampled_query_indices(circuit, &sampled_bits, query_sample_index_bits)?;
     constrain_deduped_query_indices(circuit, query_sample_index_bits, query_index_bits)?;
     let dimensions = vec![Dimensions {
-        height: params.domain_size >> params.folding_factor,
+        height: folded_domain_size,
         width: 1 << params.folding_factor,
     }];
 
@@ -1224,6 +1222,52 @@ where
     Ok(())
 }
 
+/// Observe a claim count the way native WHIR does: `EF::from_usize(n)` absorbed as
+/// its `EF::DIMENSION` base coefficients `[n, 0, ..., 0]`.
+fn observe_embedded_count_circuit<BF, EF, C>(
+    circuit: &mut CircuitBuilder<EF>,
+    challenger: &mut C,
+    count: usize,
+) where
+    BF: PrimeField64,
+    EF: ExtensionField<BF>,
+    C: RecursiveChallenger<BF, EF>,
+{
+    let first = circuit.define_const(EF::from(BF::from_usize(count)));
+    challenger.observe(circuit, first);
+    let zero = circuit.define_const(EF::ZERO);
+    for _ in 1..EF::DIMENSION {
+        challenger.observe(circuit, zero);
+    }
+}
+
+/// Circuit analogue of native `observe_initial_claims`, absorbed right before the
+/// constraint-batching challenge is sampled.
+///
+/// Order: `|eq|`, then each eq claim's point coordinates and value, then
+/// `|select|`, then each select claim's variable and value.
+fn observe_initial_claims_circuit<BF, EF, C>(
+    circuit: &mut CircuitBuilder<EF>,
+    challenger: &mut C,
+    statement: &WhirEqStatementTargets,
+    select: &WhirSelectStatementTargets,
+) where
+    BF: PrimeField64,
+    EF: ExtensionField<BF>,
+    C: RecursiveChallenger<BF, EF>,
+{
+    observe_embedded_count_circuit::<BF, EF, C>(circuit, challenger, statement.len());
+    for (point, &value) in statement.points.iter().zip(&statement.evaluations) {
+        challenger.observe_ext_slice(circuit, point);
+        challenger.observe_ext(circuit, value);
+    }
+    observe_embedded_count_circuit::<BF, EF, C>(circuit, challenger, select.vars.len());
+    for (&var, &value) in select.vars.iter().zip(&select.evaluations) {
+        challenger.observe_ext(circuit, var);
+        challenger.observe_ext(circuit, value);
+    }
+}
+
 /// Verify one native WHIR PCS proof inside the recursive circuit.
 ///
 /// This is the circuit analogue of `WhirPcs::verify` for the single-polynomial
@@ -1242,7 +1286,7 @@ pub fn verify_native_whir_proof_circuit<
     circuit: &mut CircuitBuilder<EF>,
     challenger: &mut C,
     perm_config: Poseidon2Config,
-    config: &WhirConfig<EF, BF, RecMmcs::Input, NativeChallenger>,
+    config: &WhirConfig<EF, BF, NativeChallenger>,
     targets: &WhirProofVerificationTargets<BF, EF, RecMmcs::Commitment, RecMmcs>,
 ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
 where
@@ -1328,11 +1372,14 @@ where
         config.num_variables,
     )?)?;
 
-    let initial_constraint = WhirConstraintTargets::new(
-        challenger.sample_ext(circuit),
-        statement,
-        WhirSelectStatementTargets::initialize(config.num_variables),
-    )?;
+    // Native `observe_initial_claims`: |eq|, each eq point and value (user claims,
+    // then OOD claims), |select|, each select variable and value. Counts are
+    // embedded into the extension field, i.e. observed as `[n, 0, ..., 0]`.
+    let initial_select = WhirSelectStatementTargets::initialize(config.num_variables);
+    observe_initial_claims_circuit::<BF, EF, C>(circuit, challenger, &statement, &initial_select);
+
+    let initial_constraint =
+        WhirConstraintTargets::new(challenger.sample_ext(circuit), statement, initial_select)?;
     initial_constraint.combine_evals(circuit, &mut claimed_eval);
     constraints.push(initial_constraint);
 

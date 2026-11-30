@@ -24,15 +24,19 @@
 //! The trait is intentionally protocol-agnostic. The Plonky3-native benchmark
 //! path uses [`BooleanPesat`](boolean::BooleanPesat), a direct Boolean relation
 //! with one quadratic constraint per witness coordinate.
+//! [`AirPesat`](air::AirPesat) accumulates the relation "a trace satisfies a
+//! Plonky3 AIR".
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use p3_field::{ExtensionField, Field, batch_multiplicative_inverse};
 
+pub mod air;
 pub mod boolean;
 pub mod claim_6_5;
 
+pub use air::{AirPesat, AirPesatError, RowView, Selectors};
 pub use boolean::BooleanPesat;
 pub use claim_6_5::{Claim65Scratch, eq_dot_q_recursive, poly_lerp_via_linear};
 
@@ -185,6 +189,23 @@ pub trait BundledPesat<F: Field, EF: ExtensionField<F>>: Sync + Send {
     ) {
         out.clear();
         out.extend(self.bundled_round_poly(b_lo, b_hi, w_lo, w_hi));
+    }
+
+    /// Scratch-buffer round polynomial for a pair of fresh inputs. The
+    /// explicit-value suffixes of `b_lo` and `b_hi` lie in `F`; the
+    /// bundling prefixes may be arbitrary extension values.
+    fn bundled_round_poly_base_into(
+        &self,
+        b_lo: &[EF],
+        b_hi: &[EF],
+        w_lo: &[F],
+        w_hi: &[F],
+        out: &mut Vec<EF>,
+        scratch: &mut Claim65Scratch<F, EF>,
+    ) {
+        let lo = w_lo.iter().copied().map(EF::from).collect::<Vec<_>>();
+        let hi = w_hi.iter().copied().map(EF::from).collect::<Vec<_>>();
+        self.bundled_round_poly_into(b_lo, b_hi, &lo, &hi, out, scratch);
     }
 
     /// Bytes that bind this constraint system into the Fiat–Shamir transcript.

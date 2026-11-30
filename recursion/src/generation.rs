@@ -10,6 +10,7 @@ use p3_challenger::{CanObserve, CanSample, CanSampleBits, FieldChallenger, Grind
 use p3_commit::{BatchOpening, Mmcs, OpenedValues, Pcs, PolynomialSpace};
 use p3_field::{Algebra, BasedVectorSpace, PrimeCharacteristicRing, PrimeField, TwoAdicField};
 use p3_fri::{FriProof, HidingFriPcs, TwoAdicFriPcs};
+use p3_lookup::InteractionSymbolicBuilder;
 use p3_lookup::lookup_traits::{Kind, Lookup, LookupGadget};
 use p3_uni_stark::{
     Domain, StarkGenericConfig, SymbolicAirBuilder, SymbolicExpression, SymbolicExpressionExt, Val,
@@ -87,7 +88,8 @@ pub fn generate_batch_challenges<SC: StarkGenericConfig, A, LG: LookupGadget>(
     lookup_gadget: &LG,
 ) -> Result<Vec<SC::Challenge>, GenerationError>
 where
-    A: Air<SymbolicAirBuilder<Val<SC>, SC::Challenge>>,
+    A: Air<SymbolicAirBuilder<Val<SC>, SC::Challenge>>
+        + Air<InteractionSymbolicBuilder<Val<SC>, SC::Challenge>>,
     SC::Pcs: PcsGeneration<SC, <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Proof>,
     SymbolicExpressionExt<Val<SC>, SC::Challenge>:
         Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
@@ -98,50 +100,27 @@ where
         commitments,
         opened_values,
         opening_proof,
-        global_lookup_data,
+        lookup_terminals,
         degree_bits,
     } = proof;
 
-    // Check that the global lookup data is consistent with the lookups.
-    all_lookups
+    if all_lookups
         .iter()
-        .zip(global_lookup_data)
-        .try_for_each(|(lookups, global_lookups)| {
-            let mut counter = 0;
-            lookups.iter().try_for_each(|lookup| match &lookup.kind {
-                Kind::Global(name) => {
-                    if counter >= global_lookups.len() || global_lookups[counter].name != *name {
-                        Err(GenerationError::InvalidProofShape(
-                            "Global lookups are inconsistent with lookups",
-                        ))
-                    } else {
-                        counter += 1;
-                        Ok(())
-                    }
-                }
-                Kind::Local => Ok(()),
-            })?;
-            if counter != global_lookups.len() {
-                return Err(GenerationError::InvalidProofShape(
-                    "Global lookups are inconsistent with lookups",
-                ));
-            }
-            let is_sorted = global_lookups
-                .windows(2)
-                .all(|w| w[0].aux_idx <= w[1].aux_idx);
-            if !is_sorted {
-                return Err(GenerationError::InvalidProofShape(
-                    "Expected cumulated values not sorted by auxiliary index",
-                ));
-            }
-            Ok(())
-        })?;
+        .zip(lookup_terminals)
+        .any(|(lookups, terminal)| lookups.is_empty() == terminal.is_some())
+    {
+        return Err(GenerationError::InvalidProofShape(
+            "Lookup terminal presence is inconsistent with lookups",
+        ));
+    }
 
     let n_instances = airs.len();
     if n_instances == 0
         || opened_values.instances.len() != n_instances
         || public_values.len() != n_instances
         || degree_bits.len() != n_instances
+        || lookup_terminals.len() != n_instances
+        || all_lookups.len() != n_instances
     {
         return Err(GenerationError::InvalidProofShape(
             "instance metadata length mismatch",
@@ -246,7 +225,7 @@ where
 
     // Then, observe the permutation tables, if any and sample the alpha challenge.
     let alpha = transcript
-        .observe_perm_and_sample_alpha(commitments.permutation.as_ref(), global_lookup_data);
+        .observe_perm_and_sample_alpha(commitments.permutation.as_ref(), lookup_terminals);
 
     transcript.observe_quotient_commitment(&commitments.quotient_chunks);
     if let Some(random_commit) = &commitments.random {

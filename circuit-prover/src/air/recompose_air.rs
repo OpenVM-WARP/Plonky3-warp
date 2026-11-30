@@ -135,6 +135,10 @@ impl<F: Field, const D: usize> BaseAir<F> for RecomposeAir<F, D> {
         Some(mat)
     }
 
+    fn preprocessed_width(&self) -> usize {
+        self.lanes * self.preprocessed_lane_width()
+    }
+
     fn main_next_row_columns(&self) -> Vec<usize> {
         vec![]
     }

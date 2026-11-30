@@ -1,8 +1,6 @@
 use p3_field::Dup;
 
-use crate::builder::{
-    AirBuilder, AirBuilderWithContext, ExtensionBuilder, PeriodicAirBuilder, PermutationAirBuilder,
-};
+use crate::builder::{AirBuilder, AirBuilderWithContext, ExtensionBuilder, PermutationAirBuilder};
 
 /// A wrapper around an [`AirBuilder`] that enforces constraints only when a specified condition is met.
 ///
@@ -30,15 +28,17 @@ impl<AB: AirBuilder> AirBuilder for FilteredAirBuilder<'_, AB> {
     type F = AB::F;
     type Expr = AB::Expr;
     type Var = AB::Var;
+    type M = AB::M;
     type PreprocessedWindow = AB::PreprocessedWindow;
     type MainWindow = AB::MainWindow;
     type PublicVar = AB::PublicVar;
+    type PeriodicVar = AB::PeriodicVar;
 
-    fn main(&self) -> Self::MainWindow {
+    fn main(&self) -> Self::M {
         self.inner.main()
     }
 
-    fn preprocessed(&self) -> &Self::PreprocessedWindow {
+    fn preprocessed(&self) -> Self::PreprocessedWindow {
         self.inner.preprocessed()
     }
 
@@ -54,10 +54,6 @@ impl<AB: AirBuilder> AirBuilder for FilteredAirBuilder<'_, AB> {
         self.inner.is_transition()
     }
 
-    fn is_transition_window(&self, size: usize) -> Self::Expr {
-        self.inner.is_transition_window(size)
-    }
-
     fn assert_zero<I: Into<Self::Expr>>(&mut self, x: I) {
         self.inner.assert_zero(self.condition() * x.into());
     }
@@ -65,10 +61,6 @@ impl<AB: AirBuilder> AirBuilder for FilteredAirBuilder<'_, AB> {
     fn public_values(&self) -> &[Self::PublicVar] {
         self.inner.public_values()
     }
-}
-
-impl<AB: PeriodicAirBuilder> PeriodicAirBuilder for FilteredAirBuilder<'_, AB> {
-    type PeriodicVar = AB::PeriodicVar;
 
     fn periodic_values(&self) -> &[Self::PeriodicVar] {
         self.inner.periodic_values()

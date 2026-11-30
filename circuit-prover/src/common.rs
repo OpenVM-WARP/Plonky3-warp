@@ -197,10 +197,10 @@ where
             PrimitiveOpType::Alu => {
                 // ALU preprocessed per op from circuit.rs: 12 values
                 // [sel_add_vs_mul, sel_bool, sel_muladd, sel_horner, a_idx, b_idx, c_idx, out_idx,
-                //  mult_a_eff, b_is_creator, mult_c_eff, out_is_creator]
+                //  a_state, b_state, c_state, out_is_creator]
                 //
-                // mult_a_eff / mult_c_eff: -1 (reader or later unconstrained), or +N (first
-                // unconstrained creator). We convert to 12 values for AluAir (same order, mult_c_eff last).
+                // a_state / b_state / c_state: 0 = skip, 1 = reader, 2 = creator. We convert to
+                // the signed multiplicities used by AluAir.
                 let lane_12 = 12_usize;
                 let neg_one = <Val<SC>>::ZERO - <Val<SC>>::ONE;
 
@@ -218,7 +218,7 @@ where
                     let c_idx = chunk[6];
                     let out_idx = chunk[7];
                     let a_state = chunk[8].as_canonical_u64();
-                    let b_is_creator = chunk[9].as_canonical_u64() != 0;
+                    let b_state = chunk[9].as_canonical_u64();
                     let c_state = chunk[10].as_canonical_u64();
                     let out_is_creator = chunk[11].as_canonical_u64() != 0;
 
@@ -252,13 +252,15 @@ where
                         _ => <Val<SC>>::ZERO,
                     };
 
-                    // b: creator if b_is_creator, reader otherwise.
-                    let mult_b = if b_is_creator {
-                        let b_wid = b_idx.as_canonical_u64() as usize / D;
-                        let n_reads = preprocessed.ext_reads.get(b_wid).copied().unwrap_or(0);
-                        <Val<SC>>::from_u32(n_reads)
-                    } else {
-                        neg_one
+                    let mult_b = match b_state {
+                        0 => <Val<SC>>::ZERO,
+                        1 => neg_one,
+                        2 => {
+                            let b_wid = b_idx.as_canonical_u64() as usize / D;
+                            let n_reads = preprocessed.ext_reads.get(b_wid).copied().unwrap_or(0);
+                            <Val<SC>>::from_u32(n_reads)
+                        }
+                        _ => <Val<SC>>::ZERO,
                     };
 
                     // out: creator if out_is_creator, reader otherwise.

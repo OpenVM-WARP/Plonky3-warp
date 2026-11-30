@@ -17,7 +17,7 @@ impl<F: Field> CircuitBuilder<F> {
     ///
     /// Returns `(op_id, outputs)` where outputs has length `width_ext`:
     /// - `outputs[0..rate_ext]`: present if `out_ctl[i]` is true (CTL-verified)
-    /// - `outputs[rate_ext..]`: present if `return_all_outputs` is true (capacity, not CTL-verified)
+    /// - `outputs[rate_ext..]`: present if `return_all_outputs` is true (capacity)
     pub fn add_poseidon2_perm(
         &mut self,
         call: &Poseidon2PermCall,
@@ -71,7 +71,7 @@ impl<F: Field> CircuitBuilder<F> {
     ///
     /// Returns `(op_id, outputs)` where outputs is `[Option<ExprId>; 16]`:
     /// - `outputs[0..8]`: present if `out_ctl[i]` is true (CTL-verified, rate elements)
-    /// - `outputs[8..16]`: present if `return_all_outputs` is true (capacity, not CTL-verified)
+    /// - `outputs[8..16]`: present if `return_all_outputs` is true (capacity)
     pub fn add_poseidon2_perm_base(
         &mut self,
         call: &Poseidon2PermCallBase,

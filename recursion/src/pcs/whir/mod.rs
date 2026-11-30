@@ -89,9 +89,7 @@ impl WhirRecursiveVerifierParams {
     /// soundness bounds depend on the exact OOD/query/PoW schedule derived by
     /// `WhirConfig::new`; replaying that schedule in the circuit keeps the
     /// recursive verifier bound to the same transcript as the native verifier.
-    pub fn from_whir_config<EF, F, MT, Challenger>(
-        config: &WhirConfig<EF, F, MT, Challenger>,
-    ) -> Self
+    pub fn from_whir_config<EF, F, MT, Challenger>(config: &WhirConfig<EF, F, Challenger>) -> Self
     where
         F: Field,
         EF: ExtensionField<F>,

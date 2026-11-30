@@ -137,7 +137,6 @@ fn prove_zk_add_air(config: &MyConfigZk, trace: &RowMajorMatrix<F>) -> ZkProofDa
         air: &air,
         trace,
         public_values: vec![],
-        lookups: Vec::new(),
     };
     let instances = vec![instance];
     let prover_data = ProverData::from_instances(config, &instances);

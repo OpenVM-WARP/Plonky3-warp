@@ -79,11 +79,6 @@ where
 {
     pub fn new(mmcs: &'a MT, code: &'a ReedSolomonCode<F, Dft>, pesat: &'a Pesat) -> Self {
         assert_eq!(
-            pesat.shape().explicit_len,
-            0,
-            "p3-warp v1 supports instance-free PESAT only (κ = 0)"
-        );
-        assert_eq!(
             code.msg_len(),
             pesat.shape().witness_len(),
             "RS message length must equal PESAT witness length"

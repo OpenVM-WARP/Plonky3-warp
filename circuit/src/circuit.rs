@@ -228,7 +228,7 @@ impl<F: Field> Circuit<F> {
     /// |-------|-----------|----------------------------------------------------------------------------|----------------|
     /// | 0     | Const     | `[out_0, out_1, ...]` (D-scaled indices)                                   | 1              |
     /// | 1     | Public    | `[out_0, out_1, ...]` (D-scaled indices)                                   | 1              |
-    /// | 2     | Alu       | `[sel_add_vs_mul, sel_bool, sel_muladd, sel_horner, a_idx, b_idx, c_idx, out_idx, a_state, b_is_creator, c_state, out_is_creator]` | 12 |
+    /// | 2     | Alu       | `[sel_add_vs_mul, sel_bool, sel_muladd, sel_horner, a_idx, b_idx, c_idx, out_idx, a_state, b_state, c_state, out_is_creator]` | 12 |
     ///
     /// Signed multiplicities are not stored here; they are computed in `get_airs_and_degrees_with_prep`
     /// using the `ext_reads` field, which tracks how many times each witness is read.
@@ -314,15 +314,15 @@ impl<F: Field> Circuit<F> {
                 //
                 // Preprocessed per op (12 values, no multiplicities):
                 // [sel_add_vs_mul, sel_bool, sel_muladd, sel_horner, a_idx, b_idx, c_idx, out_idx,
-                //  a_state, b_is_creator, c_state, out_is_creator]
+                //  a_state, b_state, c_state, out_is_creator]
                 //
                 // a_state / c_state (3-valued):
                 //   0 = skip (unconstrained, no bus contribution)
                 //   1 = reader (defined by Const/Public/ALU/Poseidon2, bus receive)
                 //   2 = creator (private input or hint output, first ALU use → bus send)
                 //
-                // b_is_creator / out_is_creator can both be set simultaneously when
-                // b is a private input in the forward case.
+                // b_state / out_is_creator can both be creators when b is a private
+                // input in the forward case.
                 Op::Alu {
                     kind, a, b, c, out, ..
                 } => {
@@ -378,14 +378,22 @@ impl<F: Field> Circuit<F> {
                         (*w, c_state)
                     });
 
-                    // b and out creator flags (now independent).
+                    // b role (independent of out's role):
+                    //   0 = skip (not defined, not private/hint → unconstrained)
+                    //   1 = reader (already defined by another table)
+                    //   2 = creator (private input, or backward/sub encoding)
+                    //
                     // Private inputs can be b-creators even in the forward case.
                     let b_is_private_creator =
                         !b_already_defined && private_input_wids.contains(&b.0);
                     let out_is_creator = F::from_bool(!out_already_defined);
-                    let b_is_creator = F::from_bool(
-                        b_is_private_creator || out_already_defined && !b_already_defined,
-                    );
+                    let b_state: F = if b_already_defined {
+                        F::ONE
+                    } else if b_is_private_creator || out_already_defined {
+                        F::TWO
+                    } else {
+                        F::ZERO
+                    };
 
                     preprocessed.primitive[PrimitiveOpType::Alu as usize].extend([
                         sel_add_vs_mul,
@@ -397,7 +405,7 @@ impl<F: Field> Circuit<F> {
                         c_wid.base_field_index::<F, D>(),
                         out.base_field_index::<F, D>(),
                         a_state,
-                        b_is_creator,
+                        b_state,
                         c_state,
                         out_is_creator,
                     ]);
@@ -405,8 +413,7 @@ impl<F: Field> Circuit<F> {
                     // Build readers list — creators are excluded.
                     let mut readers = Vec::new();
 
-                    // b: reader unless it's a creator (private or backward)
-                    if b_is_creator == F::ZERO {
+                    if b_state == F::ONE {
                         readers.push(*b);
                     }
                     // out: reader unless it's a creator
@@ -429,7 +436,7 @@ impl<F: Field> Circuit<F> {
                         }
                         defined[out_idx] = true;
                     }
-                    if b_is_creator == F::ONE {
+                    if b_state == F::TWO {
                         let b_idx = b.0 as usize;
                         if b_idx >= defined.len() {
                             defined.resize(b_idx + 1, false);
@@ -595,7 +602,7 @@ mod tests {
                     // Public: D-scaled output index
                     vec![f(1)],
                     // ALU: [sel_add_vs_mul, sel_bool, sel_muladd, sel_horner, a, b, c, out,
-                    //       a_state, b_is_creator, c_state, out_is_creator] per op
+                    //       a_state, b_state, c_state, out_is_creator] per op
                     vec![
                         // add(0, 1, 3): forward, a=0(defined), no c limb
                         F::ONE,
@@ -607,7 +614,7 @@ mod tests {
                         F::ZERO,
                         f(3),
                         F::ONE,
-                        F::ZERO,
+                        F::ONE,
                         F::ZERO,
                         F::ONE,
                         // add(3, 2, 4): forward, a=3(defined), no c limb
@@ -620,7 +627,7 @@ mod tests {
                         F::ZERO,
                         f(4),
                         F::ONE,
-                        F::ZERO,
+                        F::ONE,
                         F::ZERO,
                         F::ONE,
                         // mul(4, 2, 5): forward, a=4(defined), no c limb
@@ -633,7 +640,7 @@ mod tests {
                         F::ZERO,
                         f(5),
                         F::ONE,
-                        F::ZERO,
+                        F::ONE,
                         F::ZERO,
                         F::ONE,
                     ],
@@ -649,9 +656,9 @@ mod tests {
 
     #[test]
     fn test_input_indices_contribute_to_ext_reads() {
-        // Ensures input indices are tracked for ext_reads
-        // add(0, 15, 5): a=0 (undefined, not private/hint → a_state=skip), no c limb
-        // Only b=15 is counted (always a reader in forward case).
+        // Undefined inputs that are not private/hint-owned are skipped on the
+        // WitnessChecks bus instead of becoming unmatched readers.
+        // add(0, 15, 5): a=0 and b=15 are undefined, not private/hint.
         let ops = vec![Op::add(
             WitnessId(0),
             WitnessId(15), // Highest index is an input, not output
@@ -687,7 +694,7 @@ mod tests {
                 ],
                 non_primitive: HashMap::new(),
                 //                    0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15
-                ext_reads: vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                ext_reads: vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 dup_npo_outputs: HashMap::new(),
                 hint_output_wids: hashbrown::HashSet::new(),
             }
@@ -736,7 +743,7 @@ mod tests {
                         f(2),
                         f(3),
                         F::ONE,
-                        F::ZERO,
+                        F::ONE,
                         F::ONE,
                         F::ONE,
                     ],

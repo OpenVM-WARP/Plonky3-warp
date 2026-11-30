@@ -11,15 +11,17 @@ use alloc::{format, vec};
 use p3_air::DebugConstraintBuilder;
 use p3_air::{Air, BaseAir};
 use p3_batch_stark::common::{GlobalPreprocessed, PreprocessedInstanceMeta};
-use p3_batch_stark::{BatchProof, CommonData, ProverData, StarkGenericConfig, StarkInstance, Val};
+use p3_batch_stark::{
+    BatchProof, CommonData, Domain, ProverData, StarkGenericConfig, StarkInstance, Val,
+};
 use p3_circuit::ops::{NonPrimitivePreprocessedMap, NpoTypeId, Poseidon2Config, PrimitiveOpType};
 use p3_circuit::tables::Traces;
 use p3_commit::Pcs;
 use p3_field::extension::{BinomialExtensionField, BinomiallyExtendable};
 use p3_field::{Algebra, BasedVectorSpace, Field, PrimeCharacteristicRing, PrimeField};
-use p3_lookup::LookupAir;
 use p3_lookup::folder::{ProverConstraintFolderWithLookups, VerifierConstraintFolderWithLookups};
 use p3_lookup::lookup_traits::Lookup;
+use p3_lookup::{InteractionSymbolicBuilder, LookupAir, Lookups};
 use p3_matrix::Matrix;
 use p3_matrix::dense::RowMajorMatrix;
 use p3_uni_stark::{SymbolicAirBuilder, SymbolicExpression, SymbolicExpressionExt};
@@ -627,6 +629,17 @@ where
         }
     }
 
+    fn preprocessed_width(&self) -> usize {
+        match self {
+            Self::Const(a) => a.preprocessed_width(),
+            Self::Public(a) => a.preprocessed_width(),
+            Self::Alu(a) => a.preprocessed_width(),
+            Self::Dynamic(a) => {
+                <dyn CloneableBatchAir<SC> as BaseAir<Val<SC>>>::preprocessed_width(a.air())
+            }
+        }
+    }
+
     fn num_public_values(&self) -> usize {
         match self {
             Self::Const(a) => a.num_public_values(),
@@ -682,6 +695,25 @@ where
         Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
 {
     impl_circuit_table_air_for_builder!(SymbolicAirBuilder<Val<SC>, SC::Challenge>);
+}
+
+impl<SC, const D: usize> Air<InteractionSymbolicBuilder<Val<SC>, SC::Challenge>>
+    for CircuitTableAir<SC, D>
+where
+    SC: StarkGenericConfig,
+    Val<SC>: PrimeField,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+{
+    fn eval(&self, builder: &mut InteractionSymbolicBuilder<Val<SC>, SC::Challenge>) {
+        let builder = builder.constraint_builder_mut();
+        match self {
+            Self::Const(a) => Air::<SymbolicAirBuilder<Val<SC>, SC::Challenge>>::eval(a, builder),
+            Self::Public(a) => Air::<SymbolicAirBuilder<Val<SC>, SC::Challenge>>::eval(a, builder),
+            Self::Alu(a) => Air::<SymbolicAirBuilder<Val<SC>, SC::Challenge>>::eval(a, builder),
+            Self::Dynamic(a) => Air::<SymbolicAirBuilder<Val<SC>, SC::Challenge>>::eval(a, builder),
+        }
+    }
 }
 
 #[cfg(debug_assertions)]
@@ -899,6 +931,10 @@ where
     where
         EF: Field + BasedVectorSpace<Val<SC>> + ExtractBinomialW<Val<SC>>,
         SymbolicExpressionExt<Val<SC>, SC::Challenge>: Algebra<SymbolicExpression<Val<SC>>>,
+        Domain<SC>: Send + Sync,
+        SC::Pcs: Sync,
+        <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::ProverData: Sync,
+        <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment: Sync,
     {
         let w_opt = EF::extract_w();
         match EF::DIMENSION {
@@ -1004,6 +1040,10 @@ where
     ) -> Result<BatchStarkProof<SC>, BatchStarkProverError>
     where
         EF: Field + BasedVectorSpace<Val<SC>> + ExtractBinomialW<Val<SC>>,
+        Domain<SC>: Send + Sync,
+        SC::Pcs: Sync,
+        <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::ProverData: Sync,
+        <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment: Sync,
     {
         let primitive = &circuit_prover_data.primitive_columns;
         let non_primitive = &circuit_prover_data.non_primitive_columns;
@@ -1287,21 +1327,20 @@ where
             .iter()
             .map(|m| log2_strict_usize(m.height()) + self.config.is_zk())
             .collect();
-        let effective_prover_data = ProverData::from_airs_and_degrees(
+        let mut effective_prover_data = ProverData::from_airs_and_degrees(
             &self.config,
             &mut air_storage,
             &trace_ext_degree_bits,
         );
+        effective_prover_data.common.lookups = air_storage
+            .iter_mut()
+            .map(|air| Lookups::new(air.get_lookups()))
+            .collect();
 
         let proof = {
             let trace_refs: Vec<&RowMajorMatrix<Val<SC>>> = trace_storage.iter().collect();
             let instances: Vec<StarkInstance<'_, SC, CircuitTableAir<SC, D>>> =
-                StarkInstance::new_multiple(
-                    &air_storage,
-                    &trace_refs,
-                    &public_storage,
-                    &effective_prover_data.common,
-                );
+                StarkInstance::new_multiple(&air_storage, &trace_refs, &public_storage);
 
             if self.debug_lookups {
                 use p3_lookup::debug_util::{LookupDebugInstance, check_lookups};
@@ -1334,11 +1373,12 @@ where
                 let debug_instances: Vec<LookupDebugInstance<'_, Val<SC>>> = instances
                     .iter()
                     .zip(preprocessed_traces.iter())
-                    .map(|(inst, prep)| LookupDebugInstance {
+                    .enumerate()
+                    .map(|(i, (inst, prep))| LookupDebugInstance {
                         main_trace: inst.trace,
                         preprocessed_trace: prep,
                         public_values: &inst.public_values,
-                        lookups: &inst.lookups,
+                        lookups: &effective_prover_data.common.lookups[i],
                         permutation_challenges: &[],
                     })
                     .collect();
@@ -1483,7 +1523,10 @@ where
         // Derive lookups from the rebuilt AIRs so the layout always reflects the effective
         // lane counts stored in `proof.table_packing`. The serialized `stark_common` only
         // carries the preprocessed binding, not the lookup contexts.
-        let lookups: Vec<Vec<Lookup<Val<SC>>>> = airs.iter_mut().map(|a| a.get_lookups()).collect();
+        let lookups: Vec<Lookups<Val<SC>>> = airs
+            .iter_mut()
+            .map(|air| Lookups::new(air.get_lookups()))
+            .collect();
         let effective_common = CommonData::new(
             expected
                 .stark_common
