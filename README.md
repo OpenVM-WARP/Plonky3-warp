@@ -2,7 +2,10 @@
 
 This fork adds the `p3-warp` accumulation crate and extends WHIR to
 prove the terminal WARP accumulator against its existing commitment.
-See the [WARP design and benchmarks](warp/README.md) and the
+The construction, its soundness statement, and the experiments are
+described in the report
+[A WHIR-Backed Succinct Root Proof for WARP Accumulation](warp/docs/warp-whir-root-proof.pdf).
+See also the [WARP design and benchmarks](warp/README.md) and the
 [raw benchmark results](warp/bench-results/2026-11-29/).
 
 ---
