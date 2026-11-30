@@ -1,6 +1,6 @@
 # `p3-warp`: WARP accumulation with a WHIR terminal proof
 
-`p3-warp` accumulates polynomial satisfiability (PESAT) instances using WARP over a Reed–Solomon code shared with WHIR. A single WHIR-backed root proof decides the last accumulator; the verifier still replays the accumulation steps. For the protocol and analysis, see the report [*A WHIR-Backed Succinct Root Proof for WARP Accumulation*](docs/warp-whir-root-proof.pdf) (short version, with the proofs of the soundness theorem in the full version) and its companion note on AIR finalizers.
+`p3-warp` accumulates polynomial satisfiability (PESAT) instances using WARP over a Reed–Solomon code shared with WHIR. A single WHIR-backed root proof decides the last accumulator; the verifier still replays the accumulation steps. For the protocol and analysis, see the short version of the report, [*A WHIR-Backed Succinct Root Proof for WARP Accumulation*](docs/warp-whir-root-proof.pdf), and its companion note on AIR finalizers.
 
 ## Design in brief
 
